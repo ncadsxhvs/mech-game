@@ -1,0 +1,923 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using TMPro;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.SceneManagement;
+using UnityEngine.UI;
+
+namespace Mech.EditorTools
+{
+    /// <summary>
+    /// Generates the phase 1 prototype scene (city map, both mechs, targets, HUD) and its assets from code, so the whole setup is reviewable
+    /// and can be rebuilt at any time from the Mech menu.
+    /// </summary>
+    public static class MechPrototypeSceneBuilder
+    {
+        public const string ScenePath = "Assets/Scenes/MechPrototype.unity";
+
+        const string MaterialFolder = "Assets/Mech/Materials";
+        const string PrefabFolder = "Assets/Mech/Prefabs";
+
+        const string SfxFolder = "Assets/SourceFiles/TimmyRobot/Sfx";
+
+        const string LitShader = "Universal Render Pipeline/Lit";
+        const string UnlitShader = "Universal Render Pipeline/Unlit";
+
+        [MenuItem("Mech/Rebuild Prototype Scene")]
+        public static void RebuildFromMenu()
+        {
+            if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+            Build();
+        }
+
+        /// <summary>Entry point for <c>-batchmode -executeMethod</c>.</summary>
+        public static void BuildFromCommandLine() => Build();
+
+        public static void Build()
+        {
+            Directory.CreateDirectory(MaterialFolder);
+            Directory.CreateDirectory(PrefabFolder);
+            Directory.CreateDirectory(Path.GetDirectoryName(ScenePath));
+            AssetDatabase.Refresh();
+
+            // Prefabs are assembled inside the new scene so the scene the user had open is never touched.
+            Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+
+            var materials = new Materials();
+            GameObject impactPrefab = BuildImpactPrefab(materials);
+            var heavy = new HeavyShots
+            {
+                // The sniper's blast is tight and sharp, the bazooka's is the biggest thing on the map.
+                sniper = BuildSniperShotPrefab(materials,
+                    BuildExplosionPrefab("ExplosionSniper", materials, 2f, 0.8f, 10, 0.35f)),
+                rocket = BuildRocketPrefab(materials,
+                    BuildExplosionPrefab("ExplosionBazooka", materials, 3.6f, 1.3f, 18, 0.7f)),
+            };
+            GameObject playerPrefab = BuildMechPrefab(PlayerLook(materials, impactPrefab), heavy);
+            GameObject botPrefab = BuildMechPrefab(BotLook(materials, impactPrefab), heavy);
+
+            MechCityBuilder.Build();
+
+            GameObject player = PlaceMech(playerPrefab, new Vector3(0f, 0.05f, -25f), 0f);
+            MechCamera cameraRig = BuildCamera(player);
+            WirePlayer(player, cameraRig);
+            PlaceMech(botPrefab, new Vector3(0f, 0.05f, 34f), 180f);
+            BuildDummies(materials);
+            BuildHud(player, cameraRig);
+
+            EditorSceneManager.SaveScene(scene, ScenePath);
+            AddToBuildSettings();
+            AssetDatabase.SaveAssets();
+            Debug.Log($"Mech prototype scene built at {ScenePath}");
+        }
+
+        // ---- Assets ----
+
+        internal sealed class Materials
+        {
+            public readonly Material dummyBody, dummyAccent, swordBlue, swordRed, shot, thruster, impact;
+            public readonly Material botShot, botThruster;
+            public readonly Material sniperShot, rocketBody, rocketFlame;
+            public readonly Material blastCore, blastFire, blastWave, blastSmoke, blastDebris;
+
+            public Materials()
+            {
+                dummyBody = Create("DummyBody", LitShader, new Color(0.95f, 0.5f, 0.15f), EnableFlash);
+                dummyAccent = Create("DummyAccent", LitShader, new Color(0.15f, 0.15f, 0.18f), EnableFlash);
+                swordBlue = Create("SwordBlue", UnlitShader, new Color(0.1f, 0.4f, 3.2f));
+                swordRed = Create("SwordRed", UnlitShader, new Color(3.2f, 0.35f, 0.3f));
+                shot = Create("Shot", UnlitShader, new Color(3f, 2.3f, 0.5f));
+                thruster = Create("Thruster", UnlitShader, new Color(0.5f, 1.8f, 3f));
+                impact = Create("Impact", UnlitShader, new Color(3f, 2.6f, 1.6f));
+                botShot = Create("BotShot", UnlitShader, new Color(3f, 0.6f, 0.9f));
+                botThruster = Create("BotThruster", UnlitShader, new Color(3f, 1.1f, 0.4f));
+                // Nothing blooms in this scene, so these colours stay in range to keep their hue on screen.
+                sniperShot = Create("SniperShot", UnlitShader, new Color(0.55f, 1f, 1f));
+                rocketBody = Create("RocketBody", LitShader, new Color(0.3f, 0.32f, 0.3f));
+                rocketFlame = Create("RocketFlame", UnlitShader, new Color(1f, 0.55f, 0.12f));
+                blastCore = Create("BlastCore", UnlitShader, new Color(1f, 0.95f, 0.8f, 1f), MakeAdditive);
+                blastFire = Create("BlastFire", UnlitShader, new Color(1f, 0.45f, 0.08f, 0.6f), MakeAdditive);
+                blastWave = Create("BlastWave", UnlitShader, new Color(1f, 0.7f, 0.4f, 0.3f), MakeAdditive);
+                blastSmoke = Create("BlastSmoke", UnlitShader, new Color(0.2f, 0.18f, 0.17f, 0.75f), MakeFading);
+                blastDebris = Create("BlastDebris", UnlitShader, new Color(1f, 0.7f, 0.2f));
+            }
+
+            /// <summary>
+            /// Turns on emission. This URP version only keeps the emission shader variant on a material whose
+            /// lighting flags ask for it and whose emission colour is not black.
+            /// </summary>
+            public static void EnableEmission(Material m, Color color)
+            {
+                m.SetColor("_EmissionColor", color);
+                m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeDirectEmission;
+                m.EnableKeyword("_EMISSION");
+            }
+
+            /// <summary>See-through and adding its light to what is behind it, so it can fade out.</summary>
+            public static void MakeAdditive(Material m) => MakeTransparent(m, BlendMode.One);
+
+            /// <summary>See-through and covering what is behind it by its alpha, so it can fade out.</summary>
+            public static void MakeFading(Material m) => MakeTransparent(m, BlendMode.OneMinusSrcAlpha);
+
+            static void MakeTransparent(Material m, BlendMode destination)
+            {
+                m.SetFloat("_Surface", 1f);
+                m.SetFloat("_Blend", destination == BlendMode.One ? 2f : 0f);
+                m.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
+                m.SetFloat("_DstBlend", (float)destination);
+                m.SetFloat("_SrcBlendAlpha", (float)BlendMode.One);
+                m.SetFloat("_DstBlendAlpha", (float)destination);
+                m.SetFloat("_ZWrite", 0f);
+                m.SetOverrideTag("RenderType", "Transparent");
+                m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+                m.renderQueue = (int)RenderQueue.Transparent;
+            }
+
+            /// <summary>Emission that is invisible until a hit flash overrides its colour per renderer.</summary>
+            public static void EnableFlash(Material m) => EnableEmission(m, new Color(0.002f, 0.002f, 0.002f));
+
+            public static Material Create(string name, string shaderName, Color color, Action<Material> setup = null)
+            {
+                string path = $"{MaterialFolder}/{name}.mat";
+                Shader shader = Shader.Find(shaderName);
+                if (shader == null) throw new InvalidOperationException($"Shader not found: {shaderName}");
+
+                var material = AssetDatabase.LoadAssetAtPath<Material>(path);
+                if (material == null)
+                {
+                    material = new Material(shader);
+                    AssetDatabase.CreateAsset(material, path);
+                }
+                else
+                {
+                    material.shader = shader;
+                }
+
+                material.SetColor("_BaseColor", color);
+                setup?.Invoke(material);
+                EditorUtility.SetDirty(material);
+                return material;
+            }
+        }
+
+        static GameObject BuildImpactPrefab(Materials materials)
+        {
+            GameObject root = Visual(PrimitiveType.Sphere, "Impact", null, materials.impact);
+            // Small enough that a hit on the player's own mech does not cover the screen.
+            var effect = root.AddComponent<ImpactEffect>();
+            effect.startScale = 0.15f;
+            effect.endScale = 0.6f;
+            return SaveAsPrefab(root, "Impact");
+        }
+
+        static Projectile BuildProjectilePrefab(string name, Material material, GameObject impactPrefab)
+        {
+            var root = new GameObject(name);
+            GameObject bolt = Visual(PrimitiveType.Sphere, "Bolt", root.transform, material);
+            bolt.transform.localScale = new Vector3(0.16f, 0.16f, 1f);
+
+            var trail = root.AddComponent<TrailRenderer>();
+            trail.time = 0.12f;
+            trail.startWidth = 0.14f;
+            trail.endWidth = 0f;
+            trail.sharedMaterial = material;
+            trail.shadowCastingMode = ShadowCastingMode.Off;
+            trail.receiveShadows = false;
+
+            var projectile = root.AddComponent<Projectile>();
+            projectile.impactEffect = impactPrefab;
+            return SaveAsPrefab(root, name).GetComponent<Projectile>();
+        }
+
+        /// <summary>The shots of the two heavy guns, the same for both mechs.</summary>
+        sealed class HeavyShots
+        {
+            public Projectile sniper, rocket;
+        }
+
+        /// <summary>A long thin bolt that leaves a streak across the map.</summary>
+        static Projectile BuildSniperShotPrefab(Materials materials, GameObject explosion)
+        {
+            var root = new GameObject("SniperShot");
+            GameObject bolt = Visual(PrimitiveType.Sphere, "Bolt", root.transform, materials.sniperShot);
+            bolt.transform.localScale = new Vector3(0.12f, 0.12f, 3f);
+            AddTrail(root, materials.sniperShot, 0.3f, 0.12f);
+
+            var projectile = root.AddComponent<Projectile>();
+            projectile.radius = 0.12f;
+            projectile.impactEffect = explosion;
+            return SaveAsPrefab(root, root.name).GetComponent<Projectile>();
+        }
+
+        /// <summary>A fat rocket with a pointed warhead, tail fins and a burning motor.</summary>
+        static Projectile BuildRocketPrefab(Materials materials, GameObject explosion)
+        {
+            var root = new GameObject("Rocket");
+            GameObject body = Visual(PrimitiveType.Cylinder, "Body", root.transform, materials.rocketBody);
+            body.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            body.transform.localScale = new Vector3(0.22f, 0.3f, 0.22f);
+            GameObject warhead = Visual(PrimitiveType.Sphere, "Warhead", root.transform, materials.rocketFlame);
+            warhead.transform.localPosition = new Vector3(0f, 0f, 0.32f);
+            warhead.transform.localScale = new Vector3(0.22f, 0.22f, 0.34f);
+            foreach (float roll in new[] { 0f, 90f })
+            {
+                GameObject fin = Visual(PrimitiveType.Cube, "Fin", root.transform, materials.rocketBody);
+                fin.transform.localPosition = new Vector3(0f, 0f, -0.24f);
+                fin.transform.localRotation = Quaternion.Euler(0f, 0f, roll);
+                fin.transform.localScale = new Vector3(0.44f, 0.03f, 0.14f);
+            }
+            GameObject flame = Visual(PrimitiveType.Sphere, "Flame", root.transform, materials.rocketFlame);
+            flame.transform.localPosition = new Vector3(0f, 0f, -0.5f);
+            flame.transform.localScale = new Vector3(0.18f, 0.18f, 0.5f);
+            AddTrail(root, materials.rocketFlame, 0.45f, 0.3f);
+
+            var projectile = root.AddComponent<Projectile>();
+            projectile.radius = 0.2f;
+            projectile.impactEffect = explosion;
+            return SaveAsPrefab(root, root.name).GetComponent<Projectile>();
+        }
+
+        static void AddTrail(GameObject root, Material material, float seconds, float width)
+        {
+            var trail = root.AddComponent<TrailRenderer>();
+            trail.time = seconds;
+            trail.startWidth = width;
+            trail.endWidth = 0f;
+            trail.sharedMaterial = material;
+            trail.shadowCastingMode = ShadowCastingMode.Off;
+            trail.receiveShadows = false;
+        }
+
+        /// <param name="radius">How far the fireball reaches.</param>
+        /// <param name="shake">Camera shake for a viewer standing right at the blast.</param>
+        static GameObject BuildExplosionPrefab(string name, Materials materials, float radius, float lifetime,
+            int debrisCount, float shake)
+        {
+            var root = new GameObject(name);
+            var effect = root.AddComponent<ExplosionEffect>();
+            effect.radius = radius;
+            effect.lifetime = lifetime;
+            effect.shake = shake;
+            effect.debrisSpeed = radius * 4.5f;
+
+            // Smoke is drawn first so the fire shines over it.
+            effect.smoke = new Renderer[4];
+            for (int i = 0; i < effect.smoke.Length; i++)
+                effect.smoke[i] = BlastPart(PrimitiveType.Sphere, "Smoke", root.transform, materials.blastSmoke, 0);
+            effect.shockwave = BlastPart(PrimitiveType.Sphere, "Shockwave", root.transform, materials.blastWave, 1);
+            effect.fireballs = new Renderer[6];
+            for (int i = 0; i < effect.fireballs.Length; i++)
+                effect.fireballs[i] = BlastPart(PrimitiveType.Sphere, "Fireball", root.transform, materials.blastFire, 2);
+            effect.core = BlastPart(PrimitiveType.Sphere, "Core", root.transform, materials.blastCore, 3);
+
+            effect.debris = new Renderer[debrisCount];
+            for (int i = 0; i < debrisCount; i++)
+                effect.debris[i] = BlastPart(PrimitiveType.Cube, "Debris", root.transform, materials.blastDebris, 0);
+
+            var lightObject = new GameObject("Flash");
+            lightObject.transform.SetParent(root.transform, false);
+            effect.flash = lightObject.AddComponent<Light>();
+            effect.flash.type = LightType.Point;
+            effect.flash.color = new Color(1f, 0.7f, 0.35f);
+            effect.flash.range = radius * 6f;
+            effect.flash.shadows = LightShadows.None;
+            effect.flashIntensity = radius * 14f;
+            effect.flash.intensity = effect.flashIntensity;
+
+            return SaveAsPrefab(root, name);
+        }
+
+        static Renderer BlastPart(PrimitiveType type, string name, Transform parent, Material material, int order)
+        {
+            var renderer = Visual(type, name, parent, material).GetComponent<Renderer>();
+            renderer.shadowCastingMode = ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+            renderer.sortingOrder = order;
+            return renderer;
+        }
+
+        static GameObject SaveAsPrefab(GameObject instance, string name)
+        {
+            GameObject prefab = PrefabUtility.SaveAsPrefabAsset(instance, $"{PrefabFolder}/{name}.prefab");
+            UnityEngine.Object.DestroyImmediate(instance);
+            return prefab;
+        }
+
+        // ---- Scene ----
+
+        /// <summary>Everything that differs between the two characters.</summary>
+        sealed class MechLook
+        {
+            public string name;
+            public bool bot;
+            public Team team;
+            public MechSkin skin;
+            public Material swordBlue, swordRed, thruster;
+            public Color thrusterGlow;
+            public Projectile projectile;
+        }
+
+        static MechLook PlayerLook(Materials materials, GameObject impactPrefab) => new MechLook
+        {
+            name = "PlayerMech",
+            team = Team.Blue,
+            skin = new MechSkin
+            {
+                armor = Armour("Player_Armor", new Color(0.93f, 0.94f, 0.96f)),
+                trim = Armour("Player_Trim", new Color(0.1f, 0.42f, 0.5f)),
+                accent = Armour("Player_Accent", new Color(1f, 0.55f, 0.1f)),
+                frame = Armour("Mech_Frame", new Color(0.2f, 0.21f, 0.25f)),
+                visor = Materials.Create("Player_Visor", UnlitShader, new Color(0.4f, 3f, 2.6f)),
+                crest = MechSkin.Crest.Fin,
+            },
+            swordBlue = materials.swordBlue,
+            swordRed = materials.swordRed,
+            thruster = materials.thruster,
+            thrusterGlow = new Color(0.4f, 0.8f, 1f),
+            projectile = BuildProjectilePrefab("Projectile", materials.shot, impactPrefab),
+        };
+
+        static MechLook BotLook(Materials materials, GameObject impactPrefab) => new MechLook
+        {
+            name = "BotMech",
+            bot = true,
+            team = Team.Red,
+            skin = new MechSkin
+            {
+                armor = Armour("Bot_Armor", new Color(0.24f, 0.25f, 0.3f)),
+                trim = Armour("Bot_Trim", new Color(0.62f, 0.1f, 0.14f)),
+                accent = Armour("Bot_Accent", new Color(0.85f, 0.8f, 0.7f)),
+                frame = Armour("Mech_Frame", new Color(0.2f, 0.21f, 0.25f)),
+                visor = Materials.Create("Bot_Visor", UnlitShader, new Color(3f, 0.5f, 2.2f)),
+                crest = MechSkin.Crest.Horns,
+            },
+            swordBlue = materials.swordBlue,
+            swordRed = materials.swordRed,
+            thruster = materials.botThruster,
+            thrusterGlow = new Color(1f, 0.6f, 0.3f),
+            projectile = BuildProjectilePrefab("BotProjectile", materials.botShot, impactPrefab),
+        };
+
+        /// <summary>
+        /// A sword slot with its two models: the full blade that is swept from the blade pivot during a swing,
+        /// reaching exactly as far as the sword hits, and the hilt with a short glowing stub carried in the hand.
+        /// </summary>
+        static WeaponSlot Sword(string name, Color hudColor, Material bladeMaterial, float reach, float lungeRange,
+            float lungeStopDistance, float bladeStart, float stubLength, Transform bladePivot, Transform hand,
+            Material hiltMaterial)
+        {
+            string id = name.Replace(" ", string.Empty);
+
+            GameObject blade = Visual(PrimitiveType.Cube, "Blade_" + id, bladePivot, bladeMaterial);
+            float length = reach - bladeStart;
+            blade.transform.localPosition = new Vector3(0f, 0f, bladeStart + length * 0.5f);
+            blade.transform.localScale = new Vector3(0.08f, 0.26f, length);
+
+            var carried = new GameObject("Held_" + id);
+            carried.transform.SetParent(hand, false);
+            GameObject hilt = Visual(PrimitiveType.Cube, "Hilt", carried.transform, hiltMaterial);
+            hilt.transform.localPosition = new Vector3(0f, -0.36f, 0.07f);
+            hilt.transform.localScale = new Vector3(0.07f, 0.24f, 0.07f);
+            GameObject stub = Visual(PrimitiveType.Cube, "Stub", carried.transform, bladeMaterial);
+            stub.transform.localPosition = new Vector3(0f, -0.48f - stubLength * 0.5f, 0.07f);
+            stub.transform.localScale = new Vector3(0.05f, stubLength, 0.05f);
+
+            return new WeaponSlot
+            {
+                name = name,
+                kind = WeaponKind.Sword,
+                color = hudColor,
+                carried = carried,
+                reach = reach,
+                lungeRange = lungeRange,
+                lungeStopDistance = lungeStopDistance,
+                swingBlade = blade,
+            };
+        }
+
+        /// <summary>Painted armour plate: slightly glossy, and able to flash when hit.</summary>
+        static Material Armour(string name, Color color) => Materials.Create(name, LitShader, color, m =>
+        {
+            m.SetFloat("_Smoothness", 0.3f);
+            m.SetFloat("_Metallic", 0.15f);
+            Materials.EnableFlash(m);
+        });
+
+        /// <summary>
+        /// Both characters are the same mech: the player's is driven by devices, the bot's by
+        /// <see cref="MechBotBrain"/> writing to the same <see cref="MechInput"/>.
+        /// </summary>
+        static GameObject BuildMechPrefab(MechLook look, HeavyShots heavy)
+        {
+            var mech = new GameObject(look.name);
+            if (!look.bot) mech.tag = "Player";
+
+            var body = mech.AddComponent<CharacterController>();
+            body.height = 1.8f;
+            body.radius = 0.4f;
+            body.center = new Vector3(0f, 0.93f, 0f);
+            body.stepOffset = 0.3f;
+            body.slopeLimit = 45f;
+
+            var health = mech.AddComponent<Damageable>();
+            health.team = look.team;
+            health.maxHealth = 200f;
+            health.aimOffset = new Vector3(0f, 1f, 0f);
+
+            var input = mech.AddComponent<MechInput>();
+            var controller = mech.AddComponent<MechController>();
+            var targeting = mech.AddComponent<MechTargeting>();
+            var weapons = mech.AddComponent<MechWeapons>();
+
+            var visual = new GameObject("Visual");
+            visual.transform.SetParent(mech.transform, false);
+
+            controller.input = input;
+            MechRigAnimator rig = MechRigBuilder.Build(mech, visual.transform, look.skin, out Transform weaponHand);
+            rig.controller = controller;
+            rig.weapons = weapons;
+            rig.targeting = targeting;
+            AddVoice(rig, mech, look);
+            controller.boostEffect = BuildBoostEffect(mech.transform, look);
+
+            targeting.input = input;
+
+            var muzzle = new GameObject("Muzzle").transform;
+            muzzle.SetParent(mech.transform, false);
+            muzzle.localPosition = new Vector3(0.42f, 1.1f, 0.8f);
+
+            var bladePivot = new GameObject("BladePivot").transform;
+            bladePivot.SetParent(mech.transform, false);
+            bladePivot.localPosition = new Vector3(0f, 1.15f, 0f);
+            bladePivot.gameObject.SetActive(false);
+
+            // Loadout. The red sword reaches a quarter as far as the blue one, both in the swing itself and in
+            // the dash to a locked target.
+            const float LongReach = 4f;
+            const float LongLunge = 10f;
+            weapons.slots = new WeaponSlot[MechWeapons.SlotCount];
+            for (int i = 0; i < weapons.slots.Length; i++) weapons.slots[i] = new WeaponSlot { name = "Empty" };
+            weapons.slots[0] = new WeaponSlot
+            {
+                name = "Rifle",
+                kind = WeaponKind.Gun,
+                color = new Color(1f, 0.85f, 0.3f),
+                carried = weaponHand.Find("Rifle").gameObject,
+                projectilePrefab = look.projectile,
+            };
+            weapons.slots[1] = Sword("Long sword", new Color(0.3f, 0.6f, 1f), look.swordBlue, LongReach, LongLunge,
+                1.8f, 0.4f, 0.5f, bladePivot, weaponHand, look.skin.frame);
+            weapons.slots[2] = Sword("Short sword", new Color(1f, 0.3f, 0.25f), look.swordRed, LongReach * 0.25f,
+                LongLunge * 0.25f, 0.95f, 0.45f, 0.2f, bladePivot, weaponHand, look.skin.frame);
+
+
+            // The two heavy guns fire one shot per pull of the trigger, and a hit also strikes every unit standing
+            // within a metre of the one hit. The sniper is the fast, straight, long range one. The bazooka hits
+            // hardest and throws its targets furthest, but its rocket is slow enough to dodge.
+            const float SplashRadius = 1f;
+            weapons.slots[3] = new WeaponSlot
+            {
+                name = "Sniper",
+                kind = WeaponKind.Gun,
+                color = new Color(0.4f, 1f, 0.9f),
+                carried = weaponHand.Find("Sniper").gameObject,
+                projectilePrefab = heavy.sniper,
+                automatic = false,
+                fireInterval = 1.1f,
+                magazineSize = 4,
+                reloadTime = 2.4f,
+                shotDamage = 45f,
+                shotKnockback = 9f,
+                projectileSpeed = 220f,
+                shotRange = 160f,
+                shotHomingTurnRate = 0f,
+                splashRadius = SplashRadius,
+                recoilShake = 0.25f,
+            };
+            weapons.slots[4] = new WeaponSlot
+            {
+                name = "Bazooka",
+                kind = WeaponKind.Gun,
+                color = new Color(0.8f, 0.45f, 1f),
+                carried = weaponHand.Find("Bazooka").gameObject,
+                projectilePrefab = heavy.rocket,
+                automatic = false,
+                fireInterval = 1.4f,
+                magazineSize = 2,
+                reloadTime = 3.2f,
+                shotDamage = 70f,
+                shotKnockback = 16f,
+                projectileSpeed = 38f,
+                shotRange = 110f,
+                shotHomingTurnRate = 25f,
+                splashRadius = SplashRadius,
+                recoilShake = 0.4f,
+            };
+
+            weapons.input = input;
+            weapons.controller = controller;
+            weapons.targeting = targeting;
+            weapons.muzzle = muzzle;
+            weapons.bladePivot = bladePivot;
+
+            var flash = mech.AddComponent<HitFlash>();
+            flash.visualRoot = visual;
+
+            var knockdown = mech.AddComponent<Knockdown>();
+            knockdown.tilt = visual.transform;
+            knockdown.controller = controller;
+            knockdown.weapons = weapons;
+
+            var respawn = mech.AddComponent<MechRespawn>();
+            respawn.controller = controller;
+            respawn.visualRoot = visual;
+            var disabledWhileDown = new List<Behaviour> { controller, weapons, targeting, rig };
+
+            if (look.bot)
+            {
+                input.readFromDevices = false;
+                input.captureCursor = false;
+
+                var aim = new GameObject("Aim").transform;
+                aim.SetParent(mech.transform, false);
+                aim.localPosition = new Vector3(0f, 1.5f, 0f);
+                controller.view = aim;
+                targeting.view = aim;
+                weapons.view = aim;
+
+                // The bot is a fair opponent rather than an aimbot: weaker tracking, some spread, lighter shots.
+                // It only ever shoots the rifle, so that is the gun that is toned down.
+                WeaponSlot rifle = weapons.slots[0];
+                rifle.shotHomingTurnRate = 15f;
+                rifle.aimSpreadDegrees = 1.5f;
+                rifle.shotDamage = 6f;
+
+                var brain = mech.AddComponent<MechBotBrain>();
+                brain.input = input;
+                brain.controller = controller;
+                brain.weapons = weapons;
+                brain.targeting = targeting;
+                brain.aim = aim;
+                disabledWhileDown.Add(brain);
+            }
+
+            respawn.disabledWhileDown = disabledWhileDown.ToArray();
+            return SaveAsPrefab(mech, look.name);
+        }
+
+        static GameObject PlaceMech(GameObject prefab, Vector3 position, float yaw)
+        {
+            var mech = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
+            mech.transform.SetPositionAndRotation(position, Quaternion.Euler(0f, yaw, 0f));
+            return mech;
+        }
+
+        static void AddVoice(MechRigAnimator rig, GameObject mech, MechLook look)
+        {
+            var audio = mech.AddComponent<AudioSource>();
+            audio.playOnAwake = false;
+            // The player's own steps are always audible, the bot's come from where it stands.
+            audio.spatialBlend = look.bot ? 1f : 0f;
+            audio.maxDistance = 40f;
+
+            List<AudioClip> clips = AssetDatabase.FindAssets("t:AudioClip", new[] { SfxFolder })
+                .Select(AssetDatabase.GUIDToAssetPath)
+                .OrderBy(path => path, StringComparer.Ordinal)
+                .Select(AssetDatabase.LoadAssetAtPath<AudioClip>)
+                .ToList();
+            rig.audioSource = audio;
+            rig.footsteps = clips.Where(clip => clip.name.Contains("Footstep")).ToArray();
+            rig.landing = clips.FirstOrDefault(clip => clip.name.Contains("Land"));
+        }
+
+        static GameObject BuildBoostEffect(Transform parent, MechLook look)
+        {
+            var effect = new GameObject("BoostEffect");
+            effect.transform.SetParent(parent, false);
+            effect.transform.localPosition = new Vector3(0f, 0.96f, -0.42f);
+
+            foreach (float side in new[] { -0.22f, 0.22f })
+            {
+                GameObject flame = Visual(PrimitiveType.Sphere, "Flame", effect.transform, look.thruster);
+                flame.transform.localPosition = new Vector3(side * 0.5f, 0f, -0.36f);
+                flame.transform.localScale = new Vector3(0.14f, 0.14f, 0.8f);
+            }
+
+            // Set back from the model so the glow lights the ground behind the mech instead of washing it out.
+            var glowObject = new GameObject("Glow");
+            glowObject.transform.SetParent(effect.transform, false);
+            glowObject.transform.localPosition = new Vector3(0f, -0.3f, -1.4f);
+            var glow = glowObject.AddComponent<Light>();
+            glow.type = LightType.Point;
+            glow.color = look.thrusterGlow;
+            glow.range = 5f;
+            glow.intensity = 1.5f;
+            glow.shadows = LightShadows.None;
+
+            effect.SetActive(false);
+            return effect;
+        }
+
+        static MechCamera BuildCamera(GameObject player)
+        {
+            var cameraObject = new GameObject("Main Camera") { tag = "MainCamera" };
+            var camera = cameraObject.AddComponent<Camera>();
+            camera.nearClipPlane = 0.1f;
+            camera.farClipPlane = 500f;
+            cameraObject.AddComponent<AudioListener>();
+
+            var rig = cameraObject.AddComponent<MechCamera>();
+            rig.target = player.transform;
+            rig.input = player.GetComponent<MechInput>();
+            rig.controller = player.GetComponent<MechController>();
+
+            // Park the camera roughly where it will sit at runtime so the scene view preview is meaningful.
+            cameraObject.transform.SetPositionAndRotation(
+                player.transform.position + new Vector3(rig.shoulderOffset, rig.pivotHeight + 1.4f, -rig.distance),
+                Quaternion.Euler(12f, 0f, 0f));
+            return rig;
+        }
+
+        static void WirePlayer(GameObject player, MechCamera cameraRig)
+        {
+            Transform view = cameraRig.transform;
+            player.GetComponent<MechController>().view = view;
+            player.GetComponent<MechTargeting>().view = view;
+            var weapons = player.GetComponent<MechWeapons>();
+            weapons.view = view;
+            weapons.cameraRig = cameraRig;
+        }
+
+        static void BuildDummies(Materials materials)
+        {
+            Transform parent = new GameObject("Targets").transform;
+            // On the scramble crossing, along the avenue, on the railway deck and down a side street.
+            Dummy("TargetDummy_Center", parent, new Vector3(0f, 0f, 0f), Vector3.zero, materials);
+            Dummy("TargetDummy_Right", parent, new Vector3(5f, 0f, 14f), Vector3.zero, materials);
+            Dummy("TargetDummy_Patrol", parent, new Vector3(-6f, 0f, 22f), new Vector3(12f, 0f, 0f), materials);
+            Dummy("TargetDummy_Railway", parent, new Vector3(18f, 6.3f, 38f), Vector3.zero, materials);
+            Dummy("TargetDummy_Flying", parent, new Vector3(-4f, 9f, 28f), new Vector3(10f, 4f, 0f), materials);
+            Dummy("TargetDummy_SideStreet", parent, new Vector3(-38f, 0f, 16f), Vector3.zero, materials);
+            // A group for the heavy guns. A and B stand half a metre apart, so a hit on one also strikes the
+            // other. C stands more than a metre from B and is only caught by a hit on itself. They are far enough
+            // off to the side that the dummy straight ahead of the spawn point is still the first one locked.
+            Dummy("TargetDummy_GroupA", parent, new Vector3(-7f, 0f, -16f), Vector3.zero, materials);
+            Dummy("TargetDummy_GroupB", parent, new Vector3(-5.6f, 0f, -16f), Vector3.zero, materials);
+            Dummy("TargetDummy_GroupC", parent, new Vector3(-3.1f, 0f, -16f), Vector3.zero, materials);
+        }
+
+        static void Dummy(string name, Transform parent, Vector3 position, Vector3 patrolOffset, Materials materials)
+        {
+            var root = new GameObject(name);
+            root.transform.SetParent(parent, false);
+            root.transform.SetPositionAndRotation(position, Quaternion.Euler(0f, 180f, 0f));
+
+            var damageable = root.AddComponent<Damageable>();
+            // Same team as the bot, so the bot ignores them and only the player can hurt them.
+            damageable.team = Team.Red;
+            damageable.maxHealth = 100f;
+            damageable.aimOffset = new Vector3(0f, 1f, 0f);
+
+            var collider = root.AddComponent<CapsuleCollider>();
+            collider.center = new Vector3(0f, 0.95f, 0f);
+            collider.height = 1.9f;
+            collider.radius = 0.45f;
+
+            // Kinematic body so moving the transform moves the collider in the physics scene correctly.
+            var body = root.AddComponent<Rigidbody>();
+            body.isKinematic = true;
+            body.useGravity = false;
+
+            var visualRoot = new GameObject("Visual");
+            visualRoot.transform.SetParent(root.transform, false);
+
+            GameObject torso = Visual(PrimitiveType.Capsule, "Body", visualRoot.transform, materials.dummyBody);
+            torso.transform.localPosition = new Vector3(0f, 0.95f, 0f);
+            torso.transform.localScale = new Vector3(0.9f, 0.95f, 0.9f);
+
+            GameObject visor = Visual(PrimitiveType.Cube, "Visor", visualRoot.transform, materials.dummyAccent);
+            visor.transform.localPosition = new Vector3(0f, 1.45f, 0.34f);
+            visor.transform.localScale = new Vector3(0.56f, 0.18f, 0.26f);
+
+            var dummy = root.AddComponent<TargetDummy>();
+            dummy.visualRoot = visualRoot;
+            dummy.hitCollider = collider;
+            dummy.patrolOffset = patrolOffset;
+
+            var knockdown = root.AddComponent<Knockdown>();
+            knockdown.tilt = visualRoot.transform;
+            knockdown.lieHeight = 0.45f;
+
+            var flash = root.AddComponent<HitFlash>();
+            flash.visualRoot = visualRoot;
+        }
+
+        // ---- HUD ----
+
+        static void BuildHud(GameObject player, MechCamera cameraRig)
+        {
+            var canvasObject = new GameObject("HUD", typeof(RectTransform));
+            var canvas = canvasObject.AddComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            var scaler = canvasObject.AddComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920f, 1080f);
+            scaler.matchWidthOrHeight = 0.5f;
+
+            var hud = canvasObject.AddComponent<MechHud>();
+            hud.controller = player.GetComponent<MechController>();
+            hud.weapons = player.GetComponent<MechWeapons>();
+            hud.targeting = player.GetComponent<MechTargeting>();
+            hud.worldCamera = cameraRig.GetComponent<Camera>();
+            hud.canvasRect = (RectTransform)canvasObject.transform;
+
+            Transform root = canvasObject.transform;
+            var centre = new Vector2(0.5f, 0.5f);
+            var bottom = new Vector2(0.5f, 0f);
+            var bottomRight = new Vector2(1f, 0f);
+            var topLeft = new Vector2(0f, 1f);
+            var white = new Color(1f, 1f, 1f, 0.9f);
+            var backing = new Color(0f, 0f, 0f, 0.55f);
+
+            // Aim point: four ticks around a centre dot, each on a dark backing so it reads against lit windows.
+            RectTransform crosshair = Rect("Crosshair", root, centre, Vector2.zero, new Vector2(64f, 64f));
+            var outline = new Color(0f, 0f, 0f, 0.6f);
+            void Mark(string name, Vector2 position, Vector2 size)
+            {
+                Panel(name + "_Outline", crosshair, centre, position, size + new Vector2(2f, 2f), outline);
+                Panel(name, crosshair, centre, position, size, Color.white);
+            }
+            Mark("Dot", Vector2.zero, new Vector2(4f, 4f));
+            Mark("Tick_Up", new Vector2(0f, 18f), new Vector2(2f, 14f));
+            Mark("Tick_Down", new Vector2(0f, -18f), new Vector2(2f, 14f));
+            Mark("Tick_Left", new Vector2(-18f, 0f), new Vector2(14f, 2f));
+            Mark("Tick_Right", new Vector2(18f, 0f), new Vector2(14f, 2f));
+            hud.crosshair = crosshair.gameObject;
+
+            // Lock-on reticle: a diamond frame that closes in on the target while the lock is acquired, then shows
+            // the target's health and distance underneath.
+            RectTransform reticle = Rect("LockReticle", root, centre, Vector2.zero, new Vector2(120f, 120f));
+            RectTransform frame = Rect("Frame", reticle, centre, Vector2.zero, new Vector2(64f, 64f));
+            frame.localRotation = Quaternion.Euler(0f, 0f, 45f);
+            Panel("Edge_Top", frame, centre, new Vector2(0f, 31f), new Vector2(64f, 2f), hud.acquiringColor);
+            Panel("Edge_Bottom", frame, centre, new Vector2(0f, -31f), new Vector2(64f, 2f), hud.acquiringColor);
+            Panel("Edge_Left", frame, centre, new Vector2(-31f, 0f), new Vector2(2f, 64f), hud.acquiringColor);
+            Panel("Edge_Right", frame, centre, new Vector2(31f, 0f), new Vector2(2f, 64f), hud.acquiringColor);
+            RectTransform details = Rect("Details", reticle, centre, Vector2.zero, new Vector2(120f, 120f));
+            hud.targetHealthFill = Bar("TargetHealth", details, centre, new Vector2(0f, -62f), new Vector2(96f, 6f),
+                backing, hud.lockedColor, out _);
+            hud.targetDistanceText = Label("TargetDistance", details, centre, new Vector2(0f, -82f),
+                new Vector2(160f, 26f), "0 m", 20f, TextAlignmentOptions.Center);
+            hud.lockReticle = reticle;
+            hud.lockFrame = frame;
+            hud.lockDetails = details.gameObject;
+            details.gameObject.SetActive(false);
+            reticle.gameObject.SetActive(false);
+
+            // Armour.
+            var bottomLeft = new Vector2(0f, 0f);
+            var armourColor = new Color(0.45f, 0.95f, 0.55f);
+            hud.playerHealth = player.GetComponent<Damageable>();
+            hud.playerRespawn = player.GetComponent<MechRespawn>();
+            hud.healthFill = Bar("ArmourGauge", root, bottomLeft, new Vector2(240f, 68f), new Vector2(360f, 14f),
+                backing, armourColor, out _);
+            Label("ArmourLabel", root, bottomLeft, new Vector2(240f, 96f), new Vector2(360f, 28f),
+                "ARMOR", 20f, TextAlignmentOptions.Left);
+            hud.healthText = Label("ArmourValue", root, bottomLeft, new Vector2(240f, 104f), new Vector2(360f, 52f),
+                "200", 40f, TextAlignmentOptions.Right);
+
+            hud.destroyedText = Label("Destroyed", root, centre, new Vector2(0f, 120f), new Vector2(900f, 200f),
+                "DESTROYED", 84f, TextAlignmentOptions.Center);
+            hud.destroyedText.color = new Color(1f, 0.35f, 0.3f);
+            hud.destroyedText.fontStyle = FontStyles.Bold;
+            hud.destroyedText.gameObject.SetActive(false);
+
+            // Boost gauge.
+            hud.boostFill = Bar("BoostGauge", root, bottom, new Vector2(0f, 72f), new Vector2(440f, 14f),
+                backing, hud.boostColor, out Image boostImage);
+            hud.boostFillImage = boostImage;
+            hud.boostLabel = Label("BoostLabel", root, bottom, new Vector2(0f, 100f), new Vector2(440f, 28f),
+                "BOOST", 20f, TextAlignmentOptions.Center);
+
+            // Ammo counter of the gun in use, or the name of the sword in use.
+            hud.ammoText = Label("Ammo", root, bottomRight, new Vector2(-180f, 104f), new Vector2(280f, 52f),
+                "12 / 12", 40f, TextAlignmentOptions.Right);
+            hud.ammoText.textWrappingMode = TextWrappingModes.NoWrap;
+            hud.ammoText.enableAutoSizing = true;
+            hud.ammoText.fontSizeMin = 20f;
+            hud.ammoText.fontSizeMax = 40f;
+
+            // Weapon slots 1 to 5 in a row as wide as the ammo bar, each with its key and the weapon's colour.
+            WeaponSlot[] slots = hud.weapons.slots;
+            hud.weaponSlotBoxes = new Image[slots.Length];
+            hud.weaponSlotNumbers = new TMP_Text[slots.Length];
+            const float BoxWidth = 52f;
+            const float BoxGap = 5f;
+            for (int i = 0; i < slots.Length; i++)
+            {
+                float x = -320f + BoxWidth * 0.5f + i * (BoxWidth + BoxGap);
+                Image box = Panel($"WeaponSlot{i + 1}", root, bottomRight, new Vector2(x, 172f),
+                    new Vector2(BoxWidth, 44f), hud.slotColor);
+                hud.weaponSlotBoxes[i] = box;
+                hud.weaponSlotNumbers[i] = Label("Key", box.transform, centre, new Vector2(0f, 3f),
+                    new Vector2(BoxWidth, 32f), (i + 1).ToString(), 24f, TextAlignmentOptions.Center);
+                if (!slots[i].IsEmpty)
+                    Panel("Colour", box.transform, bottom, new Vector2(0f, 5f), new Vector2(BoxWidth - 12f, 4f),
+                        slots[i].color);
+            }
+            hud.reloadFill = Bar("AmmoBar", root, bottomRight, new Vector2(-180f, 68f), new Vector2(280f, 8f),
+                backing, white, out _);
+
+            // Dark backing so the legend stays readable in front of lit windows.
+            Panel("ControlsBacking", root, topLeft, new Vector2(200f, -97f), new Vector2(368f, 170f),
+                new Color(0f, 0f, 0f, 0.8f));
+            TMP_Text help = Label("Controls", root, topLeft, new Vector2(250f, -110f), new Vector2(440f, 180f),
+                "WASD move   Mouse look\n" +
+                "Space jump, hold in the air to ascend\n" +
+                "Shift + direction boost dash\n" +
+                "LMB attack with the selected weapon\n" +
+                "1 rifle   2 long sword   3 short sword\n" +
+                "4 sniper   5 bazooka, one shot per click\n" +
+                "Tab next target   Esc release mouse",
+                18f, TextAlignmentOptions.TopLeft);
+            help.color = new Color(1f, 1f, 1f, 0.7f);
+        }
+
+        static RectTransform Rect(string name, Transform parent, Vector2 anchor, Vector2 position, Vector2 size)
+        {
+            var rect = (RectTransform)new GameObject(name, typeof(RectTransform)).transform;
+            rect.SetParent(parent, false);
+            rect.anchorMin = rect.anchorMax = anchor;
+            rect.pivot = new Vector2(0.5f, 0.5f);
+            rect.anchoredPosition = position;
+            rect.sizeDelta = size;
+            return rect;
+        }
+
+        static Image Panel(string name, Transform parent, Vector2 anchor, Vector2 position, Vector2 size, Color color)
+        {
+            var image = Rect(name, parent, anchor, position, size).gameObject.AddComponent<Image>();
+            image.color = color;
+            image.raycastTarget = false;
+            return image;
+        }
+
+        /// <summary>A backed bar. Returns the fill, whose right anchor is its value from 0 to 1.</summary>
+        static RectTransform Bar(string name, Transform parent, Vector2 anchor, Vector2 position, Vector2 size,
+            Color backColor, Color fillColor, out Image fillImage)
+        {
+            Image back = Panel(name, parent, anchor, position, size, backColor);
+
+            var fill = (RectTransform)new GameObject("Fill", typeof(RectTransform)).transform;
+            fill.SetParent(back.transform, false);
+            fill.anchorMin = Vector2.zero;
+            fill.anchorMax = Vector2.one;
+            fill.offsetMin = fill.offsetMax = Vector2.zero;
+
+            fillImage = fill.gameObject.AddComponent<Image>();
+            fillImage.color = fillColor;
+            fillImage.raycastTarget = false;
+            return fill;
+        }
+
+        static TMP_Text Label(string name, Transform parent, Vector2 anchor, Vector2 position, Vector2 size,
+            string text, float fontSize, TextAlignmentOptions alignment)
+        {
+            var label = Rect(name, parent, anchor, position, size).gameObject.AddComponent<TextMeshProUGUI>();
+            label.text = text;
+            label.fontSize = fontSize;
+            label.alignment = alignment;
+            label.color = Color.white;
+            label.raycastTarget = false;
+            return label;
+        }
+
+        // ---- Helpers ----
+
+        /// <summary>A primitive used only for its looks, without a collider.</summary>
+        static GameObject Visual(PrimitiveType type, string name, Transform parent, Material material)
+        {
+            GameObject visual = GameObject.CreatePrimitive(type);
+            visual.name = name;
+            if (parent != null) visual.transform.SetParent(parent, false);
+            UnityEngine.Object.DestroyImmediate(visual.GetComponent<Collider>());
+            var renderer = visual.GetComponent<Renderer>();
+            renderer.sharedMaterial = material;
+            if (material.shader.name == UnlitShader) renderer.shadowCastingMode = ShadowCastingMode.Off;
+            return visual;
+        }
+
+        static void AddToBuildSettings()
+        {
+            List<EditorBuildSettingsScene> scenes = EditorBuildSettings.scenes.ToList();
+            if (scenes.Any(s => s.path == ScenePath)) return;
+            scenes.Insert(0, new EditorBuildSettingsScene(ScenePath, true));
+            EditorBuildSettings.scenes = scenes.ToArray();
+        }
+    }
+}

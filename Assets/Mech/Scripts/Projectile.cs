@@ -1,0 +1,144 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace Mech
+{
+    /// <summary>What a gun gives each of its shots.</summary>
+    public struct ShotStats
+    {
+        public float speed;
+        public float damage;
+        public float knockback;
+        public float range;
+        /// <summary>Degrees per second the shot can turn toward the locked target. Zero flies straight.</summary>
+        public float homingTurnRate;
+        /// <summary>
+        /// When the shot hits a unit, every other unit whose body is within this distance of the one hit takes
+        /// the same damage and knockback. Zero hits only the one.
+        /// </summary>
+        public float splashRadius;
+    }
+
+    /// <summary>
+    /// Fast kinematic shot. Sweeps a sphere along its path every frame so it cannot tunnel through thin colliders,
+    /// and bends slightly toward a locked target. A shot with a splash radius also hits the units standing next
+    /// to the one it struck.
+    /// </summary>
+    public sealed class Projectile : MonoBehaviour
+    {
+        public float radius = 0.15f;
+        public GameObject impactEffect;
+
+        GameObject _owner;
+        Damageable _target;
+        Vector3 _direction;
+        ShotStats _stats;
+        float _remainingRange;
+
+        readonly List<Damageable> _splashed = new List<Damageable>();
+
+        static readonly RaycastHit[] s_Hits = new RaycastHit[16];
+
+        /// <param name="target">Locked target the shot homes in on. Null flies straight.</param>
+        public void Launch(GameObject owner, Vector3 direction, ShotStats stats, Damageable target)
+        {
+            _owner = owner;
+            _direction = direction.normalized;
+            _stats = stats;
+            _remainingRange = stats.range;
+            _target = target;
+            transform.rotation = Quaternion.LookRotation(_direction);
+        }
+
+        void Update()
+        {
+            float dt = Time.deltaTime;
+
+            if (_stats.homingTurnRate > 0f && _target != null && _target.CanBeTargeted)
+            {
+                Vector3 toTarget = _target.AimPoint - transform.position;
+                // Only steer while the target is still ahead, a shot that has passed it keeps going.
+                if (Vector3.Dot(toTarget, _direction) > 0f)
+                {
+                    _direction = Vector3.RotateTowards(_direction, toTarget.normalized,
+                        _stats.homingTurnRate * Mathf.Deg2Rad * dt, 0f);
+                    transform.rotation = Quaternion.LookRotation(_direction);
+                }
+            }
+
+            float step = Mathf.Min(_stats.speed * dt, _remainingRange);
+            if (TryFindHit(step, out RaycastHit hit))
+            {
+                // A sweep that starts inside a collider reports a zero point, use our own position then.
+                Vector3 point = hit.distance > 0f ? hit.point : transform.position;
+                var damageable = hit.collider.GetComponentInParent<Damageable>();
+                if (damageable != null) Strike(damageable, point);
+
+                if (impactEffect != null) Instantiate(impactEffect, point, Quaternion.identity);
+                Destroy(gameObject);
+                return;
+            }
+
+            transform.position += _direction * step;
+            _remainingRange -= step;
+            if (_remainingRange <= 0f) Destroy(gameObject);
+        }
+
+        void Strike(Damageable struck, Vector3 point)
+        {
+            // Who stands next to the struck unit is settled before the hit moves or removes it.
+            _splashed.Clear();
+            if (_stats.splashRadius > 0f)
+            {
+                IReadOnlyList<Damageable> active = Damageable.Active;
+                for (int i = 0; i < active.Count; i++)
+                {
+                    Damageable other = active[i];
+                    if (other == struck || !other.IsAlive) continue;
+                    if (_owner != null && other.gameObject == _owner) continue;
+                    if (struck.GapTo(other) <= _stats.splashRadius) _splashed.Add(other);
+                }
+            }
+
+            var hit = new DamageInfo
+            {
+                amount = _stats.damage,
+                point = point,
+                direction = _direction,
+                knockback = _stats.knockback,
+                source = _owner,
+            };
+            // A hit that does nothing, such as one on a team mate, does nothing to the neighbours either.
+            if (!struck.ApplyDamage(hit)) return;
+
+            foreach (Damageable other in _splashed)
+            {
+                // Same damage and the same push, away from the blast instead of along the shot.
+                DamageInfo splash = hit;
+                splash.point = other.ClosestPointTo(point);
+                Vector3 away = other.AimPoint - point;
+                if (away.sqrMagnitude > 0.0001f) splash.direction = away.normalized;
+                other.ApplyDamage(splash);
+            }
+        }
+
+        bool TryFindHit(float distance, out RaycastHit nearest)
+        {
+            int count = Physics.SphereCastNonAlloc(transform.position, radius, _direction, s_Hits, distance,
+                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+
+            nearest = default;
+            bool found = false;
+            for (int i = 0; i < count; i++)
+            {
+                RaycastHit hit = s_Hits[i];
+                if (_owner != null && hit.collider.transform.IsChildOf(_owner.transform)) continue;
+                if (found && hit.distance >= nearest.distance) continue;
+                nearest = hit;
+                found = true;
+            }
+
+            return found;
+        }
+    }
+}

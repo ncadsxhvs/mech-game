@@ -1,0 +1,137 @@
+using System;
+using System.Collections.Generic;
+using Unity.Scripting.LifecycleManagement;
+using UnityEngine;
+
+namespace Mech
+{
+    public enum Team
+    {
+        Blue,
+        Red,
+    }
+
+    public struct DamageInfo
+    {
+        public float amount;
+        public Vector3 point;
+        /// <summary>World direction the hit travels in, used for knockback.</summary>
+        public Vector3 direction;
+        public float knockback;
+        /// <summary>Dealt by a blade or another close combat weapon. Counts towards a knockdown.</summary>
+        public bool melee;
+        public GameObject source;
+    }
+
+    /// <summary>Anything that has health and can be locked on to.</summary>
+    [AutoStaticsCleanup]
+    public sealed partial class Damageable : MonoBehaviour
+    {
+        [Tooltip("Units on the same team cannot lock on to or damage each other.")]
+        public Team team;
+        public float maxHealth = 100f;
+        [Tooltip("Local position weapons and the lock-on reticle aim at.")]
+        public Vector3 aimOffset = new Vector3(0f, 1f, 0f);
+        public bool targetable = true;
+
+        public float Health { get; private set; }
+        public float Health01 => maxHealth > 0f ? Health / maxHealth : 0f;
+        public bool IsAlive => Health > 0f;
+        public bool CanBeTargeted => targetable && IsAlive && isActiveAndEnabled;
+        public Vector3 AimPoint => transform.TransformPoint(aimOffset);
+
+        public event Action<DamageInfo> Damaged;
+        public event Action<Damageable> Died;
+
+        static readonly List<Damageable> s_Active = new List<Damageable>();
+
+        /// <summary>Every enabled Damageable in the loaded scenes.</summary>
+        public static IReadOnlyList<Damageable> Active => s_Active;
+
+        void Awake() => Health = maxHealth;
+        void OnEnable() => s_Active.Add(this);
+        void OnDisable() => s_Active.Remove(this);
+
+        /// <returns>False when the hit did nothing: the unit is already destroyed, or it came from its own team.</returns>
+        public bool ApplyDamage(DamageInfo info)
+        {
+            if (!IsAlive || info.amount <= 0f) return false;
+            if (info.source != null && info.source != gameObject &&
+                info.source.TryGetComponent(out Damageable attacker) && attacker.team == team)
+                return false; // no friendly fire
+            Health = Mathf.Max(0f, Health - info.amount);
+            Damaged?.Invoke(info);
+            if (Health <= 0f) Died?.Invoke(this);
+            return true;
+        }
+
+        /// <summary>
+        /// Open space between this unit's body and another's, zero when they touch. Units without a solid
+        /// collider are measured from their aim points.
+        /// </summary>
+        public float GapTo(Damageable other)
+        {
+            float gap = float.PositiveInfinity;
+            foreach (Collider mine in Body)
+            {
+                if (!mine.enabled) continue;
+                foreach (Collider theirs in other.Body)
+                {
+                    if (!theirs.enabled) continue;
+                    gap = Mathf.Min(gap, Gap(mine, theirs));
+                }
+            }
+
+            return float.IsPositiveInfinity(gap) ? Vector3.Distance(AimPoint, other.AimPoint) : gap;
+        }
+
+        /// <summary>The point of this unit's body nearest to a world position.</summary>
+        public Vector3 ClosestPointTo(Vector3 position)
+        {
+            Vector3 closest = AimPoint;
+            float best = float.PositiveInfinity;
+            foreach (Collider collider in Body)
+            {
+                if (!collider.enabled) continue;
+                Vector3 point = collider.ClosestPoint(position);
+                float distance = (point - position).sqrMagnitude;
+                if (distance >= best) continue;
+                best = distance;
+                closest = point;
+            }
+
+            return closest;
+        }
+
+        Collider[] _body;
+
+        /// <summary>The solid colliders that make up the unit. They do not change while it exists.</summary>
+        Collider[] Body
+        {
+            get
+            {
+                if (_body == null)
+                    _body = Array.FindAll(GetComponentsInChildren<Collider>(true), c => !c.isTrigger);
+                return _body;
+            }
+        }
+
+        /// <summary>
+        /// Distance between two convex colliders, found by stepping back and forth between the nearest points.
+        /// </summary>
+        static float Gap(Collider a, Collider b)
+        {
+            Vector3 onA = a.ClosestPoint(b.bounds.center);
+            Vector3 onB = b.ClosestPoint(onA);
+            for (int i = 0; i < 4; i++)
+            {
+                onA = a.ClosestPoint(onB);
+                onB = b.ClosestPoint(onA);
+            }
+
+            return Vector3.Distance(onA, onB);
+        }
+
+        public void Restore() => Health = maxHealth;
+    }
+}

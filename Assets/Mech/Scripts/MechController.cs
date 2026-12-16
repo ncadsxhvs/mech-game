@@ -1,0 +1,252 @@
+using UnityEngine;
+
+namespace Mech
+{
+    /// <summary>
+    /// Mech locomotion: walking, jumping, thruster ascent, boost dashing (ground and air) and the shared boost gauge.
+    /// </summary>
+    [RequireComponent(typeof(CharacterController))]
+    public sealed class MechController : MonoBehaviour
+    {
+        [Header("References")]
+        public MechInput input;
+        [Tooltip("Movement is relative to this transform's yaw. Usually the camera.")]
+        public Transform view;
+        [Tooltip("Optional object switched on while the thrusters burn.")]
+        public GameObject boostEffect;
+
+        [Header("Ground movement")]
+        public float walkSpeed = 7f;
+        public float groundAcceleration = 60f;
+        public float airAcceleration = 25f;
+        [Tooltip("Degrees per second.")]
+        public float turnSpeed = 720f;
+
+        [Header("Jump and gravity")]
+        public float jumpHeight = 2.2f;
+        public float gravity = -28f;
+        public float maxFallSpeed = 30f;
+
+        [Header("Thrusters")]
+        public float dashSpeed = 20f;
+        public float dashAcceleration = 120f;
+        public float ascendSpeed = 9f;
+        public float ascendAcceleration = 45f;
+        [Tooltip("How quickly an air dash cancels vertical speed, so dashing in the air holds altitude.")]
+        public float hoverBrake = 60f;
+
+        [Header("Boost gauge")]
+        public float boostCapacity = 100f;
+        public float dashStartCost = 8f;
+        public float dashDrainPerSecond = 22f;
+        public float ascendDrainPerSecond = 28f;
+        public float regenPerSecond = 45f;
+        [Tooltip("Seconds after the last thruster use before the gauge refills.")]
+        public float regenDelay = 0.7f;
+        [Range(0.05f, 1f)]
+        [Tooltip("After emptying the gauge, thrusters stay locked until it refills to this fraction.")]
+        public float overheatRecoverFraction = 0.3f;
+
+        [Header("Knockback")]
+        [Tooltip("How quickly a shove from a hit fades, in metres per second squared.")]
+        public float impulseDamping = 35f;
+
+        [Header("Safety")]
+        [Tooltip("Falling below this height puts the mech back at its spawn point.")]
+        public float killHeight = -30f;
+
+        public float Boost { get; private set; }
+        public float Boost01 => boostCapacity > 0f ? Boost / boostCapacity : 0f;
+        public bool Overheated { get; private set; }
+        public bool IsDashing { get; private set; }
+        public bool IsAscending { get; private set; }
+        public bool IsGrounded { get; private set; }
+        public bool IsThrusting => IsDashing || IsAscending;
+        public Vector3 Velocity => _horizontalVelocity + Vector3.up * _verticalVelocity + _impulse;
+        public bool ControlLocked => Time.time < _controlLockedUntil;
+
+        CharacterController _controller;
+        Vector3 _horizontalVelocity;
+        float _verticalVelocity;
+        float _regenTimer;
+        float _controlLockedUntil;
+        Vector3 _lungeVelocity;
+        Vector3 _impulse;
+        float _lungeUntil;
+        Vector3 _faceDirection;
+        float _faceUntil;
+        Vector3 _spawnPosition;
+        Quaternion _spawnRotation;
+
+        void Awake()
+        {
+            _controller = GetComponent<CharacterController>();
+            Boost = boostCapacity;
+            _spawnPosition = transform.position;
+            _spawnRotation = transform.rotation;
+        }
+
+        void Update()
+        {
+            float dt = Time.deltaTime;
+            if (dt <= 0f) return;
+
+            bool lunging = Time.time < _lungeUntil;
+            bool locked = ControlLocked || lunging;
+
+            Vector3 wish = locked ? Vector3.zero : WishDirection();
+            bool hasWish = wish.sqrMagnitude > 0.01f;
+
+            UpdateThrusters(dt, locked, hasWish);
+
+            if (IsGrounded && !locked && input != null && input.JumpPressed)
+            {
+                _verticalVelocity = Mathf.Sqrt(2f * jumpHeight * -gravity);
+                IsGrounded = false;
+            }
+
+            if (lunging)
+            {
+                _horizontalVelocity = new Vector3(_lungeVelocity.x, 0f, _lungeVelocity.z);
+                _verticalVelocity = _lungeVelocity.y;
+            }
+            else
+            {
+                float speed = IsDashing ? dashSpeed : walkSpeed;
+                float acceleration = IsDashing ? dashAcceleration : IsGrounded ? groundAcceleration : airAcceleration;
+                _horizontalVelocity = Vector3.MoveTowards(_horizontalVelocity, wish * speed, acceleration * dt);
+
+                if (IsAscending)
+                    _verticalVelocity = Mathf.MoveTowards(_verticalVelocity, ascendSpeed, ascendAcceleration * dt);
+                else if (IsDashing && !IsGrounded)
+                    _verticalVelocity = Mathf.MoveTowards(_verticalVelocity, 0f, hoverBrake * dt);
+                else if (IsGrounded && _verticalVelocity <= 0f)
+                    _verticalVelocity = -2f; // keeps the controller pressed onto slopes and steps
+                else
+                    _verticalVelocity = Mathf.Max(_verticalVelocity + gravity * dt, -maxFallSpeed);
+            }
+
+            CollisionFlags flags = _controller.Move(Velocity * dt);
+            _impulse = Vector3.MoveTowards(_impulse, Vector3.zero, impulseDamping * dt);
+            if ((flags & CollisionFlags.Above) != 0 && _verticalVelocity > 0f) _verticalVelocity = 0f;
+            IsGrounded = (flags & CollisionFlags.Below) != 0 && _verticalVelocity <= 0f;
+
+            UpdateFacing(dt, wish, hasWish);
+
+            if (boostEffect != null && boostEffect.activeSelf != IsThrusting) boostEffect.SetActive(IsThrusting);
+            if (transform.position.y < killHeight) Teleport(_spawnPosition, _spawnRotation);
+        }
+
+        Vector3 WishDirection()
+        {
+            if (input == null) return Vector3.zero;
+            Vector2 move = input.Move;
+            if (move.sqrMagnitude < 0.0001f) return Vector3.zero;
+
+            float yaw = view != null ? view.eulerAngles.y : transform.eulerAngles.y;
+            Vector3 wish = Quaternion.Euler(0f, yaw, 0f) * new Vector3(move.x, 0f, move.y);
+            return Vector3.ClampMagnitude(wish, 1f);
+        }
+
+        void UpdateThrusters(float dt, bool locked, bool hasWish)
+        {
+            bool canThrust = !locked && !Overheated && Boost > 0f && input != null;
+
+            bool wantDash = canThrust && input.BoostHeld && hasWish;
+            if (wantDash && !IsDashing) Boost -= dashStartCost;
+            IsDashing = wantDash;
+
+            // Holding jump after leaving the ground keeps the thrusters lifting the mech.
+            IsAscending = canThrust && input.JumpHeld && !IsGrounded;
+
+            if (IsDashing) Boost -= dashDrainPerSecond * dt;
+            if (IsAscending) Boost -= ascendDrainPerSecond * dt;
+
+            if (IsThrusting)
+            {
+                _regenTimer = regenDelay;
+                if (Boost <= 0f)
+                {
+                    Boost = 0f;
+                    Overheated = true;
+                    IsDashing = false;
+                    IsAscending = false;
+                }
+            }
+            else
+            {
+                _regenTimer -= dt;
+                if (_regenTimer <= 0f) Boost = Mathf.Min(boostCapacity, Boost + regenPerSecond * dt);
+                if (Overheated && Boost >= boostCapacity * overheatRecoverFraction) Overheated = false;
+            }
+        }
+
+        void UpdateFacing(float dt, Vector3 wish, bool hasWish)
+        {
+            Vector3 direction;
+            float speed = turnSpeed;
+            if (Time.time < _faceUntil)
+            {
+                direction = _faceDirection;
+                speed = turnSpeed * 3f;
+            }
+            else if (hasWish)
+            {
+                direction = wish;
+            }
+            else
+            {
+                return;
+            }
+
+            Quaternion target = Quaternion.LookRotation(direction, Vector3.up);
+            transform.rotation = Quaternion.RotateTowards(transform.rotation, target, speed * dt);
+        }
+
+        void OnDisable()
+        {
+            IsDashing = false;
+            IsAscending = false;
+            _impulse = Vector3.zero;
+            if (boostEffect != null) boostEffect.SetActive(false);
+        }
+
+        /// <summary>Shoves the mech, for example when it is hit. The shove fades on its own.</summary>
+        public void AddImpulse(Vector3 velocity) => _impulse += velocity;
+
+        /// <summary>Turns the mech to face a world direction for a short time, overriding movement facing.</summary>
+        public void Face(Vector3 worldDirection, float duration)
+        {
+            worldDirection.y = 0f;
+            if (worldDirection.sqrMagnitude < 0.0001f) return;
+            _faceDirection = worldDirection.normalized;
+            _faceUntil = Time.time + duration;
+        }
+
+        /// <summary>Ignores movement, jump and thruster input until the given duration has passed.</summary>
+        public void LockControl(float duration)
+        {
+            _controlLockedUntil = Mathf.Max(_controlLockedUntil, Time.time + duration);
+        }
+
+        /// <summary>Moves the mech at a fixed velocity for a duration, ignoring gravity. Used for melee lunges.</summary>
+        public void Lunge(Vector3 velocity, float duration)
+        {
+            if (duration <= 0f) return;
+            _lungeVelocity = velocity;
+            _lungeUntil = Time.time + duration;
+        }
+
+        public void Teleport(Vector3 position, Quaternion rotation)
+        {
+            _controller.enabled = false;
+            transform.SetPositionAndRotation(position, rotation);
+            _controller.enabled = true;
+            _horizontalVelocity = Vector3.zero;
+            _verticalVelocity = 0f;
+            _lungeUntil = 0f;
+            _impulse = Vector3.zero;
+            _controlLockedUntil = 0f;
+        }
+    }
+}

@@ -1,0 +1,94 @@
+using System;
+using UnityEngine;
+
+namespace Mech
+{
+    /// <summary>
+    /// What happens to a mech when it takes damage and when it is destroyed: it is shoved by the hit,
+    /// and at zero health it disappears, then comes back at its spawn point with full health.
+    /// </summary>
+    [RequireComponent(typeof(Damageable))]
+    public sealed class MechRespawn : MonoBehaviour
+    {
+        public MechController controller;
+        [Tooltip("Hidden while the mech is destroyed.")]
+        public GameObject visualRoot;
+        [Tooltip("Switched off while the mech is destroyed: controller, weapons, targeting, bot brain.")]
+        public Behaviour[] disabledWhileDown;
+        public float respawnDelay = 3f;
+        [Tooltip("Scales the knockback of incoming hits.")]
+        public float knockbackScale = 1f;
+
+        public bool IsDown { get; private set; }
+        public int Deaths { get; private set; }
+        /// <summary>Seconds until the mech comes back, zero while it is alive.</summary>
+        public float RespawnCountdown => IsDown ? Mathf.Max(0f, _respawnAt - Time.time) : 0f;
+
+        public event Action Respawned;
+
+        Damageable _damageable;
+        CharacterController _body;
+        Vector3 _spawnPosition;
+        Quaternion _spawnRotation;
+        float _respawnAt;
+
+        void Awake()
+        {
+            _damageable = GetComponent<Damageable>();
+            _body = GetComponent<CharacterController>();
+            _spawnPosition = transform.position;
+            _spawnRotation = transform.rotation;
+        }
+
+        void OnEnable()
+        {
+            _damageable.Damaged += OnDamaged;
+            _damageable.Died += OnDied;
+        }
+
+        void OnDisable()
+        {
+            _damageable.Damaged -= OnDamaged;
+            _damageable.Died -= OnDied;
+        }
+
+        void Update()
+        {
+            if (IsDown && Time.time >= _respawnAt) Respawn();
+        }
+
+        void OnDamaged(DamageInfo info)
+        {
+            if (controller == null || info.knockback <= 0f) return;
+            Vector3 push = info.direction;
+            push.y = 0f;
+            controller.AddImpulse(push.normalized * (info.knockback * knockbackScale));
+        }
+
+        void OnDied(Damageable _)
+        {
+            IsDown = true;
+            Deaths++;
+            _respawnAt = Time.time + respawnDelay;
+            SetPresent(false);
+        }
+
+        void Respawn()
+        {
+            IsDown = false;
+            _damageable.Restore();
+            SetPresent(true);
+            if (controller != null) controller.Teleport(_spawnPosition, _spawnRotation);
+            else transform.SetPositionAndRotation(_spawnPosition, _spawnRotation);
+            Respawned?.Invoke();
+        }
+
+        void SetPresent(bool present)
+        {
+            foreach (Behaviour behaviour in disabledWhileDown)
+                if (behaviour != null) behaviour.enabled = present;
+            if (_body != null) _body.enabled = present;
+            if (visualRoot != null) visualRoot.SetActive(present);
+        }
+    }
+}

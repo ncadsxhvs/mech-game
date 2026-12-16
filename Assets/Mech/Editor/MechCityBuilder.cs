@@ -1,0 +1,673 @@
+using System.Collections.Generic;
+using System.IO;
+using UnityEditor;
+using UnityEngine;
+using UnityEngine.Rendering;
+using Create = Mech.EditorTools.MechPrototypeSceneBuilder.Materials;
+
+namespace Mech.EditorTools
+{
+    /// <summary>
+    /// Generates the battle map: an original night-time city district in the spirit of central Tokyo.
+    /// A wide avenue and a cross street meet at a scramble crossing surrounded by video screens, the blocks
+    /// around it are packed with lit office and apartment buildings hung with vertical neon signs, an elevated
+    /// railway runs along the north street and a red and white broadcast tower stands on the skyline.
+    /// The buildings are small next to the mechs on purpose, so the mechs read as giants.
+    /// </summary>
+    public sealed class MechCityBuilder
+    {
+        /// <summary>Half the side of the playable square. Invisible walls stand at this distance.</summary>
+        public const float HalfSize = 70f;
+
+        const string TextureFolder = "Assets/Mech/Textures";
+        const string ModelFolder = "Assets/Mech/Models";
+        const string MeshPath = ModelFolder + "/CityBuildings.asset";
+        const string LitShader = "Universal Render Pipeline/Lit";
+        const string UnlitShader = "Universal Render Pipeline/Unlit";
+        const string SkyboxPath = "Assets/Skyboxes/SkyNight.mat";
+
+        // One window cell of a facade, in metres, and the layout of the facade texture.
+        const float CellWidth = 0.75f;
+        const float CellHeight = 0.6f;
+        const int CellsAcross = 8;
+        const int CellsUp = 16;
+        const int CellPixels = 16;
+
+        const float SidewalkHeight = 0.15f;
+        const float SidewalkWidth = 1.5f;
+
+        // Streets: a north-south avenue and an east-west street through the centre, plus a ring of side streets.
+        static readonly Vector2[] BlocksX = { new Vector2(-70f, -43f), new Vector2(-33f, -8f), new Vector2(8f, 33f), new Vector2(43f, 70f) };
+        static readonly Vector2[] BlocksZ = { new Vector2(-70f, -43f), new Vector2(-33f, -7f), new Vector2(7f, 33f), new Vector2(43f, 70f) };
+        const float AvenueHalfWidth = 8f;
+        const float CrossStreetHalfWidth = 7f;
+        const float SideStreetCentre = 38f;
+
+        sealed class Palette
+        {
+            public Material asphalt, sidewalk, roof, marking, concrete, barrier, pole, lampGlow, rooftopUnit;
+            public Material towerRed, towerWhite, towerLight, trainBody, trainWindows, carGlass;
+            public Material[] facades, neon, screens, cars;
+        }
+
+        readonly System.Random _random;
+        Mesh _firstMesh;
+
+        MechCityBuilder(int seed) => _random = new System.Random(seed);
+
+        /// <summary>Builds the city into the active scene. The same seed always gives the same city.</summary>
+        public static void Build(int seed = 7) => new MechCityBuilder(seed).Run();
+
+        void Run()
+        {
+            Directory.CreateDirectory(TextureFolder);
+            Directory.CreateDirectory(ModelFolder);
+            AssetDatabase.DeleteAsset(MeshPath);
+            AssetDatabase.Refresh();
+
+            Palette palette = BuildPalette();
+            BuildLighting();
+
+            Transform city = new GameObject("City").transform;
+            BuildGround(city, palette);
+            BuildBlocks(city, palette);
+            BuildRoadMarkings(city, palette);
+            BuildStreetLife(city, palette);
+            BuildRailway(city, palette);
+            BuildSkyline(city, palette);
+            BuildBoundary(city, palette);
+        }
+
+        // ---- Look ----
+
+        Palette BuildPalette()
+        {
+            var p = new Palette
+            {
+                asphalt = Lit("City_Asphalt", new Color(0.09f, 0.095f, 0.11f), 0.35f),
+                sidewalk = Lit("City_Sidewalk", new Color(0.3f, 0.3f, 0.33f), 0.15f),
+                roof = Lit("City_Roof", new Color(0.13f, 0.13f, 0.15f), 0.1f),
+                marking = Lit("City_Marking", new Color(0.85f, 0.85f, 0.82f), 0.1f),
+                concrete = Lit("City_Concrete", new Color(0.4f, 0.4f, 0.42f), 0.1f),
+                barrier = Lit("City_Barrier", new Color(0.95f, 0.45f, 0.1f), 0.2f),
+                pole = Lit("City_Pole", new Color(0.16f, 0.17f, 0.19f), 0.4f),
+                rooftopUnit = Lit("City_RooftopUnit", new Color(0.42f, 0.43f, 0.45f), 0.2f),
+                lampGlow = Glow("City_LampGlow", new Color(2.6f, 2.2f, 1.5f)),
+                towerRed = Lit("City_TowerRed", new Color(0.85f, 0.22f, 0.1f), 0.2f),
+                towerWhite = Lit("City_TowerWhite", new Color(0.9f, 0.9f, 0.88f), 0.2f),
+                towerLight = Glow("City_TowerLight", new Color(3f, 1.3f, 0.5f)),
+                trainBody = Lit("City_TrainBody", new Color(0.8f, 0.82f, 0.85f), 0.5f),
+                trainWindows = Glow("City_TrainWindows", new Color(2.4f, 2.2f, 1.6f)),
+                carGlass = Lit("City_CarGlass", new Color(0.05f, 0.06f, 0.08f), 0.8f),
+            };
+
+            p.facades = new[]
+            {
+                // Grey concrete offices with warm lights.
+                Facade("City_FacadeOffice", new Color(0.3f, 0.31f, 0.34f), new Color(0.04f, 0.05f, 0.08f),
+                    new[] { new Color(1f, 0.86f, 0.6f), new Color(1f, 0.95f, 0.85f) }, 0.5f, 3),
+                // Dark glass towers with cool lights.
+                Facade("City_FacadeGlass", new Color(0.08f, 0.11f, 0.17f), new Color(0.05f, 0.08f, 0.14f),
+                    new[] { new Color(0.75f, 0.9f, 1f), new Color(0.95f, 0.98f, 1f) }, 0.4f, 1),
+                // Beige apartment blocks, fewer windows lit.
+                Facade("City_FacadeApartment", new Color(0.42f, 0.36f, 0.3f), new Color(0.05f, 0.05f, 0.07f),
+                    new[] { new Color(1f, 0.78f, 0.45f), new Color(1f, 0.9f, 0.7f), new Color(0.7f, 0.85f, 1f) }, 0.3f, 4),
+            };
+
+            p.neon = new[]
+            {
+                Glow("City_NeonPink", new Color(3.2f, 0.4f, 1.6f)),
+                Glow("City_NeonCyan", new Color(0.3f, 2.6f, 3f)),
+                Glow("City_NeonYellow", new Color(3f, 2.3f, 0.3f)),
+                Glow("City_NeonGreen", new Color(0.4f, 3f, 0.9f)),
+                Glow("City_NeonRed", new Color(3.2f, 0.5f, 0.3f)),
+                Glow("City_NeonWhite", new Color(2.6f, 2.6f, 2.8f)),
+            };
+
+            p.screens = new[]
+            {
+                Glow("City_ScreenBlue", new Color(0.5f, 1.3f, 2.6f)),
+                Glow("City_ScreenMagenta", new Color(2.4f, 0.6f, 1.9f)),
+                Glow("City_ScreenAmber", new Color(2.6f, 1.6f, 0.5f)),
+            };
+
+            p.cars = new[]
+            {
+                Lit("City_CarWhite", new Color(0.85f, 0.85f, 0.85f), 0.6f),
+                Lit("City_CarBlack", new Color(0.06f, 0.06f, 0.07f), 0.7f),
+                Lit("City_CarRed", new Color(0.7f, 0.1f, 0.1f), 0.6f),
+                Lit("City_CarYellow", new Color(0.9f, 0.7f, 0.1f), 0.6f),
+                Lit("City_CarBlue", new Color(0.12f, 0.25f, 0.6f), 0.6f),
+            };
+            return p;
+        }
+
+        static Material Lit(string name, Color color, float smoothness) => Create.Create(name, LitShader, color, m =>
+        {
+            m.SetFloat("_Smoothness", smoothness);
+            m.SetFloat("_Metallic", 0f);
+        });
+
+        static Material Glow(string name, Color color) => Create.Create(name, UnlitShader, color);
+
+        /// <summary>
+        /// Paints a sheet of window cells, some lit, and returns a material that shows it with the lit windows
+        /// glowing. Buildings sample different parts of the sheet, so no two facades light up the same way.
+        /// </summary>
+        Material Facade(string name, Color wall, Color glass, Color[] lights, float litChance, int frame)
+        {
+            int width = CellsAcross * CellPixels;
+            int height = CellsUp * CellPixels;
+            var albedo = new Color[width * height];
+            var emission = new Color[width * height];
+
+            for (int cellY = 0; cellY < CellsUp; cellY++)
+            for (int cellX = 0; cellX < CellsAcross; cellX++)
+            {
+                bool lit = _random.NextDouble() < litChance;
+                Color light = lights[_random.Next(lights.Length)] * Mathf.Lerp(0.6f, 1f, (float)_random.NextDouble());
+                for (int y = 0; y < CellPixels; y++)
+                for (int x = 0; x < CellPixels; x++)
+                {
+                    bool window = x >= frame && x < CellPixels - frame && y >= frame + 1 && y < CellPixels - frame;
+                    int index = (cellY * CellPixels + y) * width + cellX * CellPixels + x;
+                    albedo[index] = window ? (lit ? light * 0.6f : glass) : wall;
+                    emission[index] = window && lit ? light : Color.black;
+                    albedo[index].a = 1f;
+                    emission[index].a = 1f;
+                }
+            }
+
+            Texture2D albedoMap = SaveTexture($"{name}_Albedo", albedo, width, height);
+            Texture2D emissionMap = SaveTexture($"{name}_Emission", emission, width, height);
+
+            return Create.Create(name, LitShader, Color.white, m =>
+            {
+                m.SetTexture("_BaseMap", albedoMap);
+                m.SetTexture("_EmissionMap", emissionMap);
+                Create.EnableEmission(m, Color.white * 2.2f);
+                m.SetFloat("_Smoothness", 0.35f);
+                m.SetFloat("_Metallic", 0f);
+            });
+        }
+
+        static Texture2D SaveTexture(string name, Color[] pixels, int width, int height)
+        {
+            string path = $"{TextureFolder}/{name}.png";
+            var texture = new Texture2D(width, height, TextureFormat.RGBA32, false);
+            texture.SetPixels(pixels);
+            texture.Apply();
+            File.WriteAllBytes(path, texture.EncodeToPNG());
+            Object.DestroyImmediate(texture);
+
+            AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
+            var importer = (TextureImporter)AssetImporter.GetAtPath(path);
+            importer.wrapMode = TextureWrapMode.Repeat;
+            importer.filterMode = FilterMode.Bilinear;
+            importer.mipmapEnabled = true;
+            importer.textureCompression = TextureImporterCompression.Uncompressed;
+            importer.SaveAndReimport();
+            return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+        }
+
+        static void BuildLighting()
+        {
+            var moonObject = new GameObject("Moon");
+            moonObject.transform.rotation = Quaternion.Euler(48f, -30f, 0f);
+            var moon = moonObject.AddComponent<Light>();
+            moon.type = LightType.Directional;
+            moon.color = new Color(0.62f, 0.72f, 1f);
+            moon.intensity = 0.75f;
+            moon.shadows = LightShadows.Soft;
+
+            RenderSettings.sun = moon;
+            RenderSettings.skybox = AssetDatabase.LoadAssetAtPath<Material>(SkyboxPath);
+            // City glow: explicit ambient keeps the mechs readable at night without baking lighting.
+            RenderSettings.ambientMode = AmbientMode.Trilight;
+            RenderSettings.ambientSkyColor = new Color(0.3f, 0.33f, 0.52f);
+            RenderSettings.ambientEquatorColor = new Color(0.4f, 0.3f, 0.42f);
+            RenderSettings.ambientGroundColor = new Color(0.16f, 0.14f, 0.18f);
+            RenderSettings.fog = true;
+            RenderSettings.fogMode = FogMode.Exponential;
+            RenderSettings.fogColor = new Color(0.1f, 0.09f, 0.18f);
+            RenderSettings.fogDensity = 0.006f;
+        }
+
+        // ---- Ground and buildings ----
+
+        void BuildGround(Transform city, Palette p)
+        {
+            Solid("Ground", city, new Vector3(0f, -0.5f, 0f), new Vector3(600f, 1f, 600f), p.asphalt);
+        }
+
+        void BuildBlocks(Transform city, Palette p)
+        {
+            Transform blocks = Group("Blocks", city);
+            for (int i = 0; i < BlocksX.Length; i++)
+            for (int j = 0; j < BlocksZ.Length; j++)
+            {
+                bool outer = i == 0 || j == 0 || i == BlocksX.Length - 1 || j == BlocksZ.Length - 1;
+                BuildBlock(Group($"Block_{i}{j}", blocks), p, BlocksX[i], BlocksZ[j], outer);
+            }
+        }
+
+        void BuildBlock(Transform block, Palette p, Vector2 x, Vector2 z, bool outer)
+        {
+            Solid("Sidewalk", block,
+                new Vector3((x.x + x.y) / 2f, SidewalkHeight / 2f, (z.x + z.y) / 2f),
+                new Vector3(x.y - x.x, SidewalkHeight, z.y - z.x), p.sidewalk);
+
+            // Four lots per block. Buildings stand shoulder to shoulder and leave a sidewalk on the street sides.
+            float splitX = Mathf.Lerp(x.x, x.y, Range(0.4f, 0.6f));
+            float splitZ = Mathf.Lerp(z.x, z.y, Range(0.4f, 0.6f));
+            var lotsX = new[] { new Vector2(x.x, splitX), new Vector2(splitX, x.y) };
+            var lotsZ = new[] { new Vector2(z.x, splitZ), new Vector2(splitZ, z.y) };
+
+            for (int a = 0; a < 2; a++)
+            for (int b = 0; b < 2; b++)
+            {
+                // A side faces a street when it is on the block's edge and that edge is not the map boundary.
+                bool west = a == 0 && x.x > -HalfSize, east = a == 1 && x.y < HalfSize;
+                bool south = b == 0 && z.x > -HalfSize, north = b == 1 && z.y < HalfSize;
+
+                float x0 = lotsX[a].x + (west ? SidewalkWidth : 0f), x1 = lotsX[a].y - (east ? SidewalkWidth : 0f);
+                float z0 = lotsZ[b].x + (south ? SidewalkWidth : 0f), z1 = lotsZ[b].y - (north ? SidewalkWidth : 0f);
+
+                // The four lots that touch the central crossing carry the big video screens.
+                bool onCrossing = Mathf.Min(Mathf.Abs(lotsX[a].x), Mathf.Abs(lotsX[a].y)) <= AvenueHalfWidth + 0.01f &&
+                                  Mathf.Min(Mathf.Abs(lotsZ[b].x), Mathf.Abs(lotsZ[b].y)) <= CrossStreetHalfWidth + 0.01f;
+
+                float height = onCrossing ? Range(12f, 16f) : outer ? Range(18f, 34f) : Range(6f, 16f);
+                height = Mathf.Round(height / CellHeight) * CellHeight;
+
+                var centre = new Vector3((x0 + x1) / 2f, SidewalkHeight, (z0 + z1) / 2f);
+                var size = new Vector3(x1 - x0, height, z1 - z0);
+                Material facade = p.facades[_random.Next(p.facades.Length)];
+                Building($"Building_{a}{b}", block, centre, size, facade, p.roof, true);
+                RooftopUnit(block, p, centre, size);
+
+                if (west) Signs(block, p, centre, size, Vector3.left, onCrossing);
+                if (east) Signs(block, p, centre, size, Vector3.right, onCrossing);
+                if (south) Signs(block, p, centre, size, Vector3.back, false);
+                if (north) Signs(block, p, centre, size, Vector3.forward, false);
+            }
+        }
+
+        void RooftopUnit(Transform parent, Palette p, Vector3 centre, Vector3 size)
+        {
+            var unit = new Vector3(Range(1f, 2.4f), Range(0.5f, 1.1f), Range(1f, 2.4f));
+            var position = new Vector3(
+                centre.x + Range(-0.3f, 0.3f) * (size.x - unit.x),
+                centre.y + size.y + unit.y / 2f,
+                centre.z + Range(-0.3f, 0.3f) * (size.z - unit.z));
+            Solid("RooftopUnit", parent, position, unit, p.rooftopUnit);
+        }
+
+        /// <summary>Neon boards on one street-facing side of a building, and a video screen if it is on the crossing.</summary>
+        void Signs(Transform parent, Palette p, Vector3 centre, Vector3 size, Vector3 normal, bool screen)
+        {
+            Vector3 along = new Vector3(Mathf.Abs(normal.z), 0f, Mathf.Abs(normal.x));
+            float halfDepth = Mathf.Abs(normal.x) > 0f ? size.x / 2f : size.z / 2f;
+            float halfSpan = Mathf.Abs(normal.x) > 0f ? size.z / 2f : size.x / 2f;
+            Vector3 wall = centre + normal * halfDepth;
+
+            if (screen && halfSpan > 4f)
+            {
+                var screenSize = along * 6f + Vector3.up * 3.6f + Abs(normal) * 0.2f;
+                Decor("VideoScreen", parent, wall + normal * 0.12f + Vector3.up * 7.4f, screenSize,
+                    p.screens[_random.Next(p.screens.Length)]);
+                Decor("VideoScreenFrame", parent, wall + normal * 0.06f + Vector3.up * 7.4f,
+                    along * 6.4f + Vector3.up * 4f + Abs(normal) * 0.1f, p.pole);
+            }
+
+            int count = _random.Next(0, 4);
+            for (int i = 0; i < count; i++)
+            {
+                // Vertical boards that stick out from the wall, the way signs stack up a shopping street.
+                float height = Range(1.6f, Mathf.Min(5f, size.y - 3f));
+                float bottom = Range(1.8f, Mathf.Max(1.9f, Mathf.Min(8f, size.y - height - 0.5f)));
+                float offset = Range(-halfSpan + 0.8f, halfSpan - 0.8f);
+                if (screen && Mathf.Abs(offset) < 3.6f && bottom + height > 5.2f) continue;
+
+                Vector3 position = wall + normal * 0.4f + along * offset + Vector3.up * (bottom + height / 2f);
+                Vector3 board = Abs(normal) * 0.7f + along * 0.14f + Vector3.up * height;
+                Decor("NeonSign", parent, position, board, p.neon[_random.Next(p.neon.Length)]);
+            }
+        }
+
+        // ---- Streets ----
+
+        void BuildRoadMarkings(Transform city, Palette p)
+        {
+            Transform markings = Group("RoadMarkings", city);
+            const float y = 0.011f;
+            var dashNorthSouth = new Vector3(0.16f, 0.02f, 2f);
+            var dashEastWest = new Vector3(2f, 0.02f, 0.16f);
+
+            foreach (float street in new[] { -SideStreetCentre, 0f, SideStreetCentre })
+            {
+                for (float t = -HalfSize + 3f; t < HalfSize; t += 5f)
+                {
+                    // Leave the junctions clear.
+                    if (Mathf.Abs(t) < 12f || Mathf.Abs(Mathf.Abs(t) - SideStreetCentre) < 7f) continue;
+                    Decor("LaneDash", markings, new Vector3(street, y, t), dashNorthSouth, p.marking);
+                    Decor("LaneDash", markings, new Vector3(t, y, street), dashEastWest, p.marking);
+                }
+            }
+
+            // Scramble crossing: a zebra on each arm of the junction and two diagonals through its centre.
+            for (float x = -AvenueHalfWidth + 0.7f; x < AvenueHalfWidth; x += 1.2f)
+            {
+                Decor("Zebra", markings, new Vector3(x, y, CrossStreetHalfWidth + 1.7f), new Vector3(0.6f, 0.02f, 3f), p.marking);
+                Decor("Zebra", markings, new Vector3(x, y, -CrossStreetHalfWidth - 1.7f), new Vector3(0.6f, 0.02f, 3f), p.marking);
+            }
+
+            for (float z = -CrossStreetHalfWidth + 0.7f; z < CrossStreetHalfWidth; z += 1.2f)
+            {
+                Decor("Zebra", markings, new Vector3(AvenueHalfWidth + 1.7f, y, z), new Vector3(3f, 0.02f, 0.6f), p.marking);
+                Decor("Zebra", markings, new Vector3(-AvenueHalfWidth - 1.7f, y, z), new Vector3(3f, 0.02f, 0.6f), p.marking);
+            }
+
+            float diagonalYaw = Mathf.Atan2(AvenueHalfWidth, CrossStreetHalfWidth) * Mathf.Rad2Deg;
+            for (float t = -0.85f; t <= 0.86f; t += 0.17f)
+            {
+                var a = new Vector3(t * AvenueHalfWidth, y, t * CrossStreetHalfWidth);
+                var b = new Vector3(t * AvenueHalfWidth, y, -t * CrossStreetHalfWidth);
+                Decor("ZebraDiagonal", markings, a, new Vector3(2.6f, 0.02f, 0.55f), p.marking).transform.rotation =
+                    Quaternion.Euler(0f, diagonalYaw + 90f, 0f);
+                Decor("ZebraDiagonal", markings, b, new Vector3(2.6f, 0.02f, 0.55f), p.marking).transform.rotation =
+                    Quaternion.Euler(0f, -diagonalYaw + 90f, 0f);
+            }
+        }
+
+        void BuildStreetLife(Transform city, Palette p)
+        {
+            Transform props = Group("StreetLife", city);
+
+            // Street lamps along the avenue and the cross street. Only the glow is drawn, real lights are kept
+            // for the crossing so the scene stays cheap to render.
+            for (float t = -HalfSize + 8f; t < HalfSize; t += 14f)
+            {
+                if (Mathf.Abs(t) < 12f) continue;
+                Lamp(props, p, new Vector3(-AvenueHalfWidth - 0.5f, 0f, t), Vector3.right);
+                Lamp(props, p, new Vector3(AvenueHalfWidth + 0.5f, 0f, t), Vector3.left);
+                Lamp(props, p, new Vector3(t, 0f, -CrossStreetHalfWidth - 0.5f), Vector3.forward);
+                Lamp(props, p, new Vector3(t, 0f, CrossStreetHalfWidth + 0.5f), Vector3.back);
+            }
+
+            // Coloured light spilling from the screens onto the crossing.
+            var glows = new[]
+            {
+                (new Vector3(-9f, 6f, 8f), new Color(1f, 0.35f, 0.8f)),
+                (new Vector3(9f, 6f, 8f), new Color(0.35f, 0.8f, 1f)),
+                (new Vector3(-9f, 6f, -8f), new Color(0.4f, 0.75f, 1f)),
+                (new Vector3(9f, 6f, -8f), new Color(1f, 0.6f, 0.3f)),
+            };
+            foreach ((Vector3 position, Color color) in glows)
+            {
+                var glow = new GameObject("CrossingGlow");
+                glow.transform.SetParent(props, false);
+                glow.transform.position = position;
+                var light = glow.AddComponent<Light>();
+                light.type = LightType.Point;
+                light.color = color;
+                light.range = 22f;
+                light.intensity = 6f;
+                light.shadows = LightShadows.None;
+            }
+
+            // Traffic, tiny next to a mech. Purely for scale, so it has no collision.
+            for (int i = 0; i < 34; i++)
+            {
+                bool onAvenue = i % 2 == 0;
+                float along = Range(-HalfSize + 4f, HalfSize - 4f);
+                if (Mathf.Abs(along) < 13f) along += Mathf.Sign(along) * 13f;
+                float halfWidth = onAvenue ? AvenueHalfWidth : CrossStreetHalfWidth;
+                float lane = (_random.Next(2) == 0 ? -1f : 1f) * Range(1.6f, halfWidth - 1.2f);
+                Vector3 position = onAvenue ? new Vector3(lane, 0f, along) : new Vector3(along, 0f, lane);
+                Car(props, p, position, onAvenue ? 0f : 90f);
+            }
+        }
+
+        void Lamp(Transform parent, Palette p, Vector3 foot, Vector3 towardRoad)
+        {
+            Vector3 basePosition = foot + Vector3.up * SidewalkHeight;
+            Decor("LampPole", parent, basePosition + Vector3.up * 1.6f, new Vector3(0.09f, 3.2f, 0.09f), p.pole);
+            Vector3 head = Abs(towardRoad) * 0.7f + new Vector3(0.14f, 0.08f, 0.14f);
+            Decor("LampHead", parent, basePosition + Vector3.up * 3.2f + towardRoad * 0.35f, head, p.lampGlow);
+        }
+
+        void Car(Transform parent, Palette p, Vector3 position, float yaw)
+        {
+            Transform car = Group("Car", parent);
+            car.SetPositionAndRotation(position, Quaternion.Euler(0f, yaw, 0f));
+            GameObject body = Decor("Body", car, Vector3.zero, new Vector3(0.42f, 0.2f, 0.92f), p.cars[_random.Next(p.cars.Length)]);
+            body.transform.localPosition = new Vector3(0f, 0.16f, 0f);
+            body.transform.localRotation = Quaternion.identity;
+            GameObject cabin = Decor("Cabin", car, Vector3.zero, new Vector3(0.38f, 0.16f, 0.46f), p.carGlass);
+            cabin.transform.localPosition = new Vector3(0f, 0.33f, -0.04f);
+            cabin.transform.localRotation = Quaternion.identity;
+        }
+
+        void BuildRailway(Transform city, Palette p)
+        {
+            Transform railway = Group("ElevatedRailway", city);
+            const float deckHeight = 6f;
+            float z = SideStreetCentre;
+
+            Solid("Deck", railway, new Vector3(0f, deckHeight, z), new Vector3(HalfSize * 2f, 0.6f, 4.6f), p.concrete);
+            Solid("Parapet_South", railway, new Vector3(0f, deckHeight + 0.55f, z - 2.2f), new Vector3(HalfSize * 2f, 0.5f, 0.2f), p.concrete);
+            Solid("Parapet_North", railway, new Vector3(0f, deckHeight + 0.55f, z + 2.2f), new Vector3(HalfSize * 2f, 0.5f, 0.2f), p.concrete);
+            // Pillars straddle the avenue's centre line so the road underneath stays open.
+            for (float x = -66f; x <= 66f; x += 12f)
+                Solid("Pillar", railway, new Vector3(x, (deckHeight - 0.3f) / 2f, z), new Vector3(1f, deckHeight - 0.3f, 1f), p.concrete);
+
+            Transform train = Group("Train", railway);
+            for (int i = 0; i < 3; i++)
+            {
+                var carCentre = new Vector3(-34f + i * 7.2f, deckHeight + 1.15f, z);
+                Solid("Carriage", train, carCentre, new Vector3(6.8f, 1.7f, 2.2f), p.trainBody);
+                Decor("Windows_South", train, carCentre + new Vector3(0f, 0.25f, -1.11f), new Vector3(6f, 0.5f, 0.04f), p.trainWindows);
+                Decor("Windows_North", train, carCentre + new Vector3(0f, 0.25f, 1.11f), new Vector3(6f, 0.5f, 0.04f), p.trainWindows);
+                Decor("Stripe_South", train, carCentre + new Vector3(0f, -0.35f, -1.11f), new Vector3(6.8f, 0.16f, 0.04f), p.neon[1]);
+                Decor("Stripe_North", train, carCentre + new Vector3(0f, -0.35f, 1.11f), new Vector3(6.8f, 0.16f, 0.04f), p.neon[1]);
+            }
+        }
+
+        /// <summary>Distant towers beyond the walls and the broadcast tower. Scenery only, nothing collides.</summary>
+        void BuildSkyline(Transform city, Palette p)
+        {
+            Transform skyline = Group("Skyline", city);
+            for (int i = 0; i < 70; i++)
+            {
+                float angle = Range(0f, Mathf.PI * 2f);
+                float distance = Range(HalfSize + 30f, HalfSize + 150f);
+                var position = new Vector3(Mathf.Cos(angle) * distance, 0f, Mathf.Sin(angle) * distance);
+                // Keep the two main roads open to the horizon.
+                if (Mathf.Abs(position.x) < 14f || Mathf.Abs(position.z) < 14f) continue;
+
+                float height = Mathf.Round(Range(24f, 80f) / CellHeight) * CellHeight;
+                var size = new Vector3(Range(10f, 24f), height, Range(10f, 24f));
+                Building("SkylineTower", skyline, position, size, p.facades[_random.Next(p.facades.Length)], p.roof, false);
+            }
+
+            // Lattice broadcast tower in aviation red and white, tapering to a mast.
+            Transform tower = Group("BroadcastTower", skyline);
+            // It closes the view north along the avenue.
+            var foot = new Vector3(0f, 0f, 170f);
+            float width = 20f, y = 0f;
+            for (int i = 0; i < 7; i++)
+            {
+                float segment = 14f - i;
+                Decor("TowerSegment", tower, foot + Vector3.up * (y + segment / 2f), new Vector3(width, segment, width),
+                    i % 2 == 0 ? p.towerRed : p.towerWhite);
+                y += segment;
+                width *= 0.68f;
+            }
+
+            Decor("TowerDeck", tower, foot + Vector3.up * 27f, new Vector3(17f, 2.2f, 17f), p.towerWhite);
+            Decor("TowerDeckLights", tower, foot + Vector3.up * 27f, new Vector3(17.2f, 0.6f, 17.2f), p.towerLight);
+            Decor("TowerMast", tower, foot + Vector3.up * (y + 9f), new Vector3(0.9f, 18f, 0.9f), p.towerRed);
+            Decor("TowerBeacon", tower, foot + Vector3.up * (y + 18.5f), new Vector3(1.6f, 1.6f, 1.6f), p.towerLight);
+        }
+
+        void BuildBoundary(Transform city, Palette p)
+        {
+            Transform boundary = Group("Boundary", city);
+            const float wallHeight = 60f;
+            float edge = HalfSize + 0.5f;
+            InvisibleWall("Wall_North", boundary, new Vector3(0f, wallHeight / 2f, edge), new Vector3(HalfSize * 2f + 2f, wallHeight, 1f));
+            InvisibleWall("Wall_South", boundary, new Vector3(0f, wallHeight / 2f, -edge), new Vector3(HalfSize * 2f + 2f, wallHeight, 1f));
+            InvisibleWall("Wall_East", boundary, new Vector3(edge, wallHeight / 2f, 0f), new Vector3(1f, wallHeight, HalfSize * 2f));
+            InvisibleWall("Wall_West", boundary, new Vector3(-edge, wallHeight / 2f, 0f), new Vector3(1f, wallHeight, HalfSize * 2f));
+
+            // Roadworks barriers show where the streets are closed off.
+            foreach (float street in new[] { -SideStreetCentre, 0f, SideStreetCentre })
+            foreach (float side in new[] { -1f, 1f })
+            {
+                float halfWidth = street == 0f ? AvenueHalfWidth : 5f;
+                for (float t = -halfWidth + 1f; t < halfWidth; t += 2f)
+                {
+                    Material stripe = Mathf.RoundToInt((t + halfWidth) / 2f) % 2 == 0 ? p.barrier : p.marking;
+                    Decor("Barrier", boundary, new Vector3(street + t, 0.6f, side * (HalfSize - 0.6f)), new Vector3(1.9f, 1.2f, 0.3f), stripe);
+                    Decor("Barrier", boundary, new Vector3(side * (HalfSize - 0.6f), 0.6f, street + t), new Vector3(0.3f, 1.2f, 1.9f), stripe);
+                }
+            }
+        }
+
+        // ---- Pieces ----
+
+        /// <summary>
+        /// A building whose facade repeats in real units, so every window is the same size whatever the
+        /// building's proportions. <paramref name="basePosition"/> is the centre of its footprint at ground level.
+        /// </summary>
+        void Building(string name, Transform parent, Vector3 basePosition, Vector3 size, Material facade,
+            Material roof, bool solid)
+        {
+            var building = new GameObject(name);
+            building.transform.SetParent(parent, false);
+            building.transform.position = basePosition;
+            building.isStatic = true;
+
+            building.AddComponent<MeshFilter>().sharedMesh = BuildingMesh(size);
+            building.AddComponent<MeshRenderer>().sharedMaterials = new[] { facade, roof };
+
+            if (!solid) return;
+            var box = building.AddComponent<BoxCollider>();
+            box.center = new Vector3(0f, size.y / 2f, 0f);
+            box.size = size;
+        }
+
+        Mesh BuildingMesh(Vector3 size)
+        {
+            float w = size.x / 2f, h = size.y, d = size.z / 2f;
+            // Start each facade on a different window of the sheet.
+            float uOffset = _random.Next(CellsAcross) / (float)CellsAcross;
+            float vOffset = _random.Next(CellsUp) / (float)CellsUp;
+            float vTop = h / CellHeight / CellsUp;
+
+            var vertices = new List<Vector3>();
+            var normals = new List<Vector3>();
+            var uvs = new List<Vector2>();
+            var sides = new List<int>();
+
+            // Each wall is listed bottom-left, bottom-right as seen from outside.
+            AddWall(new Vector3(w, 0f, d), new Vector3(-w, 0f, d), Vector3.forward);
+            AddWall(new Vector3(-w, 0f, -d), new Vector3(w, 0f, -d), Vector3.back);
+            AddWall(new Vector3(w, 0f, -d), new Vector3(w, 0f, d), Vector3.right);
+            AddWall(new Vector3(-w, 0f, d), new Vector3(-w, 0f, -d), Vector3.left);
+
+            void AddWall(Vector3 left, Vector3 right, Vector3 normal)
+            {
+                int start = vertices.Count;
+                float uRight = Vector3.Distance(left, right) / CellWidth / CellsAcross;
+                vertices.Add(left);
+                vertices.Add(right);
+                vertices.Add(right + Vector3.up * h);
+                vertices.Add(left + Vector3.up * h);
+                uvs.Add(new Vector2(uOffset, vOffset));
+                uvs.Add(new Vector2(uOffset + uRight, vOffset));
+                uvs.Add(new Vector2(uOffset + uRight, vOffset + vTop));
+                uvs.Add(new Vector2(uOffset, vOffset + vTop));
+                for (int i = 0; i < 4; i++) normals.Add(normal);
+                sides.AddRange(new[] { start, start + 3, start + 2, start, start + 2, start + 1 });
+            }
+
+            int roofStart = vertices.Count;
+            vertices.Add(new Vector3(-w, h, -d));
+            vertices.Add(new Vector3(w, h, -d));
+            vertices.Add(new Vector3(w, h, d));
+            vertices.Add(new Vector3(-w, h, d));
+            for (int i = 0; i < 4; i++)
+            {
+                normals.Add(Vector3.up);
+                uvs.Add(Vector2.zero);
+            }
+
+            var mesh = new Mesh { name = $"Building_{size.x:0.#}x{size.y:0.#}x{size.z:0.#}" };
+            mesh.SetVertices(vertices);
+            mesh.SetNormals(normals);
+            mesh.SetUVs(0, uvs);
+            mesh.subMeshCount = 2;
+            mesh.SetTriangles(sides, 0);
+            mesh.SetTriangles(new[] { roofStart, roofStart + 3, roofStart + 2, roofStart, roofStart + 2, roofStart + 1 }, 1);
+            mesh.RecalculateBounds();
+
+            // All building meshes live in one asset file.
+            if (_firstMesh == null)
+            {
+                AssetDatabase.CreateAsset(mesh, MeshPath);
+                _firstMesh = mesh;
+            }
+            else
+            {
+                AssetDatabase.AddObjectToAsset(mesh, _firstMesh);
+            }
+
+            return mesh;
+        }
+
+        static Transform Group(string name, Transform parent)
+        {
+            Transform group = new GameObject(name).transform;
+            group.SetParent(parent, false);
+            return group;
+        }
+
+        /// <summary>Level geometry the mechs collide with.</summary>
+        static GameObject Solid(string name, Transform parent, Vector3 position, Vector3 size, Material material)
+        {
+            GameObject box = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            box.name = name;
+            box.transform.SetParent(parent, false);
+            box.transform.position = position;
+            box.transform.localScale = size;
+            box.GetComponent<Renderer>().sharedMaterial = material;
+            box.isStatic = true;
+            return box;
+        }
+
+        /// <summary>Scenery without collision.</summary>
+        static GameObject Decor(string name, Transform parent, Vector3 position, Vector3 size, Material material)
+        {
+            GameObject box = Solid(name, parent, position, size, material);
+            Object.DestroyImmediate(box.GetComponent<Collider>());
+            var renderer = box.GetComponent<Renderer>();
+            if (material.shader.name == UnlitShader) renderer.shadowCastingMode = ShadowCastingMode.Off;
+            return box;
+        }
+
+        static void InvisibleWall(string name, Transform parent, Vector3 position, Vector3 size)
+        {
+            var wall = new GameObject(name);
+            wall.transform.SetParent(parent, false);
+            wall.transform.position = position;
+            wall.isStatic = true;
+            wall.AddComponent<BoxCollider>().size = size;
+        }
+
+        static Vector3 Abs(Vector3 v) => new Vector3(Mathf.Abs(v.x), Mathf.Abs(v.y), Mathf.Abs(v.z));
+
+        float Range(float min, float max) => Mathf.Lerp(min, max, (float)_random.NextDouble());
+    }
+}
