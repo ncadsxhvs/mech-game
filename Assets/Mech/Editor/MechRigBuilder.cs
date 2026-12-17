@@ -207,19 +207,17 @@ namespace Mech.EditorTools
             Cube("Ear_R", head, V(0.25f, 0.2f, 0f), V(0.06f, 0.16f, 0.18f), skin.trim);
             Cube("Brow", head, V(0f, 0.33f, 0.21f), V(0.34f, 0.06f, 0.08f), skin.trim);
 
-            switch (skin.crest)
-            {
-                case MechSkin.Crest.Fin:
-                    Cube("Crest", head, V(0f, 0.47f, -0.04f), V(0.05f, 0.2f, 0.34f), skin.accent,
-                        Quaternion.Euler(-18f, 0f, 0f));
-                    break;
-                case MechSkin.Crest.Horns:
-                    Cube("Horn_L", head, V(-0.17f, 0.47f, 0.04f), V(0.06f, 0.28f, 0.07f), skin.accent,
-                        Quaternion.Euler(-14f, 0f, 24f));
-                    Cube("Horn_R", head, V(0.17f, 0.47f, 0.04f), V(0.06f, 0.28f, 0.07f), skin.accent,
-                        Quaternion.Euler(-14f, 0f, -24f));
-                    break;
-            }
+            // Both ornaments are on every helmet, in the order of the Crest enum. A skin shows one of them.
+            Transform fin = Pivot("Crest_Fin", head, Vector3.zero);
+            Cube("Crest", fin, V(0f, 0.47f, -0.04f), V(0.05f, 0.2f, 0.34f), skin.accent,
+                Quaternion.Euler(-18f, 0f, 0f));
+            Transform horns = Pivot("Crest_Horns", head, Vector3.zero);
+            Cube("Horn_L", horns, V(-0.17f, 0.47f, 0.04f), V(0.06f, 0.28f, 0.07f), skin.accent,
+                Quaternion.Euler(-14f, 0f, 24f));
+            Cube("Horn_R", horns, V(0.17f, 0.47f, 0.04f), V(0.06f, 0.28f, 0.07f), skin.accent,
+                Quaternion.Euler(-14f, 0f, -24f));
+            fin.gameObject.SetActive(skin.crest == MechSkin.Crest.Fin);
+            horns.gameObject.SetActive(skin.crest == MechSkin.Crest.Horns);
 
             return head;
         }

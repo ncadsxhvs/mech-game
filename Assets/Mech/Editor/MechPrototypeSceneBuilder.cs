@@ -64,8 +64,9 @@ namespace Mech.EditorTools
                 specialFlash = BuildImpactPrefab("SpFlash", materials.spFlash, 1f, 3.4f, 0.22f),
                 specialPulse = BuildPulsePrefab(materials.spPulse, 14f),
             };
-            GameObject playerPrefab = BuildMechPrefab(PlayerLook(materials, impactPrefab), heavy, materials);
-            GameObject botPrefab = BuildMechPrefab(BotLook(materials, impactPrefab), heavy, materials);
+            MechSkinEntry[] skins = BuildSkins();
+            GameObject playerPrefab = BuildMechPrefab(PlayerLook(materials, impactPrefab, skins), heavy, materials);
+            GameObject botPrefab = BuildMechPrefab(BotLook(materials, impactPrefab, skins), heavy, materials);
 
             MechCityBuilder.Build();
 
@@ -77,6 +78,7 @@ namespace Mech.EditorTools
             BuildHud(player, cameraRig);
 
             EditorSceneManager.SaveScene(scene, ScenePath);
+            MechLobbySceneBuilder.Build(playerPrefab);
             AddToBuildSettings();
             AssetDatabase.SaveAssets();
             Debug.Log($"Mech prototype scene built at {ScenePath}");
@@ -354,7 +356,7 @@ namespace Mech.EditorTools
             return renderer;
         }
 
-        static GameObject SaveAsPrefab(GameObject instance, string name)
+        internal static GameObject SaveAsPrefab(GameObject instance, string name)
         {
             GameObject prefab = PrefabUtility.SaveAsPrefabAsset(instance, $"{PrefabFolder}/{name}.prefab");
             UnityEngine.Object.DestroyImmediate(instance);
@@ -370,24 +372,68 @@ namespace Mech.EditorTools
             public bool bot;
             public Team team;
             public MechSkin skin;
+            public MechSkinEntry[] skins;
+            public MechSkinEntry startingSkin;
             public Material swordBlue, swordRed, thruster;
             public Color thrusterGlow;
             public Projectile projectile;
         }
 
-        static MechLook PlayerLook(Materials materials, GameObject impactPrefab) => new MechLook
+        /// <summary>
+        /// Every paint job a mech can wear. Both mechs carry all of them, so a pilot can pick any in the lobby.
+        /// The first is what the player's mech wears by default, the second is the bot's.
+        /// </summary>
+        static MechSkinEntry[] BuildSkins()
+        {
+            MechSkinEntry Skin(string id, string name, string description, string prefix, Color armor, Color trim,
+                Color accent, Color visor, MechSkin.Crest crest) => new MechSkinEntry
+            {
+                id = id,
+                name = name,
+                description = description,
+                swatch = armor,
+                armor = Armour(prefix + "_Armor", armor),
+                trim = Armour(prefix + "_Trim", trim),
+                accent = Armour(prefix + "_Accent", accent),
+                visor = Materials.Create(prefix + "_Visor", UnlitShader, visor),
+                crest = (int)crest,
+            };
+
+            return new[]
+            {
+                Skin("skin.white", "Whiteout", "White armor with teal trim and orange details. A swept back fin.",
+                    "Player", new Color(0.93f, 0.94f, 0.96f), new Color(0.1f, 0.42f, 0.5f),
+                    new Color(1f, 0.55f, 0.1f), new Color(0.4f, 3f, 2.6f), MechSkin.Crest.Fin),
+                Skin("skin.dark", "Nightfall", "Dark grey armor with deep red trim and bone details. Twin horns.",
+                    "Bot", new Color(0.24f, 0.25f, 0.3f), new Color(0.62f, 0.1f, 0.14f),
+                    new Color(0.85f, 0.8f, 0.7f), new Color(3f, 0.5f, 2.2f), MechSkin.Crest.Horns),
+                Skin("skin.crimson", "Crimson", "Red armor with ivory trim and gold details. Twin horns.",
+                    "Crimson", new Color(0.72f, 0.1f, 0.12f), new Color(0.9f, 0.88f, 0.82f),
+                    new Color(1f, 0.78f, 0.2f), new Color(0.6f, 3f, 0.9f), MechSkin.Crest.Horns),
+                Skin("skin.navy", "Deep Sea", "Navy armor with silver trim and yellow details. A swept back fin.",
+                    "Navy", new Color(0.12f, 0.19f, 0.42f), new Color(0.78f, 0.8f, 0.84f),
+                    new Color(1f, 0.85f, 0.25f), new Color(3f, 2.3f, 0.6f), MechSkin.Crest.Fin),
+            };
+        }
+
+        /// <summary>A skin in the form the rig builder paints with.</summary>
+        static MechSkin RigSkin(MechSkinEntry skin) => new MechSkin
+        {
+            armor = skin.armor,
+            trim = skin.trim,
+            accent = skin.accent,
+            frame = Armour("Mech_Frame", new Color(0.2f, 0.21f, 0.25f)),
+            visor = skin.visor,
+            crest = (MechSkin.Crest)skin.crest,
+        };
+
+        static MechLook PlayerLook(Materials materials, GameObject impactPrefab, MechSkinEntry[] skins) => new MechLook
         {
             name = "PlayerMech",
             team = Team.Blue,
-            skin = new MechSkin
-            {
-                armor = Armour("Player_Armor", new Color(0.93f, 0.94f, 0.96f)),
-                trim = Armour("Player_Trim", new Color(0.1f, 0.42f, 0.5f)),
-                accent = Armour("Player_Accent", new Color(1f, 0.55f, 0.1f)),
-                frame = Armour("Mech_Frame", new Color(0.2f, 0.21f, 0.25f)),
-                visor = Materials.Create("Player_Visor", UnlitShader, new Color(0.4f, 3f, 2.6f)),
-                crest = MechSkin.Crest.Fin,
-            },
+            skins = skins,
+            startingSkin = skins[0],
+            skin = RigSkin(skins[0]),
             swordBlue = materials.swordBlue,
             swordRed = materials.swordRed,
             thruster = materials.thruster,
@@ -395,20 +441,14 @@ namespace Mech.EditorTools
             projectile = BuildProjectilePrefab("Projectile", materials.shot, impactPrefab),
         };
 
-        static MechLook BotLook(Materials materials, GameObject impactPrefab) => new MechLook
+        static MechLook BotLook(Materials materials, GameObject impactPrefab, MechSkinEntry[] skins) => new MechLook
         {
             name = "BotMech",
             bot = true,
             team = Team.Red,
-            skin = new MechSkin
-            {
-                armor = Armour("Bot_Armor", new Color(0.24f, 0.25f, 0.3f)),
-                trim = Armour("Bot_Trim", new Color(0.62f, 0.1f, 0.14f)),
-                accent = Armour("Bot_Accent", new Color(0.85f, 0.8f, 0.7f)),
-                frame = Armour("Mech_Frame", new Color(0.2f, 0.21f, 0.25f)),
-                visor = Materials.Create("Bot_Visor", UnlitShader, new Color(3f, 0.5f, 2.2f)),
-                crest = MechSkin.Crest.Horns,
-            },
+            skins = skins,
+            startingSkin = skins[1],
+            skin = RigSkin(skins[1]),
             swordBlue = materials.swordBlue,
             swordRed = materials.swordRed,
             thruster = materials.botThruster,
@@ -523,6 +563,8 @@ namespace Mech.EditorTools
             // It only ever shoots the rifle, so that is the gun that is toned down.
             WeaponSlot Rifle(float damage) => new WeaponSlot
             {
+                id = "gun.rifle",
+                description = "Automatic rifle. Steady damage at any range, with light homing.",
                 name = "Rifle",
                 kind = WeaponKind.Gun,
                 color = new Color(1f, 0.85f, 0.3f),
@@ -537,18 +579,10 @@ namespace Mech.EditorTools
                 LongLunge, 1.8f, 0.4f, 0.5f, bladePivot, weaponHand, look.skin.frame);
             WeaponSlot shortSword = Sword("Short sword", new Color(1f, 0.3f, 0.25f), look.swordRed,
                 LongReach * 0.25f, LongLunge * 0.25f, 0.95f, 0.45f, 0.2f, bladePivot, weaponHand, look.skin.frame);
-            // The melee type carries the same long sword but dashes to its target from further away.
-            var chargingSword = new WeaponSlot
-            {
-                name = longSword.name,
-                kind = WeaponKind.Sword,
-                color = longSword.color,
-                carried = longSword.carried,
-                reach = longSword.reach,
-                lungeRange = LongLunge * 1.4f,
-                lungeStopDistance = longSword.lungeStopDistance,
-                swingBlade = longSword.swingBlade,
-            };
+            longSword.id = "sword.long";
+            longSword.description = "Long beam sword. Wide sweeps, and a dash to a locked target.";
+            shortSword.id = "sword.short";
+            shortSword.description = "Short beam sword. A quarter of the long sword's reach and dash.";
 
             // The two heavy guns fire one shot per pull of the trigger, and a hit also strikes every unit standing
             // within a metre of the one hit. The sniper is the fast, straight, long range one. The bazooka hits
@@ -556,6 +590,8 @@ namespace Mech.EditorTools
             const float SplashRadius = 1f;
             var sniper = new WeaponSlot
             {
+                id = "gun.sniper",
+                description = "Long range rifle. Fast, straight shots that explode on impact.",
                 name = "Sniper",
                 kind = WeaponKind.Gun,
                 color = new Color(0.4f, 1f, 0.9f),
@@ -575,6 +611,8 @@ namespace Mech.EditorTools
             };
             var bazooka = new WeaponSlot
             {
+                id = "gun.bazooka",
+                description = "Slow rockets with the biggest blast and the hardest knockback.",
                 name = "Bazooka",
                 kind = WeaponKind.Gun,
                 color = new Color(0.8f, 0.45f, 1f),
@@ -596,6 +634,8 @@ namespace Mech.EditorTools
             // hits, which leaves a melee mech unable to dash in.
             var jammer = new WeaponSlot
             {
+                id = "gun.jammer",
+                description = "Little damage, but each hit drains the target's thrusters and stops them refilling.",
                 name = "Jammer",
                 kind = WeaponKind.Gun,
                 color = MechTypes.Colour(MechType.Support),
@@ -626,14 +666,18 @@ namespace Mech.EditorTools
                     walkSpeed = 8f,
                     dashSpeed = 23f,
                     comboDamage = new[] { 24f, 24f, 42f },
-                    slots = new[] { Rifle(6f), chargingSword, shortSword, Empty(), Empty() },
+                    // The melee type dashes to its target from further away than the others.
+                    swordLungeScale = 1.4f,
+                    slots = new[] { Rifle(6f), longSword, shortSword, Empty(), Empty() },
                     startingSlot = 1,
+                    special = SpecialMove.BladeRush,
                     mark = chest.Find("TypeMark_Melee").gameObject,
                 },
                 new MechTypeProfile
                 {
                     type = MechType.Shooter,
                     slots = new[] { Rifle(8f), longSword, shortSword, sniper, bazooka },
+                    special = SpecialMove.Barrage,
                     mark = chest.Find("TypeMark_Shooter").gameObject,
                 },
                 new MechTypeProfile
@@ -644,6 +688,7 @@ namespace Mech.EditorTools
                     boostRegenPerSecond = 55f,
                     comboDamage = new[] { 14f, 14f, 26f },
                     slots = new[] { Rifle(8f), Empty(), shortSword, jammer, Empty() },
+                    special = SpecialMove.OverloadPulse,
                     mark = chest.Find("TypeMark_Support").gameObject,
                 },
             };
@@ -720,12 +765,39 @@ namespace Mech.EditorTools
             kit.profiles = profiles;
             kit.startingType = StartingType;
             kit.nextTypeOnRespawn = look.bot;
+            // Everything a pilot can put in a slot in the lobby, whatever the mech's type.
+            kit.arsenal = new[] { Rifle(8f), longSword, shortSword, sniper, bazooka, jammer };
+            kit.special = special;
             special.kit = kit;
+            special.move = starting.special;
+
+            // What repaints the mech: which parts are armour, trim, accent and visor is read off the materials
+            // the rig was built with.
+            var skinner = mech.AddComponent<MechSkinner>();
+            skinner.skins = look.skins;
+            skinner.startingSkin = look.startingSkin.id;
+            Renderer[] parts = visual.GetComponentsInChildren<Renderer>(true)
+                .Concat(bladePivot.GetComponentsInChildren<Renderer>(true))
+                .ToArray();
+            skinner.armorParts = parts.Where(part => part.sharedMaterial == look.skin.armor).ToArray();
+            skinner.trimParts = parts.Where(part => part.sharedMaterial == look.skin.trim).ToArray();
+            skinner.accentParts = parts.Where(part => part.sharedMaterial == look.skin.accent).ToArray();
+            skinner.visorParts = parts.Where(part => part.sharedMaterial == look.skin.visor).ToArray();
+            Transform helmet = rig.head;
+            skinner.crests = new[] { helmet.Find("Crest_Fin").gameObject, helmet.Find("Crest_Horns").gameObject };
+
+            if (!look.bot)
+            {
+                // The player's mech becomes whatever was picked in the lobby.
+                var applier = mech.AddComponent<MechLoadoutApplier>();
+                applier.kit = kit;
+                applier.skinner = skinner;
+            }
 
             return SaveAsPrefab(mech, look.name);
         }
 
-        static GameObject PlaceMech(GameObject prefab, Vector3 position, float yaw)
+        internal static GameObject PlaceMech(GameObject prefab, Vector3 position, float yaw)
         {
             var mech = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
             mech.transform.SetPositionAndRotation(position, Quaternion.Euler(0f, yaw, 0f));
@@ -900,6 +972,7 @@ namespace Mech.EditorTools
             scaler.referenceResolution = new Vector2(1920f, 1080f);
             scaler.matchWidthOrHeight = 0.5f;
 
+            canvasObject.AddComponent<MechLobbyReturn>();
             var hud = canvasObject.AddComponent<MechHud>();
             hud.controller = player.GetComponent<MechController>();
             hud.weapons = player.GetComponent<MechWeapons>();
@@ -1036,24 +1109,25 @@ namespace Mech.EditorTools
                 backing, white, out _);
 
             // Dark backing so the legend stays readable in front of lit windows.
-            Panel("ControlsBacking", root, topLeft, new Vector2(214f, -130f), new Vector2(396f, 236f),
+            Panel("ControlsBacking", root, topLeft, new Vector2(214f, -141f), new Vector2(396f, 258f),
                 new Color(0f, 0f, 0f, 0.8f));
-            TMP_Text help = Label("Controls", root, topLeft, new Vector2(250f, -146f), new Vector2(440f, 252f),
+            TMP_Text help = Label("Controls", root, topLeft, new Vector2(250f, -158f), new Vector2(440f, 276f),
                 "WASD move   Mouse look\n" +
                 "Space jump, hold in the air to ascend\n" +
                 "Shift + direction boost dash\n" +
                 "LMB attack with the selected weapon\n" +
-                "1 rifle   2 long sword   3 short sword\n" +
-                "4 and 5 heavy guns, one shot per click\n" +
+                "1 to 5 switch weapon, see the bar bottom right\n" +
+                "Heavy guns fire one shot per click\n" +
                 "F1 melee   F2 shooter   F3 support\n" +
                 "Tab aim at nearest target, again for the next\n" +
                 "R special move, once the SP gauge is full\n" +
-                "Q free the aim   Esc release mouse",
+                "Q free the aim   Esc release mouse\n" +
+                "Backspace back to the lobby",
                 18f, TextAlignmentOptions.TopLeft);
             help.color = new Color(1f, 1f, 1f, 0.7f);
         }
 
-        static RectTransform Rect(string name, Transform parent, Vector2 anchor, Vector2 position, Vector2 size)
+        internal static RectTransform Rect(string name, Transform parent, Vector2 anchor, Vector2 position, Vector2 size)
         {
             var rect = (RectTransform)new GameObject(name, typeof(RectTransform)).transform;
             rect.SetParent(parent, false);
@@ -1064,7 +1138,7 @@ namespace Mech.EditorTools
             return rect;
         }
 
-        static Image Panel(string name, Transform parent, Vector2 anchor, Vector2 position, Vector2 size, Color color)
+        internal static Image Panel(string name, Transform parent, Vector2 anchor, Vector2 position, Vector2 size, Color color)
         {
             var image = Rect(name, parent, anchor, position, size).gameObject.AddComponent<Image>();
             image.color = color;
@@ -1073,7 +1147,7 @@ namespace Mech.EditorTools
         }
 
         /// <summary>A backed bar. Returns the fill, whose right anchor is its value from 0 to 1.</summary>
-        static RectTransform Bar(string name, Transform parent, Vector2 anchor, Vector2 position, Vector2 size,
+        internal static RectTransform Bar(string name, Transform parent, Vector2 anchor, Vector2 position, Vector2 size,
             Color backColor, Color fillColor, out Image fillImage)
         {
             Image back = Panel(name, parent, anchor, position, size, backColor);
@@ -1090,7 +1164,7 @@ namespace Mech.EditorTools
             return fill;
         }
 
-        static TMP_Text Label(string name, Transform parent, Vector2 anchor, Vector2 position, Vector2 size,
+        internal static TMP_Text Label(string name, Transform parent, Vector2 anchor, Vector2 position, Vector2 size,
             string text, float fontSize, TextAlignmentOptions alignment)
         {
             var label = Rect(name, parent, anchor, position, size).gameObject.AddComponent<TextMeshProUGUI>();
@@ -1105,7 +1179,7 @@ namespace Mech.EditorTools
         // ---- Helpers ----
 
         /// <summary>A primitive used only for its looks, without a collider.</summary>
-        static GameObject Visual(PrimitiveType type, string name, Transform parent, Material material)
+        internal static GameObject Visual(PrimitiveType type, string name, Transform parent, Material material)
         {
             GameObject visual = GameObject.CreatePrimitive(type);
             visual.name = name;
@@ -1117,11 +1191,14 @@ namespace Mech.EditorTools
             return visual;
         }
 
+        /// <summary>The game starts in the lobby, so that scene comes first in the build, then the battle.</summary>
         static void AddToBuildSettings()
         {
-            List<EditorBuildSettingsScene> scenes = EditorBuildSettings.scenes.ToList();
-            if (scenes.Any(s => s.path == ScenePath)) return;
-            scenes.Insert(0, new EditorBuildSettingsScene(ScenePath, true));
+            string[] ours = { MechLobbySceneBuilder.ScenePath, ScenePath };
+            List<EditorBuildSettingsScene> scenes = EditorBuildSettings.scenes
+                .Where(scene => !ours.Contains(scene.path))
+                .ToList();
+            scenes.InsertRange(0, ours.Select(path => new EditorBuildSettingsScene(path, true)));
             EditorBuildSettings.scenes = scenes.ToArray();
         }
     }

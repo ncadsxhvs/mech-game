@@ -7,9 +7,9 @@ namespace Mech
 {
     /// <summary>
     /// The SP gauge and the special move it pays for. The gauge fills as the mech deals and takes damage. Once
-    /// it is full the special button spends all of it on the move of the mech's type: the melee type rushes its
-    /// target and cuts it down, the shooter empties a rocket barrage at it, support sets off a pulse that
-    /// strips the thrusters of everything around it and repairs itself. Nothing can hurt the mech during the
+    /// it is full the special button spends all of it on the mech's move: a blade rush that reaches its target
+    /// and cuts it down, a rocket barrage, or a pulse that strips the thrusters of everything around the mech
+    /// and repairs it. Each type comes with one of them, and a pilot can pick another in the lobby. Nothing can hurt the mech during the
     /// move.
     /// </summary>
     [RequireComponent(typeof(Damageable))]
@@ -25,6 +25,9 @@ namespace Mech
         public MechCamera cameraRig;
         [Tooltip("Free aimed barrages go where this transform looks. Usually the camera.")]
         public Transform view;
+
+        [Tooltip("The move a full gauge buys. Set by the mech's type kit.")]
+        public SpecialMove move = SpecialMove.Barrage;
 
         [Header("Gauge")]
         public float capacity = 100f;
@@ -79,8 +82,8 @@ namespace Mech
         public bool IsReady => Charge >= capacity;
         public bool IsPerforming { get; private set; }
 
-        /// <summary>A special move started, with the type that performed it.</summary>
-        public event Action<MechType> Performed;
+        /// <summary>A special move started.</summary>
+        public event Action<SpecialMove> Performed;
 
         Damageable _self;
         Coroutine _move;
@@ -145,15 +148,14 @@ namespace Mech
                 Instantiate(activateEffect, _self.AimPoint, Quaternion.identity);
             if (cameraRig != null) cameraRig.Shake(0.4f, 0.3f);
 
-            MechType type = _self.type;
-            switch (type)
+            switch (move)
             {
-                case MechType.Melee: _move = StartCoroutine(BladeRush()); break;
-                case MechType.Support: _move = StartCoroutine(OverloadPulse()); break;
+                case SpecialMove.BladeRush: _move = StartCoroutine(BladeRush()); break;
+                case SpecialMove.OverloadPulse: _move = StartCoroutine(OverloadPulse()); break;
                 default: _move = StartCoroutine(Barrage()); break;
             }
 
-            Performed?.Invoke(type);
+            Performed?.Invoke(move);
             return true;
         }
 
