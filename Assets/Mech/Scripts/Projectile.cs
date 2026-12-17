@@ -17,6 +17,10 @@ namespace Mech
         /// the same damage and knockback. Zero hits only the one.
         /// </summary>
         public float splashRadius;
+        /// <summary>Thruster gauge the shot takes from a mech it hits.</summary>
+        public float boostDrain;
+        /// <summary>Fired by a special move. Its hits do not fill the shooter's SP gauge.</summary>
+        public bool special;
     }
 
     /// <summary>
@@ -106,6 +110,8 @@ namespace Mech
                 point = point,
                 direction = _direction,
                 knockback = _stats.knockback,
+                boostDrain = _stats.boostDrain,
+                special = _stats.special,
                 source = _owner,
             };
             // A hit that does nothing, such as one on a team mate, does nothing to the neighbours either.

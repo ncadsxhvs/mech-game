@@ -16,6 +16,8 @@ namespace Mech
         public MechController controller;
         public MechWeapons weapons;
         public MechTargeting targeting;
+        [Tooltip("Optional. With it the bot uses its special move as soon as the gauge is full and it has a target.")]
+        public MechSpecial special;
         [Tooltip("The bot's eyes. Movement and aiming on this mech are relative to this transform.")]
         public Transform aim;
 
@@ -54,11 +56,13 @@ namespace Mech
         public Vector2 burstSeconds = new Vector2(0.5f, 1.1f);
         public Vector2 burstPauseSeconds = new Vector2(0.6f, 1.3f);
 
-        [Header("Loadout")]
-        [Tooltip("Slot the bot shoots with.")]
-        public int rifleSlot;
-        [Tooltip("Slot the bot switches to for close combat.")]
-        public int swordSlot = 1;
+        [Header("Mech type")]
+        [Tooltip("As the melee type the bot fights from this close instead, x nearest and y furthest. " +
+                 "The furthest has to be inside the melee range or it never gets to swing.")]
+        public Vector2 meleeTypeDistance = new Vector2(2.5f, 5.5f);
+        [Range(0.1f, 1f)]
+        [Tooltip("As the melee type the bot waits this fraction of the usual time between sword combos.")]
+        public float meleeTypeCooldownScale = 0.45f;
 
         [Header("Melee")]
         public float meleeRange = 7f;
@@ -134,6 +138,17 @@ namespace Mech
             UseThrusters(dt, distance, heightDifference, visible);
             Shoot(toEnemy, visible);
             Melee(toEnemy.magnitude, visible);
+            UseSpecial(toEnemy.magnitude, visible);
+        }
+
+        /// <summary>Spends a full SP gauge once the enemy is where the move of the bot's type can reach it.</summary>
+        void UseSpecial(float distance, bool visible)
+        {
+            if (special == null || !special.IsReady || !visible) return;
+            float reach = _self.type == MechType.Melee ? special.rushRange * 0.8f
+                : _self.type == MechType.Support ? special.pulseRadius * 0.8f
+                : fireRange;
+            if (distance <= reach) input.QueueSpecial();
         }
 
         void LateUpdate()
@@ -177,9 +192,12 @@ namespace Mech
             }
 
             // Forward is toward the enemy because the mech moves relative to its aim.
+            bool brawler = _self.type == MechType.Melee;
+            float nearest = brawler ? meleeTypeDistance.x : preferredMinDistance;
+            float furthest = brawler ? meleeTypeDistance.y : preferredMaxDistance;
             float forward = 0f;
-            if (!visible || distance > preferredMaxDistance) forward = 1f;
-            else if (distance < preferredMinDistance) forward = -1f;
+            if (!visible || distance > furthest) forward = 1f;
+            else if (distance < nearest) forward = -1f;
 
             // Mid swing the controller ignores movement anyway, keep the intent simple.
             float strafe = weapons != null && weapons.IsSwinging ? 0f : _strafeSign;
@@ -285,6 +303,8 @@ namespace Mech
             bool aimed = Vector3.Angle(aim.forward, toEnemy) <= fireAngle;
             bool inCombo = _comboPressesLeft > 0 || (weapons != null && weapons.IsSwinging);
             bool fire = _bursting && visible && aimed && !inCombo && toEnemy.magnitude <= fireRange;
+            int rifleSlot = FirstSlot(WeaponKind.Gun);
+            if (rifleSlot < 0) fire = false;
             if (fire && weapons != null && weapons.SelectedIndex != rifleSlot)
             {
                 // Back to the rifle first. Holding the trigger with a sword out would swing it.
@@ -299,13 +319,16 @@ namespace Mech
         {
             if (weapons == null) return;
 
-            if (_comboPressesLeft == 0 && visible && distance <= meleeRange && !weapons.IsSwinging &&
-                Time.time >= _nextMeleeAt)
+            int swordSlot = FirstSlot(WeaponKind.Sword);
+            if (swordSlot >= 0 && _comboPressesLeft == 0 && visible && distance <= meleeRange &&
+                !weapons.IsSwinging && Time.time >= _nextMeleeAt)
             {
                 _comboPressesLeft = weapons.comboDamage.Length;
                 input.QueueWeapon(swordSlot);
                 _nextComboPressAt = Time.time;
-                _nextMeleeAt = Time.time + Range(meleeCooldownSeconds);
+                float cooldown = Range(meleeCooldownSeconds);
+                if (_self.type == MechType.Melee) cooldown *= meleeTypeCooldownScale;
+                _nextMeleeAt = Time.time + cooldown;
             }
 
             if (_comboPressesLeft > 0 && Time.time >= _nextComboPressAt)
@@ -314,6 +337,18 @@ namespace Mech
                 _comboPressesLeft--;
                 _nextComboPressAt = Time.time + comboPressInterval;
             }
+        }
+
+        /// <summary>
+        /// The first slot of the current loadout holding a weapon of a kind, -1 when there is none. The first
+        /// gun is always the rifle, the bot does not use the single shot guns.
+        /// </summary>
+        int FirstSlot(WeaponKind kind)
+        {
+            if (weapons == null || weapons.slots == null) return -1;
+            for (int i = 0; i < weapons.slots.Length; i++)
+                if (weapons.slots[i] != null && weapons.slots[i].kind == kind) return i;
+            return -1;
         }
 
         void ReleaseControls()

@@ -29,6 +29,15 @@ namespace Mech
         public Color boostColor = new Color(0.25f, 0.8f, 1f);
         public Color overheatColor = new Color(1f, 0.35f, 0.2f);
 
+        [Header("Special move")]
+        public MechSpecial special;
+        public RectTransform specialFill;
+        public Image specialFillImage;
+        public TMP_Text specialLabel;
+        public Color specialColor = new Color(1f, 0.8f, 0.25f);
+        [Tooltip("The full gauge pulses between its own colour and this one.")]
+        public Color specialReadyColor = Color.white;
+
         [Header("Weapons")]
         [Tooltip("Ammo count for a gun, the weapon's name for a sword.")]
         public TMP_Text ammoText;
@@ -36,9 +45,22 @@ namespace Mech
         [Tooltip("One box per weapon slot, in slot order.")]
         public Image[] weaponSlotBoxes;
         public TMP_Text[] weaponSlotNumbers;
+        [Tooltip("Strip in each box that takes the colour of the weapon in that slot.")]
+        public Image[] weaponSlotColours;
         public Color slotColor = new Color(0f, 0f, 0f, 0.55f);
         public Color selectedSlotColor = new Color(1f, 1f, 1f, 0.92f);
         public Color emptySlotColor = new Color(0f, 0f, 0f, 0.25f);
+
+        [Header("Mech type")]
+        public MechTypeKit typeKit;
+        [Tooltip("Name of the player's own type.")]
+        public TMP_Text typeText;
+        [Tooltip("Type of the locked target and what it does to the player's damage.")]
+        public TMP_Text targetTypeText;
+        [Tooltip("Dark backing of the target type text, hidden for targets without a type.")]
+        public GameObject targetTypePanel;
+        public Color advantageColor = new Color(0.45f, 1f, 0.5f);
+        public Color disadvantageColor = new Color(1f, 0.4f, 0.35f);
 
         [Header("Lock-on")]
         public RectTransform canvasRect;
@@ -63,10 +85,27 @@ namespace Mech
         bool _shownOverheat;
         int _shownHealth = int.MinValue;
         int _shownCountdown = int.MinValue;
+        MechType _shownType;
+        MechType _shownTargetType;
+        int _shownMatchup = int.MinValue;
+        bool _loadoutChanged = true;
+        bool _shownSpecialReady;
         Canvas _canvas;
         Image[] _frameImages;
         bool _frameShownLocked;
         Quaternion _frameRotation;
+
+        void OnEnable()
+        {
+            if (weapons != null) weapons.LoadoutChanged += OnLoadoutChanged;
+        }
+
+        void OnDisable()
+        {
+            if (weapons != null) weapons.LoadoutChanged -= OnLoadoutChanged;
+        }
+
+        void OnLoadoutChanged() => _loadoutChanged = true;
 
         void Awake()
         {
@@ -79,7 +118,9 @@ namespace Mech
         void LateUpdate()
         {
             UpdateHealth();
+            UpdateType();
             UpdateBoost();
+            UpdateSpecial();
             UpdateAmmo();
             UpdateLock();
         }
@@ -108,6 +149,14 @@ namespace Mech
             destroyedText.text = $"DESTROYED\n<size=50%>Relaunching in {seconds}</size>";
         }
 
+        void UpdateType()
+        {
+            if (typeText == null || playerHealth == null || playerHealth.type == _shownType) return;
+            _shownType = playerHealth.type;
+            typeText.text = MechTypes.Label(_shownType);
+            typeText.color = MechTypes.Colour(_shownType);
+        }
+
         void UpdateBoost()
         {
             if (controller == null) return;
@@ -122,6 +171,22 @@ namespace Mech
             }
         }
 
+        void UpdateSpecial()
+        {
+            if (special == null) return;
+            SetFill(specialFill, special.Charge01);
+            bool ready = special.IsReady;
+            if (specialFillImage != null)
+                specialFillImage.color = ready
+                    ? Color.Lerp(specialColor, specialReadyColor, Mathf.PingPong(Time.unscaledTime * 2.5f, 1f))
+                    : specialColor;
+
+            if (specialLabel == null || ready == _shownSpecialReady) return;
+            _shownSpecialReady = ready;
+            specialLabel.text = ready ? "SP READY - R" : "SP";
+            specialLabel.color = ready ? specialColor : Color.white;
+        }
+
         void UpdateAmmo()
         {
             if (weapons == null) return;
@@ -132,9 +197,10 @@ namespace Mech
                 : (float)weapon.Ammo / weapon.magazineSize;
             SetFill(reloadFill, fill);
 
-            bool weaponChanged = _shownWeapon != weapons.SelectedIndex;
+            bool weaponChanged = _shownWeapon != weapons.SelectedIndex || _loadoutChanged;
             if (weaponChanged)
             {
+                _loadoutChanged = false;
                 _shownWeapon = weapons.SelectedIndex;
                 ShowWeaponSlots();
             }
@@ -167,6 +233,11 @@ namespace Mech
                     weaponSlotNumbers[i].color = selected ? Color.black
                         : empty ? new Color(1f, 1f, 1f, 0.3f)
                         : Color.white;
+                if (weaponSlotColours != null && i < weaponSlotColours.Length && weaponSlotColours[i] != null)
+                {
+                    weaponSlotColours[i].enabled = !empty;
+                    if (!empty) weaponSlotColours[i].color = weapons.slots[i].color;
+                }
             }
         }
 
@@ -229,6 +300,37 @@ namespace Mech
                 _shownDistance = metres;
                 targetDistanceText.text = $"{metres} m";
             }
+
+            ShowTargetType(target);
+        }
+
+        /// <summary>
+        /// Names the target's type and says what the matchup does to the player's hits on it. Untyped targets
+        /// show nothing.
+        /// </summary>
+        void ShowTargetType(Damageable target)
+        {
+            if (targetTypeText == null) return;
+            MechType own = playerHealth != null ? playerHealth.type : MechType.None;
+            int matchup = MechTypes.Matchup(own, target.type);
+            if (target.type == _shownTargetType && matchup == _shownMatchup) return;
+            _shownTargetType = target.type;
+            _shownMatchup = matchup;
+
+            bool typed = target.type != MechType.None;
+            if (targetTypePanel != null) targetTypePanel.SetActive(typed);
+            if (!typed)
+            {
+                targetTypeText.text = string.Empty;
+                return;
+            }
+
+            float percent = (MechTypes.DamageMultiplier(own, target.type) - 1f) * 100f;
+            string effect = matchup > 0 ? $"\nSTRONG +{percent:0}%"
+                : matchup < 0 ? $"\nWEAK {percent:0}%"
+                : string.Empty;
+            targetTypeText.text = MechTypes.Label(target.type) + effect;
+            targetTypeText.color = matchup > 0 ? advantageColor : matchup < 0 ? disadvantageColor : Color.white;
         }
 
         /// <summary>Overlay canvases convert screen points without a camera, the other modes need theirs.</summary>

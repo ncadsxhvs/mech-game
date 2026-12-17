@@ -248,18 +248,21 @@ namespace Mech.Tests
         }
 
         /// <summary>Puts the player in front of the group of three dummies with the middle one, B, locked.</summary>
-        IEnumerator LockTheMiddleOfTheGroup(Damageable b)
+        IEnumerator LockTheMiddleOfTheGroup(Damageable b) => LockFrom(b, 12f);
+
+        /// <summary>Puts the player a distance in front of a dummy, facing it, with that dummy locked.</summary>
+        IEnumerator LockFrom(Damageable target, float distance)
         {
-            _controller.Teleport(b.transform.position + new Vector3(0f, 0.05f, -12f), Quaternion.identity);
+            _controller.Teleport(target.transform.position + new Vector3(0f, 0.05f, -distance), Quaternion.identity);
             yield return new WaitForSeconds(0.3f);
-            // The lock is still on the dummy picked up at the spawn point, so switch targets until it is on B.
-            for (int press = 0; press < 12 && _targeting.Candidate != b; press++)
+            // The lock may still be on a dummy picked up earlier, so switch targets until it is on this one.
+            for (int press = 0; press < 16 && _targeting.Candidate != target; press++)
             {
                 _input.QueueLock();
                 yield return null;
                 yield return null;
             }
-            yield return Until(() => _targeting.Current == b, LockTimeout, "The middle dummy of the group was not locked");
+            yield return Until(() => _targeting.Current == target, LockTimeout, $"{target.name} was not locked");
         }
 
         [UnityTest]
@@ -361,6 +364,104 @@ namespace Mech.Tests
             Assert.AreNotSame(first, second);
             Assert.IsNull(_targeting.Current, "Switching target should start a new lock, not carry the old one over");
             yield return Until(() => _targeting.Current == second, LockTimeout, "The second target was never locked");
+        }
+
+        [UnityTest]
+        public IEnumerator LockButton_TurnsTheViewToTheNearestTargetAndHoldsItThere()
+        {
+            Transform view = Camera.main.transform;
+            float AngleOff(Damageable target) => Vector3.Angle(view.forward, target.AimPoint - view.position);
+
+            // The nearest dummy is behind the mech and behind the camera that follows it.
+            Damageable shooter = Dummy("TargetDummy_Shooter");
+            _controller.Teleport(new Vector3(7f, 0.05f, -6f), Quaternion.identity);
+            _input.LookDelta = new Vector2(0f, 0f);
+            yield return new WaitForSeconds(0.3f);
+            Damageable nearest = null;
+            foreach (Damageable unit in Damageable.Active)
+            {
+                if (unit.transform == _player || !unit.CanBeTargeted) continue;
+                if (nearest == null || Vector3.Distance(unit.transform.position, _player.position) <
+                    Vector3.Distance(nearest.transform.position, _player.position))
+                    nearest = unit;
+            }
+            Assert.AreSame(shooter, nearest, "The test expects the shooter dummy to be the nearest");
+            Assert.That(AngleOff(shooter), Is.GreaterThan(90f), "The nearest dummy should start out behind the view");
+
+            _input.QueueLock();
+            yield return null;
+            yield return null;
+            Assert.AreSame(shooter, _targeting.Focus, "The lock button should pick the nearest target");
+            Assert.IsNull(_targeting.Current, "The lock still takes its second");
+            yield return Until(() => _targeting.Current == shooter, LockTimeout, "The nearest target was never locked");
+            Assert.That(AngleOff(shooter), Is.LessThan(1f), "The view should have turned to put the aim on the target");
+
+            // Looking around does nothing while focused, and the view follows when the mech moves.
+            _input.LookDelta = new Vector2(8f, 3f);
+            _input.Move = Vector2.right;
+            yield return new WaitForSeconds(0.6f);
+            Assert.That(AngleOff(shooter), Is.LessThan(3f), "The view should stay on the target");
+            Assert.AreSame(shooter, _targeting.Current, "Circling a focused target must not break the lock");
+            ReleaseAll();
+            yield return new WaitForSeconds(0.3f);
+            Assert.That(AngleOff(shooter), Is.LessThan(1f));
+
+            // Another press moves on to the next nearest.
+            _input.QueueLock();
+            yield return null;
+            yield return null;
+            Damageable second = _targeting.Focus;
+            Assert.IsNotNull(second);
+            Assert.AreNotSame(shooter, second);
+            // Next nearest counts outward from the target that had the focus: nothing lies between the two.
+            float from = Vector3.Distance(shooter.transform.position, _player.position);
+            float to = Vector3.Distance(second.transform.position, _player.position);
+            Assert.That(to, Is.GreaterThan(from));
+            foreach (Damageable unit in Damageable.Active)
+            {
+                if (unit == shooter || unit == second || unit.transform == _player || !unit.CanBeTargeted) continue;
+                float distance = Vector3.Distance(unit.transform.position, _player.position);
+                Assert.IsFalse(distance > from + 0.5f && distance < to - 0.5f,
+                    $"{unit.name} lies between the first pick and the second pick {second.name}");
+            }
+            yield return new WaitForSeconds(0.5f);
+            Assert.That(AngleOff(second), Is.LessThan(1f), "The view should have moved to the next target");
+
+            // Freeing the aim gives the view back to the player.
+            _input.QueueLockRelease();
+            yield return null;
+            yield return null;
+            Assert.IsNull(_targeting.Focus);
+            float yawBefore = view.eulerAngles.y;
+            _input.LookDelta = new Vector2(2f, 0f);
+            yield return new WaitForSeconds(0.2f);
+            _input.LookDelta = Vector2.zero;
+            Assert.That(Mathf.Abs(Mathf.DeltaAngle(yawBefore, view.eulerAngles.y)), Is.GreaterThan(5f),
+                "Looking around should work again once the aim is freed");
+        }
+
+        [UnityTest]
+        public IEnumerator FocusedTarget_ReleasesTheViewWhenItIsDestroyed()
+        {
+            Damageable centre = Dummy("TargetDummy_Center");
+            _controller.Teleport(centre.transform.position + new Vector3(0f, 0.05f, -8f), Quaternion.identity);
+            yield return new WaitForSeconds(0.3f);
+            _input.QueueLock();
+            yield return null;
+            yield return null;
+            Assert.AreSame(centre, _targeting.Focus, "The dummy right in front is the nearest");
+
+            centre.ApplyDamage(new DamageInfo { amount = centre.maxHealth, direction = Vector3.forward });
+            yield return null;
+            yield return null;
+            Assert.IsNull(_targeting.Focus, "A destroyed target should free the aim");
+
+            Transform view = Camera.main.transform;
+            float yawBefore = view.eulerAngles.y;
+            _input.LookDelta = new Vector2(2f, 0f);
+            yield return new WaitForSeconds(0.2f);
+            _input.LookDelta = Vector2.zero;
+            Assert.That(Mathf.Abs(Mathf.DeltaAngle(yawBefore, view.eulerAngles.y)), Is.GreaterThan(5f));
         }
 
         [UnityTest]
@@ -579,6 +680,263 @@ namespace Mech.Tests
             yield return Until(() => centre.IsAlive, dummy.respawnDelay + 1f, "The dummy never respawned");
             Assert.IsTrue(dummy.visualRoot.activeSelf);
             Assert.That(centre.Health, Is.EqualTo(centre.maxHealth));
+        }
+
+        // ---- Special moves ----
+
+        [UnityTest]
+        public IEnumerator SpGauge_FillsFromDamageDealtAndTakenAndTheMoveNeedsItFull()
+        {
+            var special = _player.GetComponent<MechSpecial>();
+            var health = _player.GetComponent<Damageable>();
+            var hud = GameObject.Find("HUD").GetComponent<MechHud>();
+            Assert.AreEqual(0f, special.Charge);
+
+            Damageable centre = Dummy("TargetDummy_Center");
+            yield return Until(() => _targeting.Current == centre, LockTimeout, "The centre dummy was not locked");
+            _input.FireHeld = true;
+            yield return Until(() => centre.Health < centre.maxHealth, 2f, "Shots never damaged the locked target");
+            _input.FireHeld = false;
+            yield return new WaitForSeconds(1.5f);
+            float dealt = centre.maxHealth - centre.Health;
+            Assert.That(special.Charge, Is.EqualTo(dealt * special.chargePerDamageDealt).Within(0.01f),
+                "Dealing damage should fill the gauge");
+
+            float before = special.Charge;
+            health.ApplyDamage(new DamageInfo { amount = 40f, direction = Vector3.forward });
+            Assert.That(special.Charge, Is.EqualTo(before + 40f * special.chargePerDamageTaken).Within(0.01f),
+                "Taking damage should fill the gauge");
+
+            _input.QueueSpecial();
+            yield return null;
+            yield return null;
+            Assert.IsFalse(special.IsPerforming, "A gauge that is not full buys nothing");
+            Assert.AreEqual("SP", hud.specialLabel.text);
+
+            special.AddCharge(special.capacity);
+            yield return null;
+            Assert.IsTrue(special.IsReady);
+            Assert.AreEqual("SP READY - R", hud.specialLabel.text);
+            Assert.That(hud.specialFill.anchorMax.x, Is.EqualTo(1f).Within(0.001f));
+
+            // Changing type starts the gauge over.
+            yield return ChooseType(MeleeKey);
+            Assert.AreEqual(0f, special.Charge);
+        }
+
+        [UnityTest]
+        public IEnumerator ShooterSpecial_FiresABarrageAndNothingCanHurtTheMechMeanwhile()
+        {
+            var special = _player.GetComponent<MechSpecial>();
+            var health = _player.GetComponent<Damageable>();
+            Damageable centre = Dummy("TargetDummy_Center");
+            yield return LockFrom(centre, 14f);
+            bool destroyed = false;
+            centre.Died += _ => destroyed = true;
+
+            special.AddCharge(special.capacity);
+            _input.QueueSpecial();
+            yield return null;
+            yield return null;
+            Assert.IsTrue(special.IsPerforming);
+            Assert.AreEqual(0f, special.Charge, "The move spends the whole gauge");
+            Assert.IsFalse(health.ApplyDamage(new DamageInfo { amount = 50f, direction = Vector3.forward }),
+                "Nothing should hurt a mech in the middle of its special move");
+            Assert.AreEqual(health.maxHealth, health.Health);
+
+            Vector3 heldAt = _player.position;
+            _input.Move = Vector2.up;
+            yield return new WaitForSeconds(0.5f);
+            Assert.That(Vector3.Distance(_player.position, heldAt), Is.LessThan(0.2f), "The mech stands still to fire");
+            _input.Move = Vector2.zero;
+
+            yield return Until(() => !special.IsPerforming, 3f, "The barrage never ended");
+            // Eight rockets of 14 are more than a dummy's 100 armour.
+            yield return Until(() => destroyed, 3f, "The barrage should have destroyed the dummy");
+            Assert.AreEqual(0f, special.Charge, "A special move must not refill its own gauge");
+            Assert.IsTrue(health.ApplyDamage(new DamageInfo { amount = 5f, direction = Vector3.forward }),
+                "The mech can be hurt again once the move is over");
+        }
+
+        [UnityTest]
+        public IEnumerator MeleeSpecial_RushesTheLockedTargetAndCutsItDown()
+        {
+            var special = _player.GetComponent<MechSpecial>();
+            yield return ChooseType(MeleeKey);
+            Damageable centre = Dummy("TargetDummy_Center");
+            yield return LockFrom(centre, 18f);
+
+            special.AddCharge(special.capacity);
+            _input.QueueSpecial();
+            yield return null;
+            yield return null;
+            Assert.IsTrue(special.IsPerforming);
+            Assert.IsTrue(_weapons.bladePivot.gameObject.activeInHierarchy, "The blade should be out");
+
+            yield return Until(() => !special.IsPerforming, 4f, "The blade rush never ended");
+            Assert.That(Vector3.Distance(_player.position, centre.transform.position), Is.LessThan(4f),
+                "The mech should have rushed to its target");
+            float total = special.slashCount * special.slashDamage + special.finisherDamage;
+            Assert.That(centre.Health, Is.EqualTo(centre.maxHealth - total).Within(0.01f),
+                "Every cut and the finisher should have landed");
+            Assert.AreEqual(1, centre.GetComponent<Knockdown>().TimesKnockedDown, "The cuts should knock the target down");
+            Assert.IsFalse(_weapons.bladePivot.gameObject.activeInHierarchy, "The blade should be put away");
+            Assert.IsFalse(_player.GetComponent<Damageable>().invulnerable);
+        }
+
+        // ---- Mech types ----
+
+        const int MeleeKey = 0, SupportKey = 2;
+
+        /// <summary>Presses a type key and waits for the mech to act on it.</summary>
+        IEnumerator ChooseType(int key)
+        {
+            _input.QueueType(key);
+            yield return null;
+            yield return null;
+        }
+
+        [Test]
+        public void TypeTriangle_EveryTypeBeatsOneTypeAndLosesToAnother()
+        {
+            Assert.AreEqual(MechType.Shooter, MechTypes.Beats(MechType.Melee));
+            Assert.AreEqual(MechType.Support, MechTypes.Beats(MechType.Shooter));
+            Assert.AreEqual(MechType.Melee, MechTypes.Beats(MechType.Support));
+
+            foreach (MechType attacker in MechTypes.Playable)
+            {
+                MechType beaten = MechTypes.Beats(attacker);
+                Assert.AreEqual(1.25f, MechTypes.DamageMultiplier(attacker, beaten));
+                Assert.AreEqual(0.8f, MechTypes.DamageMultiplier(beaten, attacker));
+                Assert.AreEqual(1f, MechTypes.DamageMultiplier(attacker, attacker));
+                Assert.AreEqual(1f, MechTypes.DamageMultiplier(attacker, MechType.None), "Untyped targets stay out of it");
+                Assert.AreEqual(1f, MechTypes.DamageMultiplier(MechType.None, attacker));
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator Shooter_HitsTheSupportDummyHarderAndTheMeleeDummySofter()
+        {
+            Assert.AreEqual(MechType.Shooter, _player.GetComponent<Damageable>().type, "The player starts as a shooter");
+            var hud = GameObject.Find("HUD").GetComponent<MechHud>();
+            WeaponSlot sniper = _weapons.slots[Sniper];
+            yield return SelectWeapon(Sniper);
+
+            var cases = new (string dummy, float multiplier, string shown)[]
+            {
+                ("TargetDummy_Melee", 0.8f, "MELEE\nWEAK -20%"),
+                ("TargetDummy_Shooter", 1f, "SHOOTER"),
+                ("TargetDummy_Support", 1.25f, "SUPPORT\nSTRONG +25%"),
+            };
+            foreach ((string name, float multiplier, string shown) in cases)
+            {
+                Damageable dummy = Dummy(name);
+                foreach ((string other, float _, string _) in cases)
+                    if (other != name)
+                        Assert.That(dummy.GapTo(Dummy(other)), Is.GreaterThan(1f), "The typed dummies must not splash");
+                yield return LockFrom(dummy, 12f);
+                yield return null;
+                Assert.AreEqual(shown, hud.targetTypeText.text, "The HUD should say what the matchup does");
+
+                _input.FireHeld = true;
+                yield return Until(() => dummy.Health < dummy.maxHealth, 1f, $"The shot never hit {name}");
+                _input.FireHeld = false;
+                Assert.That(dummy.Health, Is.EqualTo(dummy.maxHealth - sniper.shotDamage * multiplier).Within(0.01f),
+                    $"Wrong damage on {name}");
+                yield return new WaitForSeconds(sniper.fireInterval + 0.1f);
+            }
+
+            // A target without a type is hit for the plain amount and shows no type.
+            Damageable plain = Dummy("TargetDummy_GroupC");
+            yield return LockFrom(plain, 12f);
+            yield return null;
+            Assert.AreEqual(string.Empty, hud.targetTypeText.text);
+            _input.FireHeld = true;
+            yield return Until(() => plain.Health < plain.maxHealth, 1f, "The shot never hit the plain dummy");
+            _input.FireHeld = false;
+            Assert.That(plain.Health, Is.EqualTo(plain.maxHealth - sniper.shotDamage).Within(0.01f));
+        }
+
+        [UnityTest]
+        public IEnumerator TypeKeys_RelaunchTheMechAsAnotherTypeWithItsOwnArmourAndWeapons()
+        {
+            var health = _player.GetComponent<Damageable>();
+            var kit = _player.GetComponent<MechTypeKit>();
+            var hud = GameObject.Find("HUD").GetComponent<MechHud>();
+            Vector3 spawn = _player.position;
+            GameObject shooterMark = kit.Profile.mark;
+            Assert.IsTrue(shooterMark.activeInHierarchy, "The shooter's own parts should be on the mech");
+            Assert.AreEqual("SHOOTER", hud.typeText.text);
+
+            // Away from the spawn point and damaged, with a gun drawn.
+            _controller.Teleport(spawn + new Vector3(3f, 0f, 6f), Quaternion.identity);
+            health.ApplyDamage(new DamageInfo { amount = 50f, direction = Vector3.forward });
+            yield return SelectWeapon(Bazooka);
+            GameObject bazooka = _weapons.slots[Bazooka].carried;
+            Assert.IsTrue(bazooka.activeInHierarchy);
+
+            yield return ChooseType(MeleeKey);
+            Assert.AreEqual(MechType.Melee, health.type);
+            Assert.AreEqual(240f, health.maxHealth);
+            Assert.AreEqual(240f, health.Health, "A new type starts with full armour");
+            Assert.That(Vector3.Distance(_player.position, spawn), Is.LessThan(0.5f), "It launches from the spawn point");
+            Assert.AreEqual(8f, _controller.walkSpeed);
+            Assert.AreEqual(LongSword, _weapons.SelectedIndex, "The melee type starts with its sword drawn");
+            Assert.That(_weapons.comboDamage[0], Is.GreaterThan(18f));
+            Assert.IsTrue(_weapons.slots[Sniper].IsEmpty && _weapons.slots[Bazooka].IsEmpty);
+            Assert.IsFalse(_weapons.Select(Bazooka), "The melee type has no bazooka to select");
+            Assert.IsFalse(bazooka.activeInHierarchy, "The bazooka should be gone from the hand");
+            Assert.IsFalse(shooterMark.activeInHierarchy);
+            Assert.IsTrue(kit.Profile.mark.activeInHierarchy, "The melee type's own parts should be on the mech");
+            Assert.AreEqual("MELEE", hud.typeText.text);
+            Assert.IsFalse(hud.weaponSlotColours[Bazooka].enabled, "The HUD should show the bazooka slot as empty");
+
+            yield return ChooseType(SupportKey);
+            Assert.AreEqual(MechType.Support, health.type);
+            Assert.AreEqual(170f, health.Health);
+            Assert.AreEqual(130f, _controller.boostCapacity);
+            Assert.AreEqual(130f, _controller.Boost);
+            Assert.AreEqual(Rifle, _weapons.SelectedIndex);
+            Assert.IsTrue(_weapons.slots[LongSword].IsEmpty);
+            WeaponSlot jammer = _weapons.slots[Sniper];
+            Assert.AreEqual("Jammer", jammer.name);
+            Assert.AreEqual("SUPPORT", hud.typeText.text);
+            Assert.IsFalse(hud.weaponSlotColours[LongSword].enabled);
+            Assert.AreEqual(jammer.color, hud.weaponSlotColours[Sniper].color);
+
+            yield return SelectWeapon(Sniper);
+            Assert.IsTrue(jammer.carried.activeInHierarchy, "The jammer should be in the hand");
+            yield return null;
+            Assert.AreEqual($"{jammer.magazineSize} / {jammer.magazineSize}", hud.ammoText.text);
+
+            // The gamepad steps through the types and wraps around.
+            _input.QueueTypeCycle(1);
+            yield return null;
+            yield return null;
+            Assert.AreEqual(MechType.Melee, health.type);
+        }
+
+        [UnityTest]
+        public IEnumerator MeleeType_SwordHitsTheShooterDummyHarderAndTheSupportDummySofter()
+        {
+            yield return ChooseType(MeleeKey);
+            Assert.AreEqual(LongSword, _weapons.SelectedIndex);
+
+            Damageable shooter = Dummy("TargetDummy_Shooter");
+            yield return LockFrom(shooter, 6f);
+            yield return Swing();
+            Assert.That(shooter.Health, Is.EqualTo(shooter.maxHealth - _weapons.comboDamage[0] * 1.25f).Within(0.01f),
+                "Melee beats shooter");
+
+            // Let the combo lapse so the next swing is a first swing again.
+            yield return new WaitForSeconds(_weapons.comboWindow + 0.2f);
+            // The long sword sweeps wide enough that the first swing may have caught this dummy too.
+            Damageable support = Dummy("TargetDummy_Support");
+            yield return LockFrom(support, 6f);
+            float before = support.Health;
+            yield return Swing();
+            Assert.That(support.Health, Is.EqualTo(before - _weapons.comboDamage[0] * 0.8f).Within(0.01f),
+                "Support beats melee");
         }
     }
 }

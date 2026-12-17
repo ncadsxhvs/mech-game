@@ -211,6 +211,29 @@ namespace Mech
             if (boostEffect != null) boostEffect.SetActive(false);
         }
 
+        /// <summary>
+        /// Takes thruster gauge away, for example when a jamming shot hits, and holds off the refill. An emptied
+        /// gauge overheats just as if the mech had used it up itself.
+        /// </summary>
+        public void DrainBoost(float amount, float refillDelay)
+        {
+            if (amount <= 0f) return;
+            Boost = Mathf.Max(0f, Boost - amount);
+            _regenTimer = Mathf.Max(_regenTimer, refillDelay);
+            if (Boost > 0f) return;
+            Overheated = true;
+            IsDashing = false;
+            IsAscending = false;
+        }
+
+        /// <summary>Fills the gauge and clears an overheat, as on a fresh launch.</summary>
+        public void RefillBoost()
+        {
+            Boost = boostCapacity;
+            Overheated = false;
+            _regenTimer = 0f;
+        }
+
         /// <summary>Shoves the mech, for example when it is hit. The shove fades on its own.</summary>
         public void AddImpulse(Vector3 velocity) => _impulse += velocity;
 

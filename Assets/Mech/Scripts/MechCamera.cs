@@ -4,7 +4,8 @@ namespace Mech
 {
     /// <summary>
     /// Third person orbit camera: follows the mech over the shoulder, pulls in when geometry is in the way,
-    /// widens the field of view while boosting and supports short shakes.
+    /// widens the field of view while boosting and supports short shakes. While the mech's lock is focused on a
+    /// target the camera turns to it and holds it under the aim point, and looking around is switched off.
     /// </summary>
     [RequireComponent(typeof(Camera))]
     public sealed class MechCamera : MonoBehaviour
@@ -12,6 +13,12 @@ namespace Mech
         public Transform target;
         public MechInput input;
         public MechController controller;
+        [Tooltip("While this has a focused target the camera keeps that target under the aim point.")]
+        public MechTargeting targeting;
+
+        [Header("Focus")]
+        [Tooltip("Seconds for the view to swing on to a focused target and to catch up when it moves.")]
+        public float focusSmoothTime = 0.08f;
 
         [Header("Framing")]
         public float pivotHeight = 1.7f;
@@ -36,6 +43,8 @@ namespace Mech
         float _pitch = 12f;
         Vector3 _pivot;
         Vector3 _pivotVelocity;
+        float _yawVelocity;
+        float _pitchVelocity;
         float _shakeAmplitude;
         float _shakeDuration;
         float _shakeTimeLeft;
@@ -60,13 +69,48 @@ namespace Mech
         {
             if (target == null) return;
 
-            if (input != null)
+            Damageable focus = targeting != null ? targeting.Focus : null;
+            if (focus != null)
             {
+                LookAt(focus.AimPoint, Time.deltaTime);
+            }
+            else if (input != null)
+            {
+                _yawVelocity = _pitchVelocity = 0f;
                 _yaw += input.LookDelta.x;
                 _pitch = Mathf.Clamp(_pitch - input.LookDelta.y, minPitch, maxPitch);
             }
 
             Apply(Time.deltaTime);
+        }
+
+        /// <summary>Swings the view until a world point sits under the aim point in the middle of the screen.</summary>
+        void LookAt(Vector3 point, float dt)
+        {
+            // The camera looks from over the shoulder, and where the shoulder is depends on the yaw being solved
+            // for. Two passes settle it.
+            Vector3 pivot = target.position + Vector3.up * pivotHeight;
+            float yaw = _yaw;
+            float pitch = _pitch;
+            for (int pass = 0; pass < 2; pass++)
+            {
+                Vector3 shoulder = pivot + Quaternion.Euler(0f, yaw, 0f) * Vector3.right * shoulderOffset;
+                Vector3 direction = point - shoulder;
+                if (direction.sqrMagnitude < 0.0001f) return;
+                Vector3 angles = Quaternion.LookRotation(direction).eulerAngles;
+                yaw = angles.y;
+                pitch = Mathf.Clamp(Mathf.DeltaAngle(0f, angles.x), minPitch, maxPitch);
+            }
+
+            if (dt <= 0f || focusSmoothTime <= 0f)
+            {
+                _yaw = yaw;
+                _pitch = pitch;
+                return;
+            }
+
+            _yaw = Mathf.SmoothDampAngle(_yaw, yaw, ref _yawVelocity, focusSmoothTime, Mathf.Infinity, dt);
+            _pitch = Mathf.SmoothDampAngle(_pitch, pitch, ref _pitchVelocity, focusSmoothTime, Mathf.Infinity, dt);
         }
 
         void Apply(float dt)

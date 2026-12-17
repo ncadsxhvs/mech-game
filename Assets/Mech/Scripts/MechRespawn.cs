@@ -18,6 +18,8 @@ namespace Mech
         public float respawnDelay = 3f;
         [Tooltip("Scales the knockback of incoming hits.")]
         public float knockbackScale = 1f;
+        [Tooltip("Seconds a jamming hit keeps the thruster gauge from refilling.")]
+        public float jamRefillDelay = 2.5f;
 
         public bool IsDown { get; private set; }
         public int Deaths { get; private set; }
@@ -59,7 +61,9 @@ namespace Mech
 
         void OnDamaged(DamageInfo info)
         {
-            if (controller == null || info.knockback <= 0f) return;
+            if (controller == null) return;
+            controller.DrainBoost(info.boostDrain, jamRefillDelay);
+            if (info.knockback <= 0f) return;
             Vector3 push = info.direction;
             push.y = 0f;
             controller.AddImpulse(push.normalized * (info.knockback * knockbackScale));
@@ -76,11 +80,32 @@ namespace Mech
         void Respawn()
         {
             IsDown = false;
-            _damageable.Restore();
             SetPresent(true);
-            if (controller != null) controller.Teleport(_spawnPosition, _spawnRotation);
-            else transform.SetPositionAndRotation(_spawnPosition, _spawnRotation);
+            Relaunch();
             Respawned?.Invoke();
+        }
+
+        /// <summary>
+        /// Puts a mech that is still standing back at its spawn point in mint condition, as when it changes into
+        /// another type. A destroyed mech is left to come back on its own.
+        /// </summary>
+        public void Redeploy()
+        {
+            if (!IsDown) Relaunch();
+        }
+
+        void Relaunch()
+        {
+            _damageable.Restore();
+            if (controller != null)
+            {
+                controller.Teleport(_spawnPosition, _spawnRotation);
+                controller.RefillBoost();
+            }
+            else
+            {
+                transform.SetPositionAndRotation(_spawnPosition, _spawnRotation);
+            }
         }
 
         void SetPresent(bool present)

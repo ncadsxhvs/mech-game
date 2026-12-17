@@ -20,7 +20,16 @@ namespace Mech
         public float knockback;
         /// <summary>Dealt by a blade or another close combat weapon. Counts towards a knockdown.</summary>
         public bool melee;
+        /// <summary>Thruster gauge taken from a mech that is hit, on top of the damage.</summary>
+        public float boostDrain;
+        /// <summary>Dealt by a special move. Does not fill the attacker's SP gauge.</summary>
+        public bool special;
         public GameObject source;
+        /// <summary>
+        /// Filled in when the hit lands: +1 when the attacker's type beats the victim's, -1 the other way round,
+        /// 0 when the types do not matter. The amount already includes it.
+        /// </summary>
+        public int matchup;
     }
 
     /// <summary>Anything that has health and can be locked on to.</summary>
@@ -29,10 +38,14 @@ namespace Mech
     {
         [Tooltip("Units on the same team cannot lock on to or damage each other.")]
         public Team team;
+        [Tooltip("Decides which other types this unit hits harder and which hit it harder. None stays out of it.")]
+        public MechType type;
         public float maxHealth = 100f;
         [Tooltip("Local position weapons and the lock-on reticle aim at.")]
         public Vector3 aimOffset = new Vector3(0f, 1f, 0f);
         public bool targetable = true;
+        [Tooltip("Hits do nothing while this is set, as during a special move.")]
+        public bool invulnerable;
 
         public float Health { get; private set; }
         public float Health01 => maxHealth > 0f ? Health / maxHealth : 0f;
@@ -42,6 +55,8 @@ namespace Mech
 
         public event Action<DamageInfo> Damaged;
         public event Action<Damageable> Died;
+        /// <summary>A hit from this unit landed on another one. The amount is what the victim actually lost.</summary>
+        public event Action<DamageInfo> DamageDealt;
 
         static readonly List<Damageable> s_Active = new List<Damageable>();
 
@@ -55,12 +70,20 @@ namespace Mech
         /// <returns>False when the hit did nothing: the unit is already destroyed, or it came from its own team.</returns>
         public bool ApplyDamage(DamageInfo info)
         {
-            if (!IsAlive || info.amount <= 0f) return false;
+            if (!IsAlive || invulnerable || info.amount <= 0f) return false;
+            Damageable attacker = null;
             if (info.source != null && info.source != gameObject &&
-                info.source.TryGetComponent(out Damageable attacker) && attacker.team == team)
-                return false; // no friendly fire
-            Health = Mathf.Max(0f, Health - info.amount);
+                info.source.TryGetComponent(out attacker))
+            {
+                if (attacker.team == team) return false; // no friendly fire
+                info.matchup = MechTypes.Matchup(attacker.type, type);
+                info.amount *= MechTypes.DamageMultiplier(attacker.type, type);
+            }
+
+            info.amount = Mathf.Min(info.amount, Health);
+            Health -= info.amount;
             Damaged?.Invoke(info);
+            if (attacker != null) attacker.DamageDealt?.Invoke(info);
             if (Health <= 0f) Died?.Invoke(this);
             return true;
         }
@@ -133,5 +156,18 @@ namespace Mech
         }
 
         public void Restore() => Health = maxHealth;
+
+        /// <summary>Repairs a unit that is still standing, up to its full armour.</summary>
+        public void Heal(float amount)
+        {
+            if (IsAlive && amount > 0f) Health = Mathf.Min(maxHealth, Health + amount);
+        }
+
+        /// <summary>Changes how much armour the unit has and fills it up.</summary>
+        public void SetMaxHealth(float value)
+        {
+            maxHealth = value;
+            Health = value;
+        }
     }
 }
