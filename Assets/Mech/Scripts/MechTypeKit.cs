@@ -19,8 +19,13 @@ namespace Mech
         [Header("Weapons")]
         [Tooltip("Damage of the three swings of the sword combo.")]
         public float[] comboDamage = { 18f, 18f, 32f };
+        [Tooltip("Scales how far away a sword's dash to its target can start.")]
+        public float swordLungeScale = 1f;
+        [Tooltip("What the type carries unless the pilot picked a loadout of their own.")]
         public WeaponSlot[] slots = new WeaponSlot[MechWeapons.SlotCount];
         public int startingSlot;
+        [Tooltip("The special move the type comes with unless the pilot picked another.")]
+        public SpecialMove special;
 
         [Header("Looks")]
         [Tooltip("Parts only this type wears. Shown while the mech is this type.")]
@@ -40,6 +45,10 @@ namespace Mech
         public MechController controller;
         public MechWeapons weapons;
         public MechRespawn respawn;
+        public MechSpecial special;
+
+        [Tooltip("Every weapon a pilot can pick for a loadout of their own, each with its id.")]
+        public WeaponSlot[] arsenal = Array.Empty<WeaponSlot>();
 
         [Tooltip("One profile per playable type.")]
         public MechTypeProfile[] profiles = Array.Empty<MechTypeProfile>();
@@ -55,6 +64,41 @@ namespace Mech
 
         Damageable _damageable;
         MechType _pending;
+        WeaponSlot[] _customSlots;
+        SpecialMove _customSpecial;
+
+        /// <summary>The weapon with an id in the arsenal, or null.</summary>
+        public WeaponSlot FindWeapon(string id)
+        {
+            if (string.IsNullOrEmpty(id)) return null;
+            foreach (WeaponSlot weapon in arsenal)
+                if (weapon != null && weapon.id == id) return weapon;
+            return null;
+        }
+
+        /// <summary>
+        /// Gives the mech a loadout of the pilot's own instead of the one its type comes with: one weapon id
+        /// per slot, and a special move. It is used from the next time a type is applied, whichever type that
+        /// is. An id that is unknown, empty or already used by an earlier slot leaves its slot empty.
+        /// </summary>
+        public void SetCustomLoadout(string[] weaponIds, SpecialMove specialMove)
+        {
+            var slots = new WeaponSlot[MechWeapons.SlotCount];
+            for (int i = 0; i < slots.Length; i++)
+            {
+                WeaponSlot weapon = weaponIds != null && i < weaponIds.Length ? FindWeapon(weaponIds[i]) : null;
+                if (weapon != null && Array.IndexOf(slots, weapon) >= 0) weapon = null;
+                slots[i] = weapon ?? new WeaponSlot { name = "Empty" };
+            }
+
+            _customSlots = slots;
+            _customSpecial = specialMove;
+        }
+
+        /// <summary>Goes back to the loadout and special move each type comes with.</summary>
+        public void ClearCustomLoadout() => _customSlots = null;
+
+        public bool HasCustomLoadout => _customSlots != null;
 
         void Awake()
         {
@@ -130,20 +174,17 @@ namespace Mech
 
             if (weapons != null)
             {
-                // Nothing of another type's loadout stays in the hand, whether or not it was ever drawn.
-                foreach (MechTypeProfile other in profiles)
-                {
-                    foreach (WeaponSlot slot in other.slots)
-                    {
-                        if (slot == null) continue;
-                        if (slot.carried != null) slot.carried.SetActive(false);
-                        if (slot.swingBlade != null) slot.swingBlade.SetActive(false);
-                    }
-                }
+                // Nothing of another loadout stays in the hand, whether or not it was ever drawn.
+                foreach (MechTypeProfile other in profiles) PutAway(other.slots);
+                PutAway(arsenal);
 
                 weapons.comboDamage = profile.comboDamage;
-                weapons.SetLoadout(profile.slots, profile.startingSlot);
+                weapons.lungeRangeScale = profile.swordLungeScale;
+                if (_customSlots != null) weapons.SetLoadout(_customSlots, 0);
+                else weapons.SetLoadout(profile.slots, profile.startingSlot);
             }
+
+            if (special != null) special.move = _customSlots != null ? _customSpecial : profile.special;
 
             foreach (MechTypeProfile other in profiles)
                 if (other.mark != null) other.mark.SetActive(other == profile);
@@ -151,6 +192,19 @@ namespace Mech
             Changed?.Invoke(type);
             return true;
         }
+
+        static void PutAway(WeaponSlot[] slots)
+        {
+            foreach (WeaponSlot slot in slots)
+            {
+                if (slot == null) continue;
+                if (slot.carried != null) slot.carried.SetActive(false);
+                if (slot.swingBlade != null) slot.swingBlade.SetActive(false);
+            }
+        }
+
+        /// <summary>The profile of a type, or null when the mech cannot be that type.</summary>
+        public MechTypeProfile FindProfile(MechType type) => Find(type);
 
         MechTypeProfile Find(MechType type)
         {

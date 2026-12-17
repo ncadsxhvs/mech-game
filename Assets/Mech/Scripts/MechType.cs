@@ -12,6 +12,59 @@ namespace Mech
         Support,
     }
 
+    /// <summary>The special moves an SP gauge can be spent on.</summary>
+    public enum SpecialMove
+    {
+        /// <summary>Rush the target and cut it down.</summary>
+        BladeRush,
+        /// <summary>Empty a volley of homing rockets at the target.</summary>
+        Barrage,
+        /// <summary>A pulse that strips the thrusters of everything nearby and repairs the mech.</summary>
+        OverloadPulse,
+    }
+
+    /// <summary>Names and blurbs of the special moves, and which one each type comes with.</summary>
+    public static class SpecialMoves
+    {
+        public static readonly SpecialMove[] All =
+        {
+            SpecialMove.BladeRush, SpecialMove.Barrage, SpecialMove.OverloadPulse,
+        };
+
+        public static SpecialMove DefaultFor(MechType type)
+        {
+            switch (type)
+            {
+                case MechType.Melee: return SpecialMove.BladeRush;
+                case MechType.Support: return SpecialMove.OverloadPulse;
+                default: return SpecialMove.Barrage;
+            }
+        }
+
+        public static string Label(SpecialMove move)
+        {
+            switch (move)
+            {
+                case SpecialMove.BladeRush: return "BLADE RUSH";
+                case SpecialMove.OverloadPulse: return "OVERLOAD PULSE";
+                default: return "BARRAGE";
+            }
+        }
+
+        public static string Description(SpecialMove move)
+        {
+            switch (move)
+            {
+                case SpecialMove.BladeRush:
+                    return "Dashes to the target and spins the blade through everything around the mech.";
+                case SpecialMove.OverloadPulse:
+                    return "A pulse that empties the thrusters of every enemy nearby and repairs your own armor.";
+                default:
+                    return "Stands and fires a volley of homing rockets that explode on impact.";
+            }
+        }
+    }
+
     /// <summary>
     /// The triangle between the mech types, kept in one place so the direction and the strength are easy to
     /// retune: melee beats shooter, shooter beats support, support beats melee.
@@ -51,6 +104,18 @@ namespace Mech
         {
             int matchup = Matchup(attacker, victim);
             return matchup > 0 ? AdvantageMultiplier : matchup < 0 ? DisadvantageMultiplier : 1f;
+        }
+
+        /// <summary>One line for menus on how the type plays.</summary>
+        public static string Description(MechType type)
+        {
+            switch (type)
+            {
+                case MechType.Melee: return "Tough and fast. Lives by its swords and closes in from far away.";
+                case MechType.Shooter: return "The all-rounder. Balanced armor and speed.";
+                case MechType.Support: return "Light armor, the biggest thruster gauge and the fastest refill.";
+                default: return string.Empty;
+            }
         }
 
         /// <summary>Name shown on the HUD.</summary>
