@@ -19,6 +19,8 @@ namespace Mech.EditorTools
         public Material accent;
         public Material frame;
         public Material visor;
+        /// <summary>Glowing colours of the three mech types, the same on every skin.</summary>
+        public Material markMelee, markShooter, markSupport;
         public Crest crest;
     }
 
@@ -30,9 +32,13 @@ namespace Mech.EditorTools
     public static class MechRigBuilder
     {
         /// <param name="weaponHand">
-        /// The right forearm. The guns are its children "Rifle", "Sniper" and "Bazooka", other carried weapons go
-        /// here.
+        /// The right forearm. The guns are its children "Rifle", "Sniper", "Bazooka" and "Jammer", other carried
+        /// weapons go here.
         /// </param>
+        /// <remarks>
+        /// The chest carries one set of extra parts per mech type, "TypeMark_Melee", "TypeMark_Shooter" and
+        /// "TypeMark_Support". Only the set of the mech's current type is meant to be shown.
+        /// </remarks>
         public static MechRigAnimator Build(GameObject mech, Transform visual, MechSkin skin, out Transform weaponHand)
         {
             var animator = mech.AddComponent<MechRigAnimator>();
@@ -95,6 +101,16 @@ namespace Mech.EditorTools
             Cube("BazookaGrip", bazooka, V(0f, -0.3f, 0f), V(0.06f, 0.1f, 0.08f), skin.frame);
             Cube("BazookaSight", bazooka, V(0f, -0.45f, 0.21f), V(0.04f, 0.1f, 0.06f), skin.trim);
 
+            // Jammer: a stubby emitter with two prongs around a glowing core.
+            Transform jammer = Pivot("Jammer", elbowR, Vector3.zero);
+            Cube("JammerBody", jammer, V(0f, -0.36f, 0.07f), V(0.1f, 0.3f, 0.12f), skin.frame);
+            Tube("JammerRing", jammer, V(0f, -0.5f, 0.07f), 0.17f, 0.03f, skin.accent);
+            Cube("JammerProng_L", jammer, V(-0.04f, -0.64f, 0.07f), V(0.03f, 0.26f, 0.03f), skin.trim);
+            Cube("JammerProng_R", jammer, V(0.04f, -0.64f, 0.07f), V(0.03f, 0.26f, 0.03f), skin.trim);
+            Cube("JammerCore", jammer, V(0f, -0.58f, 0.07f), V(0.04f, 0.1f, 0.04f), skin.markSupport);
+
+            TypeMarks(chest, skin);
+
             weaponHand = elbowR;
 
             animator.rig = rig;
@@ -110,6 +126,48 @@ namespace Mech.EditorTools
             animator.elbowL = elbowL;
             animator.elbowR = elbowR;
             return animator;
+        }
+
+        /// <summary>
+        /// What tells the three types apart at a glance. Every type has a gem in its colour on the chest plate
+        /// and its own gear on the backpack, which stays put while the arms and the head move: crossed blade
+        /// racks for melee, sensor pods and a range finder for the shooter, a radar dish for support.
+        /// </summary>
+        static void TypeMarks(Transform chest, MechSkin skin)
+        {
+            Quaternion diamond = Quaternion.Euler(0f, 0f, 45f);
+
+            Transform melee = Pivot("TypeMark_Melee", chest, Vector3.zero);
+            Cube("Gem", melee, V(0f, 0.31f, 0.235f), V(0.1f, 0.1f, 0.03f), skin.markMelee, diamond);
+            foreach (float sign in new[] { -1f, 1f })
+            {
+                Quaternion lean = Quaternion.Euler(0f, 0f, -26f * sign);
+                Cube("BladeRack", melee, V(0.2f * sign, 0.44f, -0.4f), V(0.08f, 0.62f, 0.07f), skin.frame, lean);
+                Cube("BladeEdge", melee, V(0.2f * sign, 0.44f, -0.445f), V(0.04f, 0.56f, 0.03f), skin.markMelee, lean);
+            }
+
+            Transform shooter = Pivot("TypeMark_Shooter", chest, Vector3.zero);
+            Cube("Gem", shooter, V(0f, 0.31f, 0.235f), V(0.1f, 0.1f, 0.03f), skin.markShooter, diamond);
+            foreach (float sign in new[] { -1f, 1f })
+            {
+                Cube("Pod", shooter, V(0.29f * sign, 0.36f, -0.3f), V(0.14f, 0.3f, 0.2f), skin.trim);
+                Cube("PodLens", shooter, V(0.29f * sign, 0.53f, -0.3f), V(0.1f, 0.04f, 0.14f), skin.markShooter);
+            }
+            Cube("RangeFinder", shooter, V(0.13f, 0.66f, -0.3f), V(0.035f, 0.34f, 0.035f), skin.frame);
+            Cube("RangeFinderTip", shooter, V(0.13f, 0.85f, -0.3f), V(0.06f, 0.05f, 0.06f), skin.markShooter);
+
+            Transform support = Pivot("TypeMark_Support", chest, Vector3.zero);
+            Cube("Gem", support, V(0f, 0.31f, 0.235f), V(0.1f, 0.1f, 0.03f), skin.markSupport, diamond);
+            Cube("DishMast", support, V(0f, 0.62f, -0.32f), V(0.04f, 0.26f, 0.04f), skin.frame);
+            Transform dish = Pivot("Dish", support, V(0f, 0.78f, -0.32f));
+            dish.localRotation = Quaternion.Euler(-28f, 0f, 0f);
+            Tube("DishPlate", dish, V(0f, 0f, 0f), 0.42f, 0.03f, skin.armor);
+            Tube("DishRim", dish, V(0f, 0.012f, 0f), 0.3f, 0.03f, skin.markSupport);
+            Cube("DishFeed", dish, V(0f, 0.07f, 0f), V(0.03f, 0.12f, 0.03f), skin.frame);
+
+            shooter.gameObject.SetActive(false);
+            support.gameObject.SetActive(false);
+            melee.gameObject.SetActive(false);
         }
 
         static Transform Leg(string side, Transform hips, float sign, MechSkin skin, out Transform knee)

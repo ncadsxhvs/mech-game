@@ -4,8 +4,10 @@ using UnityEngine;
 namespace Mech
 {
     /// <summary>
-    /// Lock-on. Automatically picks the target closest to the centre of the view and lets the player cycle through
-    /// the other candidates. A picked target is only locked after it has been tracked for <see cref="lockOnSeconds"/>.
+    /// Lock-on. Left alone it tracks the target closest to the centre of the view. Pressing the lock button
+    /// focuses on the nearest target instead, wherever it is around the mech: the camera turns to it and stays on
+    /// it, and every further press moves on to the next nearest. Either way a target is only locked after it has
+    /// been tracked for <see cref="lockOnSeconds"/>.
     /// </summary>
     public sealed class MechTargeting : MonoBehaviour
     {
@@ -34,26 +36,50 @@ namespace Mech
 
         public bool IsLocked => Candidate != null && _progress >= 1f;
 
+        /// <summary>
+        /// The target the lock button put the aim on. The camera keeps it in the middle of the screen until the
+        /// focus is released or the target is destroyed or gets away.
+        /// </summary>
+        public Damageable Focus => _focused ? Candidate : null;
+
         /// <summary>0 when tracking starts, 1 once the lock is complete.</summary>
         public float LockProgress01 => Candidate != null ? _progress : 0f;
 
         Damageable _self;
+        MechController _controller;
         float _progress;
+        bool _focused;
         readonly List<Damageable> _candidates = new List<Damageable>();
         readonly List<float> _scores = new List<float>();
 
-        void Awake() => _self = GetComponent<Damageable>();
+        void Awake()
+        {
+            _self = GetComponent<Damageable>();
+            _controller = GetComponent<MechController>();
+        }
 
         void OnDisable() => Track(null);
 
         void Update()
         {
             if (Candidate != null && !IsStillValid(Candidate)) Track(null);
+            if (input != null && input.LockReleasePressed) _focused = false;
 
             if (input != null && input.LockPressed)
-                Track(Next());
-            else if (Candidate == null || (!IsLocked && !CanAcquire(Candidate)))
+            {
+                Damageable target = NextNearest();
+                if (target != null)
+                {
+                    Track(target);
+                    _focused = true;
+                    // The mech turns to its new target along with the view.
+                    if (_controller != null) _controller.Face(target.AimPoint - transform.position, 0.5f);
+                }
+            }
+            else if (!_focused && (Candidate == null || (!IsLocked && !CanAcquire(Candidate))))
+            {
                 Track(Best());
+            }
 
             if (Candidate != null && _progress < 1f)
                 _progress = lockOnSeconds > 0f ? Mathf.Min(1f, _progress + Time.deltaTime / lockOnSeconds) : 1f;
@@ -62,6 +88,7 @@ namespace Mech
         /// <summary>Starts tracking a target from scratch. Keeps the progress when the target does not change.</summary>
         void Track(Damageable target)
         {
+            if (target == null) _focused = false;
             if (target == Candidate) return;
             Candidate = target;
             _progress = 0f;
@@ -73,7 +100,8 @@ namespace Mech
             if (!target.CanBeTargeted) return false;
             Vector3 aim = target.AimPoint;
             if ((aim - Eye).sqrMagnitude > loseRange * loseRange) return false;
-            if (view == null) return true;
+            // A focused target is where the camera is heading, it may still be off to the side or behind.
+            if (view == null || _focused) return true;
             return Vector3.Angle(view.forward, aim - view.position) <= keepConeDegrees;
         }
 
@@ -88,16 +116,23 @@ namespace Mech
             return _candidates.Count > 0 ? _candidates[0] : null;
         }
 
-        Damageable Next()
+        /// <summary>
+        /// The nearest target the mech can see in any direction. While one is already focused, the next nearest
+        /// after it, going back to the nearest after the furthest.
+        /// </summary>
+        Damageable NextNearest()
         {
-            Collect();
+            Collect(true);
             if (_candidates.Count == 0) return null;
-            int index = Candidate != null ? _candidates.IndexOf(Candidate) : -1;
+            int index = _focused ? _candidates.IndexOf(Candidate) : -1;
             return _candidates[(index + 1) % _candidates.Count];
         }
 
-        /// <summary>Fills the candidate list, best first.</summary>
-        void Collect()
+        /// <summary>
+        /// Fills the candidate list, best first: by how close to the middle of the view they are, or for the
+        /// lock button by how near to the mech they are.
+        /// </summary>
+        void Collect(bool nearestFirst = false)
         {
             _candidates.Clear();
             _scores.Clear();
@@ -105,7 +140,7 @@ namespace Mech
             var all = Damageable.Active;
             for (int i = 0; i < all.Count; i++)
             {
-                float score = AcquireScore(all[i]);
+                float score = nearestFirst ? Nearness(all[i]) : AcquireScore(all[i]);
                 if (score < 0f) continue;
 
                 int insertAt = _scores.Count;
@@ -113,6 +148,22 @@ namespace Mech
                 _scores.Insert(insertAt, score);
                 _candidates.Insert(insertAt, all[i]);
             }
+        }
+
+        /// <summary>
+        /// Distance to a target the lock button can pick: an enemy in range and in sight, in any direction.
+        /// Negative when it cannot be picked.
+        /// </summary>
+        float Nearness(Damageable candidate)
+        {
+            if (candidate == _self || !candidate.CanBeTargeted) return -1f;
+            if (_self != null && candidate.team == _self.team) return -1f;
+
+            Vector3 eye = Eye;
+            Vector3 aim = candidate.AimPoint;
+            float distance = Vector3.Distance(eye, aim);
+            if (distance > acquireRange || !HasLineOfSight(eye, aim, candidate)) return -1f;
+            return distance;
         }
 
         /// <summary>Lower is better. Negative when the target cannot be picked up at all.</summary>

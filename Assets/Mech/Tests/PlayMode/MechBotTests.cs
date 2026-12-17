@@ -286,5 +286,167 @@ namespace Mech.Tests
             Assert.IsTrue(_playerController.enabled);
             Assert.IsFalse(hud.destroyedText.gameObject.activeSelf);
         }
+
+        // ---- Special moves ----
+
+        [UnityTest]
+        public IEnumerator SupportSpecial_EmptiesTheThrustersAroundItAndRepairsItself()
+        {
+            _brain.enabled = false;
+            var botController = _bot.GetComponent<MechController>();
+            var special = _player.GetComponent<MechSpecial>();
+            Assert.IsTrue(_player.GetComponent<MechTypeKit>().Change(MechType.Support));
+            _playerController.Teleport(_bot.transform.position + new Vector3(0f, 0f, -9f), Quaternion.identity);
+            yield return new WaitForSeconds(0.3f);
+
+            _playerHealth.ApplyDamage(new DamageInfo { amount = 100f, direction = Vector3.forward });
+            float hurt = _playerHealth.Health;
+            special.AddCharge(special.capacity);
+            _playerInput.QueueSpecial();
+            yield return null;
+            yield return null;
+
+            Assert.AreEqual(0f, botController.Boost, "The pulse should empty the thrusters of a mech it catches");
+            Assert.IsTrue(botController.Overheated);
+            Assert.That(_botHealth.Health, Is.EqualTo(_botHealth.maxHealth - special.pulseDamage * 0.8f).Within(0.01f),
+                "Shooter beats support, so the pulse is weakened against the bot");
+            Assert.That(_playerHealth.Health,
+                Is.EqualTo(hurt + _playerHealth.maxHealth * special.pulseRepairFraction).Within(0.01f),
+                "The support mech should repair itself");
+
+            // A mech outside the radius is left alone.
+            Damageable far = GameObject.Find("TargetDummy_Center").GetComponent<Damageable>();
+            Assert.That(Vector3.Distance(far.transform.position, _player.transform.position),
+                Is.GreaterThan(special.pulseRadius + 1f));
+            Assert.AreEqual(far.maxHealth, far.Health);
+            yield return Until(() => !special.IsPerforming, 2f, "The pulse never ended");
+        }
+
+        [UnityTest]
+        public IEnumerator Bot_UsesItsSpecialMoveOnceTheGaugeIsFull()
+        {
+            var special = _bot.GetComponent<MechSpecial>();
+            bool performed = false;
+            special.Performed += _ => performed = true;
+            _playerController.Teleport(_bot.transform.position + new Vector3(0f, 0f, -18f), Quaternion.identity);
+            special.AddCharge(special.capacity);
+
+            yield return Until(() => performed, 8f, "The bot never used its special move");
+            yield return Until(() => _playerHealth.Health < _playerHealth.maxHealth, 4f,
+                "The bot's barrage never hurt the player");
+        }
+
+        // ---- Mech types ----
+
+        [UnityTest]
+        public IEnumerator Jammer_TakesThrusterGaugeFromTheMechItHitsAndHoldsOffTheRefill()
+        {
+            const int Jammer = 3;
+            _brain.enabled = false;
+            var botController = _bot.GetComponent<MechController>();
+            Assert.AreEqual(MechType.Shooter, _botHealth.type, "The bot starts as a shooter");
+
+            Assert.IsTrue(_player.GetComponent<MechTypeKit>().Change(MechType.Support));
+            _playerController.Teleport(_bot.transform.position + new Vector3(0f, 0f, -16f), Quaternion.identity);
+            yield return Until(() => _playerTargeting.Current == _botHealth, 3f, "The player never locked on to the bot");
+
+            WeaponSlot jammer = _player.GetComponent<MechWeapons>().slots[Jammer];
+            Assert.AreEqual("Jammer", jammer.name);
+            _playerInput.QueueWeapon(Jammer);
+            yield return null;
+            yield return null;
+            Assert.AreEqual(botController.boostCapacity, botController.Boost);
+
+            _playerInput.FireHeld = true;
+            yield return Until(() => _botHealth.Health < _botHealth.maxHealth, 3f, "The jamming shot never hit the bot");
+            _playerInput.FireHeld = false;
+
+            Assert.That(botController.Boost, Is.EqualTo(botController.boostCapacity - jammer.boostDrain).Within(0.5f));
+            Assert.That(_botHealth.Health, Is.EqualTo(_botHealth.maxHealth - jammer.shotDamage * 0.8f).Within(0.01f),
+                "Shooter beats support, so the support mech's shot is weakened");
+
+            yield return new WaitForSeconds(1.5f);
+            Assert.That(botController.Boost, Is.LessThanOrEqualTo(botController.boostCapacity - jammer.boostDrain + 0.5f),
+                "A jammed gauge should not start refilling straight away");
+            yield return Until(() => botController.Boost >= botController.boostCapacity, 5f,
+                "The gauge never refilled after the jam wore off");
+        }
+
+        [UnityTest]
+        public IEnumerator Jammer_OverheatsAMechWhoseGaugeItEmpties()
+        {
+            _brain.enabled = false;
+            var botController = _bot.GetComponent<MechController>();
+            Projectile bolt = _player.GetComponent<MechWeapons>().slots[0].projectilePrefab;
+
+            // Two jamming hits take more than a full gauge.
+            for (int i = 0; i < 2; i++)
+            {
+                Projectile shot = UnityEngine.Object.Instantiate(bolt, _botHealth.AimPoint + Vector3.back * 6f,
+                    Quaternion.identity);
+                shot.Launch(_player, Vector3.forward,
+                    new ShotStats { speed = 60f, damage = 1f, range = 20f, boostDrain = 60f }, null);
+                yield return Until(() => shot == null, 2f, "The jamming shot never landed");
+            }
+
+            Assert.AreEqual(0f, botController.Boost);
+            Assert.IsTrue(botController.Overheated, "An emptied gauge should overheat like one the mech used up itself");
+        }
+
+        [UnityTest]
+        public IEnumerator DestroyedBot_ComesBackAsTheNextType()
+        {
+            Assert.AreEqual(MechType.Shooter, _botHealth.type);
+            _brain.enabled = false;
+            _botHealth.ApplyDamage(new DamageInfo
+            {
+                amount = _botHealth.maxHealth, direction = Vector3.forward, source = _player,
+            });
+            yield return null;
+            Assert.IsTrue(_botRespawn.IsDown);
+
+            yield return Until(() => !_botRespawn.IsDown, _botRespawn.respawnDelay + 1f, "The bot never respawned");
+            Assert.AreEqual(MechType.Support, _botHealth.type);
+            Assert.AreEqual(170f, _botHealth.maxHealth);
+            Assert.AreEqual(170f, _botHealth.Health);
+            Assert.AreEqual("Jammer", _bot.GetComponent<MechWeapons>().slots[3].name);
+            Assert.IsTrue(_bot.GetComponent<MechTypeKit>().Profile.mark.activeInHierarchy);
+        }
+
+        [UnityTest]
+        public IEnumerator TypeChosenWhileDestroyed_TakesEffectWhenTheMechComesBack()
+        {
+            _brain.enabled = false;
+            _playerHealth.ApplyDamage(new DamageInfo
+            {
+                amount = _playerHealth.maxHealth, direction = Vector3.forward, source = _bot,
+            });
+            yield return null;
+            Assert.IsTrue(_playerRespawn.IsDown);
+
+            _playerInput.QueueType(0);
+            yield return null;
+            yield return null;
+            Assert.IsTrue(_playerRespawn.IsDown, "Choosing a type must not bring a destroyed mech back early");
+            Assert.IsFalse(_playerHealth.IsAlive);
+            Assert.AreEqual(MechType.Shooter, _playerHealth.type);
+
+            yield return Until(() => !_playerRespawn.IsDown, _playerRespawn.respawnDelay + 1f,
+                "The player never respawned");
+            Assert.AreEqual(MechType.Melee, _playerHealth.type);
+            Assert.AreEqual(240f, _playerHealth.Health);
+        }
+
+        [UnityTest]
+        public IEnumerator MeleeBot_ClosesInOnThePlayer()
+        {
+            // As a shooter the bot keeps its distance. As the melee type it comes within sword reach.
+            Assert.IsTrue(_bot.GetComponent<MechTypeKit>().Apply(MechType.Melee));
+            _playerController.Teleport(_bot.transform.position + new Vector3(0f, 0f, -18f), Quaternion.identity);
+            yield return Until(
+                () => Vector3.Distance(_bot.transform.position, _player.transform.position) < _brain.meleeTypeDistance.y,
+                8f, "The melee bot never closed in");
+            yield return Until(() => _bot.GetComponent<MechWeapons>().IsSwinging, 6f, "The melee bot never swung its sword");
+        }
     }
 }

@@ -49,7 +49,7 @@ namespace Mech.EditorTools
             Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
 
             var materials = new Materials();
-            GameObject impactPrefab = BuildImpactPrefab(materials);
+            GameObject impactPrefab = BuildImpactPrefab("Impact", materials.impact);
             var heavy = new HeavyShots
             {
                 // The sniper's blast is tight and sharp, the bazooka's is the biggest thing on the map.
@@ -57,9 +57,15 @@ namespace Mech.EditorTools
                     BuildExplosionPrefab("ExplosionSniper", materials, 2f, 0.8f, 10, 0.35f)),
                 rocket = BuildRocketPrefab(materials,
                     BuildExplosionPrefab("ExplosionBazooka", materials, 3.6f, 1.3f, 18, 0.7f)),
+                jammer = BuildProjectilePrefab("JamShot", materials.jamShot,
+                    BuildImpactPrefab("JamImpact", materials.jamShot)),
+                // Special moves: a flash on the mech as one starts, and the support type's pulse, which grows to
+                // the 14 metre radius it reaches.
+                specialFlash = BuildImpactPrefab("SpFlash", materials.spFlash, 1f, 3.4f, 0.22f),
+                specialPulse = BuildPulsePrefab(materials.spPulse, 14f),
             };
-            GameObject playerPrefab = BuildMechPrefab(PlayerLook(materials, impactPrefab), heavy);
-            GameObject botPrefab = BuildMechPrefab(BotLook(materials, impactPrefab), heavy);
+            GameObject playerPrefab = BuildMechPrefab(PlayerLook(materials, impactPrefab), heavy, materials);
+            GameObject botPrefab = BuildMechPrefab(BotLook(materials, impactPrefab), heavy, materials);
 
             MechCityBuilder.Build();
 
@@ -84,6 +90,8 @@ namespace Mech.EditorTools
             public readonly Material botShot, botThruster;
             public readonly Material sniperShot, rocketBody, rocketFlame;
             public readonly Material blastCore, blastFire, blastWave, blastSmoke, blastDebris;
+            public readonly Material markMelee, markShooter, markSupport, jamShot;
+            public readonly Material spFlash, spPulse;
 
             public Materials()
             {
@@ -105,6 +113,25 @@ namespace Mech.EditorTools
                 blastWave = Create("BlastWave", UnlitShader, new Color(1f, 0.7f, 0.4f, 0.3f), MakeAdditive);
                 blastSmoke = Create("BlastSmoke", UnlitShader, new Color(0.2f, 0.18f, 0.17f, 0.75f), MakeFading);
                 blastDebris = Create("BlastDebris", UnlitShader, new Color(1f, 0.7f, 0.2f));
+                markMelee = Create("TypeMelee", UnlitShader, MechTypes.Colour(MechType.Melee));
+                markShooter = Create("TypeShooter", UnlitShader, MechTypes.Colour(MechType.Shooter));
+                markSupport = Create("TypeSupport", UnlitShader, MechTypes.Colour(MechType.Support));
+                jamShot = Create("JamShot", UnlitShader, new Color(0.5f, 1f, 0.45f));
+                spFlash = Create("SpFlash", UnlitShader, new Color(1f, 0.9f, 0.6f, 0.3f), MakeAdditive);
+                // Additive layers add their full colour whatever the alpha, so the pulse is kept dim: the ground
+                // has to show through it.
+                spPulse = Create("SpPulse", UnlitShader, new Color(0.07f, 0.26f, 0.1f, 1f), MakeAdditive);
+            }
+
+            public Material Mark(MechType type)
+            {
+                switch (type)
+                {
+                    case MechType.Melee: return markMelee;
+                    case MechType.Shooter: return markShooter;
+                    case MechType.Support: return markSupport;
+                    default: return dummyAccent;
+                }
             }
 
             /// <summary>
@@ -165,14 +192,39 @@ namespace Mech.EditorTools
             }
         }
 
-        static GameObject BuildImpactPrefab(Materials materials)
+        /// <summary>
+        /// A burst that grows and vanishes. The default is small enough that a hit on the player's own mech does
+        /// not cover the screen.
+        /// </summary>
+        static GameObject BuildImpactPrefab(string name, Material material, float startScale = 0.15f,
+            float endScale = 0.6f, float lifetime = 0.18f)
         {
-            GameObject root = Visual(PrimitiveType.Sphere, "Impact", null, materials.impact);
-            // Small enough that a hit on the player's own mech does not cover the screen.
+            GameObject root = Visual(PrimitiveType.Sphere, name, null, material);
             var effect = root.AddComponent<ImpactEffect>();
-            effect.startScale = 0.15f;
-            effect.endScale = 0.6f;
-            return SaveAsPrefab(root, "Impact");
+            effect.startScale = startScale;
+            effect.endScale = endScale;
+            effect.lifetime = lifetime;
+            return SaveAsPrefab(root, name);
+        }
+
+        /// <summary>
+        /// The support type's pulse: a glowing disc that sweeps out along the ground to the radius the pulse
+        /// reaches. Flat, so the camera, which ends up inside it, still sees it.
+        /// </summary>
+        static GameObject BuildPulsePrefab(Material material, float radius)
+        {
+            var root = new GameObject("SpPulse");
+            GameObject disc = Visual(PrimitiveType.Cylinder, "Disc", root.transform, material);
+            disc.transform.localScale = new Vector3(1f, 0.004f, 1f);
+            // A low wall around the edge marks how far the pulse has got. The scale is per unit of diameter.
+            GameObject rim = Visual(PrimitiveType.Cylinder, "Rim", root.transform, material);
+            rim.transform.localScale = new Vector3(1f, 0.02f, 1f);
+
+            var effect = root.AddComponent<ImpactEffect>();
+            effect.startScale = 2f;
+            effect.endScale = radius * 2f;
+            effect.lifetime = 0.5f;
+            return SaveAsPrefab(root, root.name);
         }
 
         static Projectile BuildProjectilePrefab(string name, Material material, GameObject impactPrefab)
@@ -194,10 +246,11 @@ namespace Mech.EditorTools
             return SaveAsPrefab(root, name).GetComponent<Projectile>();
         }
 
-        /// <summary>The shots of the two heavy guns, the same for both mechs.</summary>
+        /// <summary>The shots of the single shot guns, the same for both mechs.</summary>
         sealed class HeavyShots
         {
-            public Projectile sniper, rocket;
+            public Projectile sniper, rocket, jammer;
+            public GameObject specialFlash, specialPulse;
         }
 
         /// <summary>A long thin bolt that leaves a streak across the map.</summary>
@@ -412,8 +465,12 @@ namespace Mech.EditorTools
         /// Both characters are the same mech: the player's is driven by devices, the bot's by
         /// <see cref="MechBotBrain"/> writing to the same <see cref="MechInput"/>.
         /// </summary>
-        static GameObject BuildMechPrefab(MechLook look, HeavyShots heavy)
+        static GameObject BuildMechPrefab(MechLook look, HeavyShots heavy, Materials materials)
         {
+            look.skin.markMelee = materials.markMelee;
+            look.skin.markShooter = materials.markShooter;
+            look.skin.markSupport = materials.markSupport;
+
             var mech = new GameObject(look.name);
             if (!look.bot) mech.tag = "Player";
 
@@ -456,31 +513,48 @@ namespace Mech.EditorTools
             bladePivot.localPosition = new Vector3(0f, 1.15f, 0f);
             bladePivot.gameObject.SetActive(false);
 
-            // Loadout. The red sword reaches a quarter as far as the blue one, both in the swing itself and in
+            // Weapons. The red sword reaches a quarter as far as the blue one, both in the swing itself and in
             // the dash to a locked target.
             const float LongReach = 4f;
             const float LongLunge = 10f;
-            weapons.slots = new WeaponSlot[MechWeapons.SlotCount];
-            for (int i = 0; i < weapons.slots.Length; i++) weapons.slots[i] = new WeaponSlot { name = "Empty" };
-            weapons.slots[0] = new WeaponSlot
+            WeaponSlot Empty() => new WeaponSlot { name = "Empty" };
+
+            // The bot is a fair opponent rather than an aimbot: weaker tracking, some spread, lighter shots.
+            // It only ever shoots the rifle, so that is the gun that is toned down.
+            WeaponSlot Rifle(float damage) => new WeaponSlot
             {
                 name = "Rifle",
                 kind = WeaponKind.Gun,
                 color = new Color(1f, 0.85f, 0.3f),
                 carried = weaponHand.Find("Rifle").gameObject,
                 projectilePrefab = look.projectile,
+                shotDamage = look.bot ? damage * 0.75f : damage,
+                shotHomingTurnRate = look.bot ? 15f : 40f,
+                aimSpreadDegrees = look.bot ? 1.5f : 0f,
             };
-            weapons.slots[1] = Sword("Long sword", new Color(0.3f, 0.6f, 1f), look.swordBlue, LongReach, LongLunge,
-                1.8f, 0.4f, 0.5f, bladePivot, weaponHand, look.skin.frame);
-            weapons.slots[2] = Sword("Short sword", new Color(1f, 0.3f, 0.25f), look.swordRed, LongReach * 0.25f,
-                LongLunge * 0.25f, 0.95f, 0.45f, 0.2f, bladePivot, weaponHand, look.skin.frame);
 
+            WeaponSlot longSword = Sword("Long sword", new Color(0.3f, 0.6f, 1f), look.swordBlue, LongReach,
+                LongLunge, 1.8f, 0.4f, 0.5f, bladePivot, weaponHand, look.skin.frame);
+            WeaponSlot shortSword = Sword("Short sword", new Color(1f, 0.3f, 0.25f), look.swordRed,
+                LongReach * 0.25f, LongLunge * 0.25f, 0.95f, 0.45f, 0.2f, bladePivot, weaponHand, look.skin.frame);
+            // The melee type carries the same long sword but dashes to its target from further away.
+            var chargingSword = new WeaponSlot
+            {
+                name = longSword.name,
+                kind = WeaponKind.Sword,
+                color = longSword.color,
+                carried = longSword.carried,
+                reach = longSword.reach,
+                lungeRange = LongLunge * 1.4f,
+                lungeStopDistance = longSword.lungeStopDistance,
+                swingBlade = longSword.swingBlade,
+            };
 
             // The two heavy guns fire one shot per pull of the trigger, and a hit also strikes every unit standing
             // within a metre of the one hit. The sniper is the fast, straight, long range one. The bazooka hits
             // hardest and throws its targets furthest, but its rocket is slow enough to dodge.
             const float SplashRadius = 1f;
-            weapons.slots[3] = new WeaponSlot
+            var sniper = new WeaponSlot
             {
                 name = "Sniper",
                 kind = WeaponKind.Gun,
@@ -499,7 +573,7 @@ namespace Mech.EditorTools
                 splashRadius = SplashRadius,
                 recoilShake = 0.25f,
             };
-            weapons.slots[4] = new WeaponSlot
+            var bazooka = new WeaponSlot
             {
                 name = "Bazooka",
                 kind = WeaponKind.Gun,
@@ -518,6 +592,67 @@ namespace Mech.EditorTools
                 splashRadius = SplashRadius,
                 recoilShake = 0.4f,
             };
+            // The support type's gun does little damage. What it does is empty the thrusters of the mech it
+            // hits, which leaves a melee mech unable to dash in.
+            var jammer = new WeaponSlot
+            {
+                name = "Jammer",
+                kind = WeaponKind.Gun,
+                color = MechTypes.Colour(MechType.Support),
+                carried = weaponHand.Find("Jammer").gameObject,
+                projectilePrefab = heavy.jammer,
+                automatic = false,
+                fireInterval = 0.8f,
+                magazineSize = 3,
+                reloadTime = 2.6f,
+                shotDamage = 12f,
+                shotKnockback = 3f,
+                projectileSpeed = 80f,
+                shotRange = 70f,
+                shotHomingTurnRate = 70f,
+                boostDrain = 60f,
+                recoilShake = 0.12f,
+            };
+
+            // The three types. Melee is tough and fast and lives by its swords. The shooter carries every gun.
+            // Support is the lightest, with the biggest thruster gauge and the jammer.
+            Transform chest = rig.chest;
+            var profiles = new[]
+            {
+                new MechTypeProfile
+                {
+                    type = MechType.Melee,
+                    maxHealth = 240f,
+                    walkSpeed = 8f,
+                    dashSpeed = 23f,
+                    comboDamage = new[] { 24f, 24f, 42f },
+                    slots = new[] { Rifle(6f), chargingSword, shortSword, Empty(), Empty() },
+                    startingSlot = 1,
+                    mark = chest.Find("TypeMark_Melee").gameObject,
+                },
+                new MechTypeProfile
+                {
+                    type = MechType.Shooter,
+                    slots = new[] { Rifle(8f), longSword, shortSword, sniper, bazooka },
+                    mark = chest.Find("TypeMark_Shooter").gameObject,
+                },
+                new MechTypeProfile
+                {
+                    type = MechType.Support,
+                    maxHealth = 170f,
+                    boostCapacity = 130f,
+                    boostRegenPerSecond = 55f,
+                    comboDamage = new[] { 14f, 14f, 26f },
+                    slots = new[] { Rifle(8f), Empty(), shortSword, jammer, Empty() },
+                    mark = chest.Find("TypeMark_Support").gameObject,
+                },
+            };
+            const MechType StartingType = MechType.Shooter;
+            MechTypeProfile starting = profiles.First(profile => profile.type == StartingType);
+            health.type = StartingType;
+            weapons.slots = starting.slots;
+            weapons.startingSlot = starting.startingSlot;
+            starting.mark.SetActive(true);
 
             weapons.input = input;
             weapons.controller = controller;
@@ -536,7 +671,19 @@ namespace Mech.EditorTools
             var respawn = mech.AddComponent<MechRespawn>();
             respawn.controller = controller;
             respawn.visualRoot = visual;
-            var disabledWhileDown = new List<Behaviour> { controller, weapons, targeting, rig };
+            // The SP gauge and the special move of whichever type the mech is.
+            var special = mech.AddComponent<MechSpecial>();
+            special.input = input;
+            special.controller = controller;
+            special.weapons = weapons;
+            special.targeting = targeting;
+            special.knockdown = knockdown;
+            special.muzzle = muzzle;
+            special.barrageShot = heavy.rocket;
+            special.activateEffect = heavy.specialFlash;
+            special.pulseEffect = heavy.specialPulse;
+
+            var disabledWhileDown = new List<Behaviour> { controller, weapons, targeting, rig, special };
 
             if (look.bot)
             {
@@ -550,23 +697,31 @@ namespace Mech.EditorTools
                 targeting.view = aim;
                 weapons.view = aim;
 
-                // The bot is a fair opponent rather than an aimbot: weaker tracking, some spread, lighter shots.
-                // It only ever shoots the rifle, so that is the gun that is toned down.
-                WeaponSlot rifle = weapons.slots[0];
-                rifle.shotHomingTurnRate = 15f;
-                rifle.aimSpreadDegrees = 1.5f;
-                rifle.shotDamage = 6f;
-
                 var brain = mech.AddComponent<MechBotBrain>();
                 brain.input = input;
                 brain.controller = controller;
                 brain.weapons = weapons;
                 brain.targeting = targeting;
                 brain.aim = aim;
+                brain.special = special;
+                special.view = aim;
                 disabledWhileDown.Add(brain);
             }
 
             respawn.disabledWhileDown = disabledWhileDown.ToArray();
+
+            // The player changes type with the type keys. The bot comes back as the next type every time it is
+            // destroyed, so one opponent shows all three matchups.
+            var kit = mech.AddComponent<MechTypeKit>();
+            kit.input = input;
+            kit.controller = controller;
+            kit.weapons = weapons;
+            kit.respawn = respawn;
+            kit.profiles = profiles;
+            kit.startingType = StartingType;
+            kit.nextTypeOnRespawn = look.bot;
+            special.kit = kit;
+
             return SaveAsPrefab(mech, look.name);
         }
 
@@ -635,6 +790,7 @@ namespace Mech.EditorTools
             rig.target = player.transform;
             rig.input = player.GetComponent<MechInput>();
             rig.controller = player.GetComponent<MechController>();
+            rig.targeting = player.GetComponent<MechTargeting>();
 
             // Park the camera roughly where it will sit at runtime so the scene view preview is meaningful.
             cameraObject.transform.SetPositionAndRotation(
@@ -651,6 +807,9 @@ namespace Mech.EditorTools
             var weapons = player.GetComponent<MechWeapons>();
             weapons.view = view;
             weapons.cameraRig = cameraRig;
+            var special = player.GetComponent<MechSpecial>();
+            special.view = view;
+            special.cameraRig = cameraRig;
         }
 
         static void BuildDummies(Materials materials)
@@ -669,9 +828,20 @@ namespace Mech.EditorTools
             Dummy("TargetDummy_GroupA", parent, new Vector3(-7f, 0f, -16f), Vector3.zero, materials);
             Dummy("TargetDummy_GroupB", parent, new Vector3(-5.6f, 0f, -16f), Vector3.zero, materials);
             Dummy("TargetDummy_GroupC", parent, new Vector3(-3.1f, 0f, -16f), Vector3.zero, materials);
+            // One of each mech type, on the other side of the avenue, to try the matchups on. Their visors
+            // carry the colour of their type. They are staggered so that each can be shot at without another in
+            // the way, too far apart for a heavy gun to catch two at once, inside the kerb, and far enough off
+            // to the side that the dummy straight ahead of the spawn point is still the first one locked. The
+            // camera looks over the right shoulder, so on this side that takes more room than on the left.
+            Dummy("TargetDummy_Melee", parent, new Vector3(4f, 0f, -16f), Vector3.zero, materials, MechType.Melee);
+            Dummy("TargetDummy_Shooter", parent, new Vector3(6f, 0f, -13.5f), Vector3.zero, materials,
+                MechType.Shooter);
+            Dummy("TargetDummy_Support", parent, new Vector3(7.4f, 0f, -18.5f), Vector3.zero, materials,
+                MechType.Support);
         }
 
-        static void Dummy(string name, Transform parent, Vector3 position, Vector3 patrolOffset, Materials materials)
+        static void Dummy(string name, Transform parent, Vector3 position, Vector3 patrolOffset, Materials materials,
+            MechType type = MechType.None)
         {
             var root = new GameObject(name);
             root.transform.SetParent(parent, false);
@@ -680,6 +850,7 @@ namespace Mech.EditorTools
             var damageable = root.AddComponent<Damageable>();
             // Same team as the bot, so the bot ignores them and only the player can hurt them.
             damageable.team = Team.Red;
+            damageable.type = type;
             damageable.maxHealth = 100f;
             damageable.aimOffset = new Vector3(0f, 1f, 0f);
 
@@ -700,7 +871,7 @@ namespace Mech.EditorTools
             torso.transform.localPosition = new Vector3(0f, 0.95f, 0f);
             torso.transform.localScale = new Vector3(0.9f, 0.95f, 0.9f);
 
-            GameObject visor = Visual(PrimitiveType.Cube, "Visor", visualRoot.transform, materials.dummyAccent);
+            GameObject visor = Visual(PrimitiveType.Cube, "Visor", visualRoot.transform, materials.Mark(type));
             visor.transform.localPosition = new Vector3(0f, 1.45f, 0.34f);
             visor.transform.localScale = new Vector3(0.56f, 0.18f, 0.26f);
 
@@ -760,7 +931,7 @@ namespace Mech.EditorTools
             hud.crosshair = crosshair.gameObject;
 
             // Lock-on reticle: a diamond frame that closes in on the target while the lock is acquired, then shows
-            // the target's health and distance underneath.
+            // the target's health and distance underneath, and for a typed target its type and the matchup.
             RectTransform reticle = Rect("LockReticle", root, centre, Vector2.zero, new Vector2(120f, 120f));
             RectTransform frame = Rect("Frame", reticle, centre, Vector2.zero, new Vector2(64f, 64f));
             frame.localRotation = Quaternion.Euler(0f, 0f, 45f);
@@ -773,6 +944,14 @@ namespace Mech.EditorTools
                 backing, hud.lockedColor, out _);
             hud.targetDistanceText = Label("TargetDistance", details, centre, new Vector2(0f, -82f),
                 new Vector2(160f, 26f), "0 m", 20f, TextAlignmentOptions.Center);
+            // On a dark backing, the reticle is often in front of lit windows.
+            Image typePanel = Panel("TargetTypePanel", details, centre, new Vector2(0f, -122f),
+                new Vector2(176f, 50f), backing);
+            hud.targetTypePanel = typePanel.gameObject;
+            hud.targetTypeText = Label("TargetType", typePanel.transform, centre, Vector2.zero,
+                new Vector2(260f, 48f), string.Empty, 18f, TextAlignmentOptions.Center);
+            hud.targetTypeText.fontStyle = FontStyles.Bold;
+            typePanel.gameObject.SetActive(false);
             hud.lockReticle = reticle;
             hud.lockFrame = frame;
             hud.lockDetails = details.gameObject;
@@ -784,6 +963,10 @@ namespace Mech.EditorTools
             var armourColor = new Color(0.45f, 0.95f, 0.55f);
             hud.playerHealth = player.GetComponent<Damageable>();
             hud.playerRespawn = player.GetComponent<MechRespawn>();
+            // Faint backings keep both bottom corners readable in front of lit windows.
+            var cornerBacking = new Color(0f, 0f, 0f, 0.6f);
+            Panel("ArmourBacking", root, bottomLeft, new Vector2(240f, 106f), new Vector2(392f, 112f), cornerBacking);
+            Panel("WeaponBacking", root, bottomRight, new Vector2(-180f, 124f), new Vector2(312f, 148f), cornerBacking);
             hud.healthFill = Bar("ArmourGauge", root, bottomLeft, new Vector2(240f, 68f), new Vector2(360f, 14f),
                 backing, armourColor, out _);
             Label("ArmourLabel", root, bottomLeft, new Vector2(240f, 96f), new Vector2(360f, 28f),
@@ -791,11 +974,28 @@ namespace Mech.EditorTools
             hud.healthText = Label("ArmourValue", root, bottomLeft, new Vector2(240f, 104f), new Vector2(360f, 52f),
                 "200", 40f, TextAlignmentOptions.Right);
 
+            // The player's own type, in its colour, above the armour gauge.
+            MechType startingType = hud.playerHealth.type;
+            hud.typeKit = player.GetComponent<MechTypeKit>();
+            hud.typeText = Label("MechType", root, bottomLeft, new Vector2(240f, 140f), new Vector2(360f, 30f),
+                MechTypes.Label(startingType), 24f, TextAlignmentOptions.Left);
+            hud.typeText.fontStyle = FontStyles.Bold;
+            hud.typeText.color = MechTypes.Colour(startingType);
+
             hud.destroyedText = Label("Destroyed", root, centre, new Vector2(0f, 120f), new Vector2(900f, 200f),
                 "DESTROYED", 84f, TextAlignmentOptions.Center);
             hud.destroyedText.color = new Color(1f, 0.35f, 0.3f);
             hud.destroyedText.fontStyle = FontStyles.Bold;
             hud.destroyedText.gameObject.SetActive(false);
+
+            // SP gauge, above the boost gauge. It pulses once it is full.
+            hud.special = player.GetComponent<MechSpecial>();
+            hud.specialFill = Bar("SpGauge", root, bottom, new Vector2(0f, 134f), new Vector2(440f, 10f),
+                backing, hud.specialColor, out Image specialImage);
+            hud.specialFillImage = specialImage;
+            hud.specialLabel = Label("SpLabel", root, bottom, new Vector2(0f, 156f), new Vector2(440f, 28f),
+                "SP", 20f, TextAlignmentOptions.Center);
+            hud.specialLabel.fontStyle = FontStyles.Bold;
 
             // Boost gauge.
             hud.boostFill = Bar("BoostGauge", root, bottom, new Vector2(0f, 72f), new Vector2(440f, 14f),
@@ -816,6 +1016,7 @@ namespace Mech.EditorTools
             WeaponSlot[] slots = hud.weapons.slots;
             hud.weaponSlotBoxes = new Image[slots.Length];
             hud.weaponSlotNumbers = new TMP_Text[slots.Length];
+            hud.weaponSlotColours = new Image[slots.Length];
             const float BoxWidth = 52f;
             const float BoxGap = 5f;
             for (int i = 0; i < slots.Length; i++)
@@ -826,24 +1027,28 @@ namespace Mech.EditorTools
                 hud.weaponSlotBoxes[i] = box;
                 hud.weaponSlotNumbers[i] = Label("Key", box.transform, centre, new Vector2(0f, 3f),
                     new Vector2(BoxWidth, 32f), (i + 1).ToString(), 24f, TextAlignmentOptions.Center);
-                if (!slots[i].IsEmpty)
-                    Panel("Colour", box.transform, bottom, new Vector2(0f, 5f), new Vector2(BoxWidth - 12f, 4f),
-                        slots[i].color);
+                // Follows the loadout at runtime, which changes with the mech's type.
+                hud.weaponSlotColours[i] = Panel("Colour", box.transform, bottom, new Vector2(0f, 5f),
+                    new Vector2(BoxWidth - 12f, 4f), slots[i].color);
+                hud.weaponSlotColours[i].enabled = !slots[i].IsEmpty;
             }
             hud.reloadFill = Bar("AmmoBar", root, bottomRight, new Vector2(-180f, 68f), new Vector2(280f, 8f),
                 backing, white, out _);
 
             // Dark backing so the legend stays readable in front of lit windows.
-            Panel("ControlsBacking", root, topLeft, new Vector2(200f, -97f), new Vector2(368f, 170f),
+            Panel("ControlsBacking", root, topLeft, new Vector2(214f, -130f), new Vector2(396f, 236f),
                 new Color(0f, 0f, 0f, 0.8f));
-            TMP_Text help = Label("Controls", root, topLeft, new Vector2(250f, -110f), new Vector2(440f, 180f),
+            TMP_Text help = Label("Controls", root, topLeft, new Vector2(250f, -146f), new Vector2(440f, 252f),
                 "WASD move   Mouse look\n" +
                 "Space jump, hold in the air to ascend\n" +
                 "Shift + direction boost dash\n" +
                 "LMB attack with the selected weapon\n" +
                 "1 rifle   2 long sword   3 short sword\n" +
-                "4 sniper   5 bazooka, one shot per click\n" +
-                "Tab next target   Esc release mouse",
+                "4 and 5 heavy guns, one shot per click\n" +
+                "F1 melee   F2 shooter   F3 support\n" +
+                "Tab aim at nearest target, again for the next\n" +
+                "R special move, once the SP gauge is full\n" +
+                "Q free the aim   Esc release mouse",
                 18f, TextAlignmentOptions.TopLeft);
             help.color = new Color(1f, 1f, 1f, 0.7f);
         }

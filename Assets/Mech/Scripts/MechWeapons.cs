@@ -42,6 +42,8 @@ namespace Mech
         [Tooltip("A shot that hits a unit does the same to every other unit whose body is within this distance " +
                  "of the one hit. Zero hits only the one.")]
         public float splashRadius;
+        [Tooltip("Thruster gauge a hit takes from the mech it lands on. The jammer's whole point.")]
+        public float boostDrain;
         [Tooltip("How hard firing kicks the camera of the mech that fires.")]
         public float recoilShake;
 
@@ -119,6 +121,8 @@ namespace Mech
         public WeaponSlot Selected => SelectedIndex >= 0 ? slots[SelectedIndex] : null;
 
         public event Action<int> WeaponChanged;
+        /// <summary>The mech was handed a different set of weapons.</summary>
+        public event Action LoadoutChanged;
         public event Action ShotFired;
         public event Action<int> MeleeConnected;
 
@@ -138,11 +142,47 @@ namespace Mech
 
         void Awake()
         {
-            foreach (WeaponSlot slot in slots)
-                if (slot != null && slot.IsGun) slot.Ammo = slot.magazineSize;
+            // A type kit may have handed over the loadout before this component woke up.
+            if (SelectedIndex < 0) SetLoadout(slots, startingSlot);
+        }
+
+        /// <summary>
+        /// Replaces every weapon the mech carries, as when it changes type. Guns start with full magazines and
+        /// the weapon in the starting slot is drawn.
+        /// </summary>
+        public void SetLoadout(WeaponSlot[] loadout, int startingSlot)
+        {
+            IsSwinging = false;
+            _nextSwingQueued = false;
+            ComboIndex = -1;
+            _meleeReadyAt = 0f;
             if (bladePivot != null) bladePivot.gameObject.SetActive(false);
+
+            // Put away what the old loadout had out. Two loadouts can share a model.
+            if (slots != null)
+            {
+                foreach (WeaponSlot slot in slots)
+                {
+                    if (slot == null) continue;
+                    if (slot.carried != null) slot.carried.SetActive(false);
+                    if (slot.swingBlade != null) slot.swingBlade.SetActive(false);
+                }
+            }
+
+            slots = loadout;
+            this.startingSlot = startingSlot;
+            foreach (WeaponSlot slot in slots)
+            {
+                if (slot == null || !slot.IsGun) continue;
+                slot.Ammo = slot.magazineSize;
+                slot.reloadEndsAt = 0f;
+                slot.nextShotAt = 0f;
+            }
+
+            SelectedIndex = -1;
             if (!Select(startingSlot)) Cycle(1);
             ShowSelected();
+            LoadoutChanged?.Invoke();
         }
 
         void OnDisable() => CancelSwing();
@@ -237,6 +277,30 @@ namespace Mech
             }
         }
 
+        /// <summary>
+        /// Brings the mech's sword blade out, or puts it away again, for a move that is not one of the ordinary
+        /// swings. Whoever shows it moves the blade pivot.
+        /// </summary>
+        public void ShowBlade(bool show)
+        {
+            if (bladePivot == null) return;
+            if (!show)
+            {
+                bladePivot.gameObject.SetActive(false);
+                ShowSelected();
+                return;
+            }
+
+            bladePivot.localRotation = Quaternion.identity;
+            bladePivot.gameObject.SetActive(true);
+            foreach (WeaponSlot slot in slots)
+            {
+                if (slot == null || slot.kind != WeaponKind.Sword || slot.swingBlade == null) continue;
+                slot.swingBlade.SetActive(true);
+                break;
+            }
+        }
+
         // ---- Guns ----
 
         /// <summary>Reloading carries on while another weapon is selected.</summary>
@@ -281,6 +345,7 @@ namespace Mech
                 range = gun.shotRange,
                 homingTurnRate = gun.shotHomingTurnRate,
                 splashRadius = gun.splashRadius,
+                boostDrain = gun.boostDrain,
             }, target);
 
             if (controller != null) controller.Face(direction, 0.35f);

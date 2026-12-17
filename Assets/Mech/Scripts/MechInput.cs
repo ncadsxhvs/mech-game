@@ -37,6 +37,8 @@ namespace Mech
         public bool JumpPressed { get; private set; }
         public bool MeleePressed { get; private set; }
         public bool LockPressed { get; private set; }
+        public bool LockReleasePressed { get; private set; }
+        public bool SpecialPressed { get; private set; }
 
         /// <summary>Weapon slot asked for this frame, counted from zero. -1 when none was.</summary>
         public int WeaponPressed { get; private set; } = -1;
@@ -44,21 +46,36 @@ namespace Mech
         /// <summary>+1 or -1 during the frame the next or previous weapon was asked for, otherwise 0.</summary>
         public int WeaponCycle { get; private set; }
 
+        /// <summary>
+        /// Mech type asked for this frame, as an index into <see cref="MechTypes.Playable"/>. -1 when none was.
+        /// </summary>
+        public int TypePressed { get; private set; } = -1;
+
+        /// <summary>+1 or -1 during the frame the next or previous mech type was asked for, otherwise 0.</summary>
+        public int TypeCycle { get; private set; }
+
         /// <summary>Number keys that pick a weapon slot directly.</summary>
         public const int WeaponSlotKeys = 5;
 
-        InputAction _move, _lookMouse, _lookStick, _jump, _boost, _fire, _melee, _lock, _release;
+        InputAction _move, _lookMouse, _lookStick, _jump, _boost, _fire, _melee, _lock, _lockRelease, _release, _special;
         InputAction _weaponNext, _weaponPrevious;
+        InputAction _typeNext, _typePrevious;
         InputAction[] _weaponSlots;
+        InputAction[] _types;
         InputAction[] _actions;
-        bool _queuedJump, _queuedMelee, _queuedLock;
+        bool _queuedJump, _queuedMelee, _queuedLock, _queuedLockRelease, _queuedSpecial;
         int _queuedWeapon = -1, _queuedCycle;
+        int _queuedType = -1, _queuedTypeCycle;
 
         public void QueueJump() => _queuedJump = true;
         public void QueueMelee() => _queuedMelee = true;
         public void QueueLock() => _queuedLock = true;
+        public void QueueLockRelease() => _queuedLockRelease = true;
+        public void QueueSpecial() => _queuedSpecial = true;
         public void QueueWeapon(int slot) => _queuedWeapon = slot;
         public void QueueWeaponCycle(int direction) => _queuedCycle = direction;
+        public void QueueType(int index) => _queuedType = index;
+        public void QueueTypeCycle(int direction) => _queuedTypeCycle = direction;
 
         void Awake()
         {
@@ -78,7 +95,9 @@ namespace Mech
             _fire = Button("Fire", "<Mouse>/leftButton", "<Gamepad>/rightTrigger");
             _melee = Button("Melee", "<Mouse>/rightButton", "<Keyboard>/f", "<Gamepad>/buttonWest");
             _lock = Button("LockOn", "<Keyboard>/tab", "<Gamepad>/rightStickPress");
+            _lockRelease = Button("LockRelease", "<Keyboard>/q", "<Gamepad>/leftStickPress");
             _release = Button("ReleaseCursor", "<Keyboard>/escape");
+            _special = Button("Special", "<Keyboard>/r", "<Gamepad>/buttonNorth");
 
             _weaponNext = Button("WeaponNext", "<Gamepad>/dpad/right");
             _weaponPrevious = Button("WeaponPrevious", "<Gamepad>/dpad/left");
@@ -86,12 +105,20 @@ namespace Mech
             for (int i = 0; i < WeaponSlotKeys; i++)
                 _weaponSlots[i] = Button($"Weapon{i + 1}", $"<Keyboard>/{i + 1}");
 
+            // F1 to F3 pick a mech type, in the order of MechTypes.Playable.
+            _typeNext = Button("TypeNext", "<Gamepad>/dpad/up");
+            _typePrevious = Button("TypePrevious", "<Gamepad>/dpad/down");
+            _types = new InputAction[MechTypes.Playable.Length];
+            for (int i = 0; i < _types.Length; i++)
+                _types[i] = Button($"Type{i + 1}", $"<Keyboard>/f{i + 1}");
+
             var actions = new System.Collections.Generic.List<InputAction>
             {
-                _move, _lookMouse, _lookStick, _jump, _boost, _fire, _melee, _lock, _release,
-                _weaponNext, _weaponPrevious,
+                _move, _lookMouse, _lookStick, _jump, _boost, _fire, _melee, _lock, _lockRelease, _release, _special,
+                _weaponNext, _weaponPrevious, _typeNext, _typePrevious,
             };
             actions.AddRange(_weaponSlots);
+            actions.AddRange(_types);
             _actions = actions.ToArray();
         }
 
@@ -126,11 +153,20 @@ namespace Mech
             JumpPressed = _queuedJump;
             MeleePressed = _queuedMelee;
             LockPressed = _queuedLock;
+            LockReleasePressed = _queuedLockRelease;
+            _queuedLockRelease = false;
+            SpecialPressed = _queuedSpecial;
+            _queuedSpecial = false;
             WeaponPressed = _queuedWeapon;
             WeaponCycle = _queuedCycle;
             _queuedJump = _queuedMelee = _queuedLock = false;
             _queuedWeapon = -1;
             _queuedCycle = 0;
+
+            TypePressed = _queuedType;
+            TypeCycle = _queuedTypeCycle;
+            _queuedType = -1;
+            _queuedTypeCycle = 0;
         }
 
         void ReadDevices()
@@ -168,11 +204,18 @@ namespace Mech
             if (_jump.WasPressedThisFrame()) _queuedJump = true;
             if (mouseActive && _melee.WasPressedThisFrame()) _queuedMelee = true;
             if (_lock.WasPressedThisFrame()) _queuedLock = true;
+            if (_lockRelease.WasPressedThisFrame()) _queuedLockRelease = true;
+            if (mouseActive && _special.WasPressedThisFrame()) _queuedSpecial = true;
 
             for (int i = 0; i < _weaponSlots.Length; i++)
                 if (_weaponSlots[i].WasPressedThisFrame()) _queuedWeapon = i;
             if (_weaponNext.WasPressedThisFrame()) _queuedCycle = 1;
             if (_weaponPrevious.WasPressedThisFrame()) _queuedCycle = -1;
+
+            for (int i = 0; i < _types.Length; i++)
+                if (_types[i].WasPressedThisFrame()) _queuedType = i;
+            if (_typeNext.WasPressedThisFrame()) _queuedTypeCycle = 1;
+            if (_typePrevious.WasPressedThisFrame()) _queuedTypeCycle = -1;
         }
 
         static void SetCursorCaptured(bool captured)
