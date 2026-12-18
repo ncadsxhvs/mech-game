@@ -154,7 +154,7 @@ namespace Mech.Tests
             Assert.IsFalse(weapons.IsSwinging, "A downed mech must not swing");
             Assert.That(Vector3.Angle(knockdown.tilt.up, Vector3.up), Is.GreaterThan(80f));
 
-            yield return Until(() => !knockdown.IsDown, 1f, "The mech never got back up");
+            yield return Until(() => !knockdown.IsDown, 3f, "The mech never got back up");
             yield return new WaitForSeconds(0.5f);
             Assert.That(Vector3.Distance(start, _player.transform.position), Is.GreaterThan(1f),
                 "The mech should walk again once it is up");

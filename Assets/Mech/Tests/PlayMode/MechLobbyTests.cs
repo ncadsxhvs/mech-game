@@ -102,6 +102,9 @@ namespace Mech.Tests
             Assert.AreEqual(3, _lobby.typeButtons.Length);
             Assert.AreEqual(4, _lobby.skinButtons.Length);
             Assert.AreEqual(3, _lobby.specialButtons.Length);
+            Assert.AreEqual(3, _lobby.itemButtons.Length);
+            Assert.AreEqual("item.stealth", _lobby.Choice.item);
+            Assert.AreEqual("item.stealth", _lobby.items.Item.id);
             CollectionAssert.AreEqual(new[] { "RIFLE", "LONG SWORD", "SHORT SWORD", "SNIPER", "BAZOOKA" },
                 _lobby.slotNames.Select(label => label.text).ToArray());
             Assert.AreEqual("SHOOTER", _lobby.detailTitle.text);
@@ -245,6 +248,28 @@ namespace Mech.Tests
         }
 
         [UnityTest]
+        public IEnumerator ClickingAnItem_MakesItTheOneItemCarried()
+        {
+            Click(_lobby.itemButtons[2]);          // regenerator
+            yield return null;
+            Assert.AreEqual("item.regenerator", _lobby.Choice.item);
+            Assert.AreEqual("item.regenerator", _lobby.items.Item.id);
+            Assert.AreEqual("REGENERATOR", _lobby.detailTitle.text);
+            StringAssert.Contains("Carried  2", _lobby.detailBody.text);
+            StringAssert.Contains("Cooldown  20 s", _lobby.detailBody.text);
+            StringAssert.Contains("Repairs 50%", _lobby.detailBody.text);
+            Assert.AreEqual(_lobby.selectedColor, _lobby.itemButtons[2].image.color);
+            Assert.AreEqual(_lobby.idleColor, _lobby.itemButtons[0].image.color, "Only one item is carried");
+
+            Click(_lobby.itemButtons[1]);          // flashbang
+            yield return null;
+            Assert.AreEqual("item.flashbang", _lobby.Choice.item);
+            Assert.AreEqual(_lobby.idleColor, _lobby.itemButtons[2].image.color);
+            StringAssert.Contains("Carried  3", _lobby.detailBody.text);
+            Assert.AreEqual("item.flashbang", MechSession.LoadSaved().item, "The pick should be remembered");
+        }
+
+        [UnityTest]
         public IEnumerator TheMechOnShow_TurnsAndStaysPut()
         {
             Transform mech = _lobby.turntable;
@@ -281,6 +306,7 @@ namespace Mech.Tests
             Click(_lobby.skinButtons[3]);          // navy
             Click(_lobby.specialButtons[0]);       // blade rush
             Click(_lobby.slotNext[3]);             // sniper -> jammer
+            Click(_lobby.itemButtons[2]);          // regenerator
             yield return null;
             Click(_lobby.launchButton);
 
@@ -311,6 +337,13 @@ namespace Mech.Tests
             Assert.IsNotNull(hud);
             yield return null;
             StringAssert.Contains("SUPPORT", hud.typeText.text);
+
+            // The one item that was picked is the one carried, and the HUD says so.
+            var items = player.GetComponent<MechItems>();
+            Assert.AreEqual("item.regenerator", items.Item.id);
+            Assert.AreEqual(items.Item.carryLimit, items.Item.Count);
+            Assert.AreEqual("REGENERATOR", hud.itemName.text);
+            Assert.AreEqual("x2", hud.itemCount.text);
         }
 
         [UnityTest]

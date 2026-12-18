@@ -125,6 +125,7 @@ namespace Mech.EditorTools
             lobby.skinner = mech.GetComponent<MechSkinner>();
             lobby.weapons = mech.GetComponent<MechWeapons>();
             lobby.special = mech.GetComponent<MechSpecial>();
+            lobby.items = mech.GetComponent<MechItems>();
 
             Transform root = canvasObject.transform;
             var topLeft = new Vector2(0f, 1f);
@@ -139,7 +140,7 @@ namespace Mech.EditorTools
             Label("Subtitle", root, topLeft, new Vector2(340f, -112f), new Vector2(560f, 30f),
                 "Build your mech, then launch.", 20f, TextAlignmentOptions.Left).color = muted;
 
-            Panel("ChoicesBacking", root, topLeft, new Vector2(400f, -545f), new Vector2(720f, 790f), backing);
+            Panel("ChoicesBacking", root, topLeft, new Vector2(400f, -547f), new Vector2(720f, 794f), backing);
 
             void Section(string name, string text, float y)
             {
@@ -150,28 +151,28 @@ namespace Mech.EditorTools
             }
 
             // Mech type: three buttons, each underlined in the colour of its type.
-            Section("TypeLabel", "MECH TYPE", -185f);
+            Section("TypeLabel", "MECH TYPE", -178f);
             lobby.typeButtons = new Button[MechTypes.Playable.Length];
             for (int i = 0; i < MechTypes.Playable.Length; i++)
             {
                 MechType type = MechTypes.Playable[i];
-                lobby.typeButtons[i] = Choice($"Type_{type}", root, topLeft, new Vector2(184f + i * 220f, -240f),
-                    new Vector2(208f, 60f), MechTypes.Label(type), 24f, MechTypes.Colour(type), lobby.idleColor);
+                lobby.typeButtons[i] = Choice($"Type_{type}", root, topLeft, new Vector2(184f + i * 220f, -226f),
+                    new Vector2(208f, 52f), MechTypes.Label(type), 24f, MechTypes.Colour(type), lobby.idleColor);
             }
 
             // Skin: one button per paint job, underlined in its armour colour.
-            Section("SkinLabel", "SKIN", -305f);
+            Section("SkinLabel", "SKIN", -282f);
             MechSkinEntry[] skins = lobby.skinner.skins;
             lobby.skinButtons = new Button[skins.Length];
             for (int i = 0; i < skins.Length; i++)
             {
                 lobby.skinButtons[i] = Choice($"Skin_{skins[i].name}", root, topLeft,
-                    new Vector2(156.5f + i * 165f, -360f), new Vector2(153f, 60f), skins[i].name.ToUpperInvariant(),
+                    new Vector2(156.5f + i * 165f, -330f), new Vector2(153f, 52f), skins[i].name.ToUpperInvariant(),
                     19f, skins[i].swatch, lobby.idleColor);
             }
 
             // Weapons: one row per slot, with its number key, arrows to change the weapon and a name plate.
-            Section("WeaponsLabel", "WEAPONS", -425f);
+            Section("WeaponsLabel", "WEAPONS", -386f);
             int slots = MechWeapons.SlotCount;
             lobby.slotPrevious = new Button[slots];
             lobby.slotNext = new Button[slots];
@@ -180,30 +181,42 @@ namespace Mech.EditorTools
             lobby.slotColours = new Image[slots];
             for (int i = 0; i < slots; i++)
             {
-                float y = -476f - i * 60f;
-                Label($"Slot{i + 1}_Key", root, topLeft, new Vector2(104f, y), new Vector2(48f, 52f),
+                float y = -432f - i * 56f;
+                Label($"Slot{i + 1}_Key", root, topLeft, new Vector2(104f, y), new Vector2(48f, 48f),
                     (i + 1).ToString(), 26f, TextAlignmentOptions.Center).color = muted;
                 lobby.slotPrevious[i] = Choice($"Slot{i + 1}_Previous", root, topLeft, new Vector2(168f, y),
-                    new Vector2(56f, 52f), "<", 28f, Color.clear, lobby.idleColor);
+                    new Vector2(56f, 48f), "<", 28f, Color.clear, lobby.idleColor);
                 lobby.slotPlates[i] = Choice($"Slot{i + 1}_Plate", root, topLeft, new Vector2(428f, y),
-                    new Vector2(440f, 52f), "EMPTY", 24f, Color.white, lobby.idleColor);
+                    new Vector2(440f, 48f), "EMPTY", 24f, Color.white, lobby.idleColor);
                 lobby.slotNext[i] = Choice($"Slot{i + 1}_Next", root, topLeft, new Vector2(692f, y),
-                    new Vector2(56f, 52f), ">", 28f, Color.clear, lobby.idleColor);
+                    new Vector2(56f, 48f), ">", 28f, Color.clear, lobby.idleColor);
                 lobby.slotNames[i] = lobby.slotPlates[i].GetComponentInChildren<TMP_Text>();
                 lobby.slotColours[i] = lobby.slotPlates[i].transform.Find("Colour").GetComponent<Image>();
             }
 
             // Special move.
-            Section("SpecialLabel", "SPECIAL MOVE", -775f);
+            Section("SpecialLabel", "SPECIAL MOVE", -710f);
             lobby.specialButtons = new Button[SpecialMoves.All.Length];
             for (int i = 0; i < SpecialMoves.All.Length; i++)
             {
                 SpecialMove move = SpecialMoves.All[i];
-                lobby.specialButtons[i] = Choice($"Special_{move}", root, topLeft, new Vector2(184f + i * 220f, -830f),
-                    new Vector2(208f, 60f), SpecialMoves.Label(move), 19f, new Color(1f, 0.8f, 0.25f), lobby.idleColor);
+                lobby.specialButtons[i] = Choice($"Special_{move}", root, topLeft, new Vector2(184f + i * 220f, -758f),
+                    new Vector2(208f, 52f), SpecialMoves.Label(move), 19f, new Color(1f, 0.8f, 0.25f), lobby.idleColor);
             }
 
-            Label("Hint", root, topLeft, new Vector2(380f, -900f), new Vector2(600f, 26f),
+            // Special item: only one kind is carried, so picking one puts the other back.
+            Section("ItemLabel", "SPECIAL ITEM  -  CARRY ONE", -814f);
+            ItemSlot[] items = lobby.items.arsenal;
+            lobby.itemButtons = new Button[items.Length];
+            float itemWidth = (648f - (items.Length - 1) * 12f) / items.Length;
+            for (int i = 0; i < items.Length; i++)
+            {
+                lobby.itemButtons[i] = Choice($"Item_{items[i].name}", root, topLeft,
+                    new Vector2(80f + itemWidth * 0.5f + i * (itemWidth + 12f), -862f), new Vector2(itemWidth, 52f),
+                    items[i].name.ToUpperInvariant(), 19f, items[i].color, lobby.idleColor);
+            }
+
+            Label("Hint", root, topLeft, new Vector2(380f, -918f), new Vector2(600f, 26f),
                 "Click a weapon's name to see it in the mech's hand.", 18f, TextAlignmentOptions.Left).color = muted;
 
             // Details of whatever was picked last.

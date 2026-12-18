@@ -19,8 +19,8 @@ namespace Mech
         [Header("Weapons")]
         [Tooltip("Damage of the three swings of the sword combo.")]
         public float[] comboDamage = { 18f, 18f, 32f };
-        [Tooltip("Scales how far away a sword's dash to its target can start.")]
-        public float swordLungeScale = 1f;
+        [Tooltip("Longest a sword swing dashes after its target, in seconds.")]
+        public float meleeDashSeconds = 1.5f;
         [Tooltip("What the type carries unless the pilot picked a loadout of their own.")]
         public WeaponSlot[] slots = new WeaponSlot[MechWeapons.SlotCount];
         public int startingSlot;
@@ -179,7 +179,7 @@ namespace Mech
                 PutAway(arsenal);
 
                 weapons.comboDamage = profile.comboDamage;
-                weapons.lungeRangeScale = profile.swordLungeScale;
+                weapons.dashSeconds = profile.meleeDashSeconds;
                 if (_customSlots != null) weapons.SetLoadout(_customSlots, 0);
                 else weapons.SetLoadout(profile.slots, profile.startingSlot);
             }
