@@ -185,6 +185,7 @@ namespace Mech
         {
             float cutting = slashCount * slashInterval + 0.3f;
             float rush = 0f;
+            Vector3 rushVelocity = Vector3.zero;
             Damageable target = Target;
             if (target != null && controller != null)
             {
@@ -194,11 +195,13 @@ namespace Mech
                 if (distance > rushStopDistance && distance <= rushRange)
                 {
                     rush = (distance - rushStopDistance) / rushSpeed;
-                    controller.Lunge(toTarget / distance * rushSpeed, rush);
+                    rushVelocity = toTarget / distance * rushSpeed;
                 }
             }
 
+            // Committing cuts short a sword swing and its dash, so the rush starts after it.
             Commit(rush + cutting);
+            if (rush > 0f) controller.Lunge(rushVelocity, rush);
             if (weapons != null)
             {
                 weapons.ShowBlade(true);
@@ -209,18 +212,19 @@ namespace Mech
 
             for (int i = 0; i < slashCount; i++)
             {
-                Slash(slashDamage, 2f);
+                Slash(slashDamage, 2f, false);
                 if (cameraRig != null) cameraRig.Shake(0.2f, 0.12f);
                 yield return new WaitForSeconds(slashInterval);
             }
 
-            Slash(finisherDamage, finisherKnockback);
+            // Only the last cut floors the target: once it is down nothing more would land.
+            Slash(finisherDamage, finisherKnockback, true);
             if (cameraRig != null) cameraRig.Shake(0.6f, 0.3f);
             yield return new WaitForSeconds(0.3f);
             Finish();
         }
 
-        void Slash(float damage, float knockback)
+        void Slash(float damage, float knockback, bool finisher)
         {
             Vector3 centre = transform.position + Vector3.up;
             int count = Physics.OverlapSphereNonAlloc(centre, slashReach, _overlaps, Physics.DefaultRaycastLayers,
@@ -241,7 +245,8 @@ namespace Mech
                     point = hit.ClosestPoint(centre),
                     direction = away.sqrMagnitude > 0.0001f ? away.normalized : transform.forward,
                     knockback = knockback,
-                    melee = true,
+                    melee = finisher,
+                    knocksDown = finisher,
                     special = true,
                     source = gameObject,
                 });

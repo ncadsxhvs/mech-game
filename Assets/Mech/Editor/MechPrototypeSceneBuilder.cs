@@ -63,6 +63,10 @@ namespace Mech.EditorTools
                 // the 14 metre radius it reaches.
                 specialFlash = BuildImpactPrefab("SpFlash", materials.spFlash, 1f, 3.4f, 0.22f),
                 specialPulse = BuildPulsePrefab(materials.spPulse, 14f),
+                flashGrenade = BuildFlashGrenadePrefab(materials),
+                // A green glow around a mech being repaired, small enough not to cover the screen.
+                repairBurst = BuildImpactPrefab("RepairBurst", materials.repairBurst, 0.8f, 2.6f, 0.35f),
+                camouflage = materials.camouflage,
             };
             MechSkinEntry[] skins = BuildSkins();
             GameObject playerPrefab = BuildMechPrefab(PlayerLook(materials, impactPrefab, skins), heavy, materials);
@@ -94,6 +98,7 @@ namespace Mech.EditorTools
             public readonly Material blastCore, blastFire, blastWave, blastSmoke, blastDebris;
             public readonly Material markMelee, markShooter, markSupport, jamShot;
             public readonly Material spFlash, spPulse;
+            public readonly Material camouflage, flashGrenade, flashBurst, repairBurst;
 
             public Materials()
             {
@@ -123,6 +128,11 @@ namespace Mech.EditorTools
                 // Additive layers add their full colour whatever the alpha, so the pulse is kept dim: the ground
                 // has to show through it.
                 spPulse = Create("SpPulse", UnlitShader, new Color(0.07f, 0.26f, 0.1f, 1f), MakeAdditive);
+                // Optical camouflage: what is left of a hidden mech is a faint blue ghost.
+                camouflage = Create("Camouflage", UnlitShader, new Color(0.55f, 0.8f, 1f, 0.14f), MakeFading);
+                flashGrenade = Create("FlashGrenade", UnlitShader, new Color(1f, 1f, 0.9f));
+                flashBurst = Create("FlashBurst", UnlitShader, new Color(1f, 1f, 0.95f, 0.5f), MakeAdditive);
+                repairBurst = Create("RepairBurst", UnlitShader, new Color(0.1f, 0.4f, 0.14f, 1f), MakeAdditive);
             }
 
             public Material Mark(MechType type)
@@ -229,6 +239,27 @@ namespace Mech.EditorTools
             return SaveAsPrefab(root, root.name);
         }
 
+        /// <summary>The flashbang: a small bright canister, and the white burst it leaves where it goes off.</summary>
+        static FlashGrenade BuildFlashGrenadePrefab(Materials materials)
+        {
+            var root = new GameObject("FlashGrenade");
+            GameObject body = Visual(PrimitiveType.Capsule, "Body", root.transform, materials.flashGrenade);
+            body.transform.localScale = new Vector3(0.18f, 0.16f, 0.18f);
+            body.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+
+            var trail = root.AddComponent<TrailRenderer>();
+            trail.time = 0.2f;
+            trail.startWidth = 0.12f;
+            trail.endWidth = 0f;
+            trail.sharedMaterial = materials.flashGrenade;
+            trail.shadowCastingMode = ShadowCastingMode.Off;
+            trail.receiveShadows = false;
+
+            var grenade = root.AddComponent<FlashGrenade>();
+            grenade.burstEffect = BuildImpactPrefab("FlashBurst", materials.flashBurst, 1f, 9f, 0.3f);
+            return SaveAsPrefab(root, root.name).GetComponent<FlashGrenade>();
+        }
+
         static Projectile BuildProjectilePrefab(string name, Material material, GameObject impactPrefab)
         {
             var root = new GameObject(name);
@@ -253,6 +284,9 @@ namespace Mech.EditorTools
         {
             public Projectile sniper, rocket, jammer;
             public GameObject specialFlash, specialPulse;
+            public FlashGrenade flashGrenade;
+            public GameObject repairBurst;
+            public Material camouflage;
         }
 
         /// <summary>A long thin bolt that leaves a streak across the map.</summary>
@@ -460,7 +494,7 @@ namespace Mech.EditorTools
         /// A sword slot with its two models: the full blade that is swept from the blade pivot during a swing,
         /// reaching exactly as far as the sword hits, and the hilt with a short glowing stub carried in the hand.
         /// </summary>
-        static WeaponSlot Sword(string name, Color hudColor, Material bladeMaterial, float reach, float lungeRange,
+        static WeaponSlot Sword(string name, Color hudColor, Material bladeMaterial, float reach,
             float lungeStopDistance, float bladeStart, float stubLength, Transform bladePivot, Transform hand,
             Material hiltMaterial)
         {
@@ -487,7 +521,6 @@ namespace Mech.EditorTools
                 color = hudColor,
                 carried = carried,
                 reach = reach,
-                lungeRange = lungeRange,
                 lungeStopDistance = lungeStopDistance,
                 swingBlade = blade,
             };
@@ -556,7 +589,6 @@ namespace Mech.EditorTools
             // Weapons. The red sword reaches a quarter as far as the blue one, both in the swing itself and in
             // the dash to a locked target.
             const float LongReach = 4f;
-            const float LongLunge = 10f;
             WeaponSlot Empty() => new WeaponSlot { name = "Empty" };
 
             // The bot is a fair opponent rather than an aimbot: weaker tracking, some spread, lighter shots.
@@ -576,13 +608,13 @@ namespace Mech.EditorTools
             };
 
             WeaponSlot longSword = Sword("Long sword", new Color(0.3f, 0.6f, 1f), look.swordBlue, LongReach,
-                LongLunge, 1.8f, 0.4f, 0.5f, bladePivot, weaponHand, look.skin.frame);
+                1.8f, 0.4f, 0.5f, bladePivot, weaponHand, look.skin.frame);
             WeaponSlot shortSword = Sword("Short sword", new Color(1f, 0.3f, 0.25f), look.swordRed,
-                LongReach * 0.25f, LongLunge * 0.25f, 0.95f, 0.45f, 0.2f, bladePivot, weaponHand, look.skin.frame);
+                LongReach * 0.25f, 0.95f, 0.45f, 0.2f, bladePivot, weaponHand, look.skin.frame);
             longSword.id = "sword.long";
-            longSword.description = "Long beam sword. Wide sweeps, and a dash to a locked target.";
+            longSword.description = "Long beam sword. Wide sweeps that reach four metres.";
             shortSword.id = "sword.short";
-            shortSword.description = "Short beam sword. A quarter of the long sword's reach and dash.";
+            shortSword.description = "Short beam sword. A quarter of the long sword's reach, so the dash ends right on top of the target.";
 
             // The two heavy guns fire one shot per pull of the trigger, and a hit also strikes every unit standing
             // within a metre of the one hit. The sniper is the fast, straight, long range one. The bazooka hits
@@ -666,8 +698,8 @@ namespace Mech.EditorTools
                     walkSpeed = 8f,
                     dashSpeed = 23f,
                     comboDamage = new[] { 24f, 24f, 42f },
-                    // The melee type dashes to its target from further away than the others.
-                    swordLungeScale = 1.4f,
+                    // The melee type chases its target for longer than the others.
+                    meleeDashSeconds = 2f,
                     slots = new[] { Rifle(6f), longSword, shortSword, Empty(), Empty() },
                     startingSlot = 1,
                     special = SpecialMove.BladeRush,
@@ -687,6 +719,7 @@ namespace Mech.EditorTools
                     boostCapacity = 130f,
                     boostRegenPerSecond = 55f,
                     comboDamage = new[] { 14f, 14f, 26f },
+                    meleeDashSeconds = 1f,
                     slots = new[] { Rifle(8f), Empty(), shortSword, jammer, Empty() },
                     special = SpecialMove.OverloadPulse,
                     mark = chest.Find("TypeMark_Support").gameObject,
@@ -729,6 +762,66 @@ namespace Mech.EditorTools
             special.pulseEffect = heavy.specialPulse;
 
             var disabledWhileDown = new List<Behaviour> { controller, weapons, targeting, rig, special };
+
+            // A flashbang can blind any mech. Only the player's mech carries a special item so far: one kind at a
+            // time, picked in the lobby from these.
+            mech.AddComponent<MechBlind>();
+            MechItems items = null;
+            if (!look.bot)
+            {
+                items = mech.AddComponent<MechItems>();
+                items.input = input;
+                items.weapons = weapons;
+                items.targeting = targeting;
+                items.respawn = respawn;
+                items.camouflaged = new[] { visual, bladePivot.gameObject };
+                items.camouflageMaterial = heavy.camouflage;
+                items.grenadePrefab = heavy.flashGrenade;
+                items.repairEffect = heavy.repairBurst;
+                items.arsenal = new[]
+                {
+                    new ItemSlot
+                    {
+                        id = "item.stealth",
+                        name = "Stealth",
+                        description = "Optical camouflage. The mech fades from view and cannot be tracked or " +
+                                      "locked on to until it runs out or the mech attacks.",
+                        kind = ItemKind.Stealth,
+                        color = new Color(0.55f, 0.8f, 1f),
+                        carryLimit = 2,
+                        cooldown = 15f,
+                        duration = 6f,
+                    },
+                    new ItemSlot
+                    {
+                        id = "item.flashbang",
+                        name = "Flashbang",
+                        description = "Thrown grenade. Every enemy mech near the flash is blind for a while: " +
+                                      "it cannot track or lock anything.",
+                        kind = ItemKind.Flashbang,
+                        color = new Color(1f, 1f, 0.8f),
+                        carryLimit = 3,
+                        cooldown = 6f,
+                        duration = 3f,
+                        radius = 12f,
+                        throwSpeed = 24f,
+                        fuse = 1f,
+                    },
+                    new ItemSlot
+                    {
+                        id = "item.regenerator",
+                        name = "Regenerator",
+                        description = "Field repair. Gives back half of the mech's full armor at once.",
+                        kind = ItemKind.Regenerator,
+                        color = new Color(0.45f, 1f, 0.5f),
+                        carryLimit = 2,
+                        cooldown = 20f,
+                        repairFraction = 0.5f,
+                    },
+                };
+                items.startingItem = "item.stealth";
+                disabledWhileDown.Add(items);
+            }
 
             if (look.bot)
             {
@@ -792,6 +885,7 @@ namespace Mech.EditorTools
                 var applier = mech.AddComponent<MechLoadoutApplier>();
                 applier.kit = kit;
                 applier.skinner = skinner;
+                applier.items = items;
             }
 
             return SaveAsPrefab(mech, look.name);
@@ -874,7 +968,10 @@ namespace Mech.EditorTools
         static void WirePlayer(GameObject player, MechCamera cameraRig)
         {
             Transform view = cameraRig.transform;
-            player.GetComponent<MechController>().view = view;
+            var controller = player.GetComponent<MechController>();
+            controller.view = view;
+            // The player's mech keeps its front to the aim point. The bot turns the way it moves.
+            controller.faceView = true;
             player.GetComponent<MechTargeting>().view = view;
             var weapons = player.GetComponent<MechWeapons>();
             weapons.view = view;
@@ -882,6 +979,7 @@ namespace Mech.EditorTools
             var special = player.GetComponent<MechSpecial>();
             special.view = view;
             special.cameraRig = cameraRig;
+            player.GetComponent<MechItems>().view = view;
         }
 
         static void BuildDummies(Materials materials)
@@ -988,6 +1086,22 @@ namespace Mech.EditorTools
             var white = new Color(1f, 1f, 1f, 0.9f);
             var backing = new Color(0f, 0f, 0f, 0.55f);
 
+            // Damage numbers pop up over whatever is hit. They are made first so the rest of the HUD draws over
+            // them.
+            RectTransform numbersRoot = Rect("DamageNumbers", root, centre, Vector2.zero, Vector2.zero);
+            TMP_Text numberTemplate = Label("Number", numbersRoot, centre, Vector2.zero, new Vector2(160f, 44f),
+                "0", 30f, TextAlignmentOptions.Center);
+            numberTemplate.fontStyle = FontStyles.Bold;
+            numberTemplate.textWrappingMode = TextWrappingModes.NoWrap;
+            numberTemplate.outlineWidth = 0.25f;
+            numberTemplate.outlineColor = new Color32(0, 0, 0, 255);
+            numberTemplate.gameObject.SetActive(false);
+            var numbers = canvasObject.AddComponent<DamageNumbers>();
+            numbers.worldCamera = hud.worldCamera;
+            numbers.canvasRect = hud.canvasRect;
+            numbers.player = player.GetComponent<Damageable>();
+            numbers.template = numberTemplate;
+
             // Aim point: four ticks around a centre dot, each on a dark backing so it reads against lit windows.
             RectTransform crosshair = Rect("Crosshair", root, centre, Vector2.zero, new Vector2(64f, 64f));
             var outline = new Color(0f, 0f, 0f, 0.6f);
@@ -1039,7 +1153,7 @@ namespace Mech.EditorTools
             // Faint backings keep both bottom corners readable in front of lit windows.
             var cornerBacking = new Color(0f, 0f, 0f, 0.6f);
             Panel("ArmourBacking", root, bottomLeft, new Vector2(240f, 106f), new Vector2(392f, 112f), cornerBacking);
-            Panel("WeaponBacking", root, bottomRight, new Vector2(-180f, 124f), new Vector2(312f, 148f), cornerBacking);
+            Panel("WeaponBacking", root, bottomRight, new Vector2(-180f, 148.5f), new Vector2(312f, 197f), cornerBacking);
             hud.healthFill = Bar("ArmourGauge", root, bottomLeft, new Vector2(240f, 68f), new Vector2(360f, 14f),
                 backing, armourColor, out _);
             Label("ArmourLabel", root, bottomLeft, new Vector2(240f, 96f), new Vector2(360f, 28f),
@@ -1105,13 +1219,50 @@ namespace Mech.EditorTools
                     new Vector2(BoxWidth - 12f, 4f), slots[i].color);
                 hud.weaponSlotColours[i].enabled = !slots[i].IsEmpty;
             }
+
+            // The one special item, in a box as wide as the weapon row above it: key, name, how many are left,
+            // and a dark cover that drains off the box as the cooldown runs down.
+            hud.items = player.GetComponent<MechItems>();
+            hud.playerBlind = player.GetComponent<MechBlind>();
+            ItemSlot item = hud.items.Find(hud.items.startingItem);
+            const float RowWidth = 5f * BoxWidth + 4f * BoxGap;
+            var left = new Vector2(0f, 0.5f);
+            var right = new Vector2(1f, 0.5f);
+            hud.itemBox = Panel("ItemSlot", root, bottomRight, new Vector2(-320f + RowWidth * 0.5f, 221f),
+                new Vector2(RowWidth, 44f), hud.slotColor);
+            Transform itemBox = hud.itemBox.transform;
+
+            var cover = (RectTransform)new GameObject("Cooldown", typeof(RectTransform)).transform;
+            cover.SetParent(itemBox, false);
+            cover.anchorMin = Vector2.zero;
+            cover.anchorMax = new Vector2(0f, 1f);
+            cover.offsetMin = cover.offsetMax = Vector2.zero;
+            var coverImage = cover.gameObject.AddComponent<Image>();
+            coverImage.color = new Color(0f, 0f, 0f, 0.7f);
+            coverImage.raycastTarget = false;
+            hud.itemCooldown = cover;
+
+            hud.itemKey = Label("Key", itemBox, left, new Vector2(BoxWidth * 0.5f, 3f), new Vector2(BoxWidth, 32f),
+                "Z", 24f, TextAlignmentOptions.Center);
+            hud.itemName = Label("Name", itemBox, centre, new Vector2(0f, 3f),
+                new Vector2(RowWidth - 2f * BoxWidth - 8f, 28f), item.name.ToUpperInvariant(), 20f,
+                TextAlignmentOptions.Center);
+            hud.itemName.textWrappingMode = TextWrappingModes.NoWrap;
+            hud.itemName.enableAutoSizing = true;
+            hud.itemName.fontSizeMin = 12f;
+            hud.itemName.fontSizeMax = 20f;
+            hud.itemCount = Label("Count", itemBox, right, new Vector2(-BoxWidth * 0.5f, 3f),
+                new Vector2(BoxWidth, 32f), $"x{item.carryLimit}", 24f, TextAlignmentOptions.Center);
+            hud.itemColour = Panel("Colour", itemBox, bottom, new Vector2(0f, 5f),
+                new Vector2(RowWidth - 12f, 4f), item.color);
+
             hud.reloadFill = Bar("AmmoBar", root, bottomRight, new Vector2(-180f, 68f), new Vector2(280f, 8f),
                 backing, white, out _);
 
             // Dark backing so the legend stays readable in front of lit windows.
-            Panel("ControlsBacking", root, topLeft, new Vector2(214f, -141f), new Vector2(396f, 258f),
+            Panel("ControlsBacking", root, topLeft, new Vector2(214f, -163f), new Vector2(396f, 302f),
                 new Color(0f, 0f, 0f, 0.8f));
-            TMP_Text help = Label("Controls", root, topLeft, new Vector2(250f, -158f), new Vector2(440f, 276f),
+            TMP_Text help = Label("Controls", root, topLeft, new Vector2(250f, -180f), new Vector2(440f, 320f),
                 "WASD move   Mouse look\n" +
                 "Space jump, hold in the air to ascend\n" +
                 "Shift + direction boost dash\n" +
@@ -1119,12 +1270,25 @@ namespace Mech.EditorTools
                 "1 to 5 switch weapon, see the bar bottom right\n" +
                 "Heavy guns fire one shot per click\n" +
                 "F1 melee   F2 shooter   F3 support\n" +
+                "Hold RMB lock on at once, nearest the aim\n" +
                 "Tab aim at nearest target, again for the next\n" +
                 "R special move, once the SP gauge is full\n" +
+                "Z use the special item, see bottom right\n" +
                 "Q free the aim   Esc release mouse\n" +
                 "Backspace back to the lobby",
                 18f, TextAlignmentOptions.TopLeft);
             help.color = new Color(1f, 1f, 1f, 0.7f);
+
+            // A flashbang whites out everything, the HUD included, so this goes on top of it all.
+            var flash = (RectTransform)new GameObject("FlashOverlay", typeof(RectTransform)).transform;
+            flash.SetParent(root, false);
+            flash.anchorMin = Vector2.zero;
+            flash.anchorMax = Vector2.one;
+            flash.offsetMin = flash.offsetMax = Vector2.zero;
+            hud.flashOverlay = flash.gameObject.AddComponent<Image>();
+            hud.flashOverlay.color = new Color(1f, 1f, 1f, 0f);
+            hud.flashOverlay.raycastTarget = false;
+            hud.flashOverlay.enabled = false;
         }
 
         internal static RectTransform Rect(string name, Transform parent, Vector2 anchor, Vector2 position, Vector2 size)
