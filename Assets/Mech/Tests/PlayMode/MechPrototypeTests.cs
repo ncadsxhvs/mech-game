@@ -886,6 +886,79 @@ namespace Mech.Tests
         }
 
         [UnityTest]
+        public IEnumerator TheBody_IsASkinnedModelThatItsJointsMoveAndItsSkinPaints()
+        {
+            var rig = _player.GetComponent<MechRigAnimator>();
+            var skinner = _player.GetComponent<MechSkinner>();
+            SkinnedMeshRenderer[] parts = _player.GetComponentsInChildren<SkinnedMeshRenderer>(true);
+            Assert.That(parts.Length, Is.GreaterThanOrEqualTo(5), "The body should be the skinned mech model");
+
+            // One mesh per paint colour, each wearing one material, so a skin can repaint it.
+            foreach (SkinnedMeshRenderer part in parts)
+            {
+                Assert.AreEqual(1, part.sharedMaterials.Length, part.name);
+                Assert.IsNotNull(part.sharedMaterial, part.name);
+                Assert.That(part.bones.Length, Is.GreaterThan(0), part.name);
+            }
+            SkinnedMeshRenderer armour = parts.Single(part => part.name == "Body_Armor");
+            SkinnedMeshRenderer eyes = parts.Single(part => part.name == "Body_Visor");
+            CollectionAssert.Contains(skinner.armorParts, armour);
+            CollectionAssert.Contains(skinner.visorParts, eyes);
+            Assert.IsTrue(skinner.Apply("skin.crimson"));
+            MechSkinEntry crimson = skinner.Find("skin.crimson");
+            Assert.AreSame(crimson.armor, armour.sharedMaterial);
+            Assert.AreSame(crimson.visor, eyes.sharedMaterial);
+
+            // The joints the animator poses are the model's own, and the armour follows them.
+            foreach (Transform joint in new[] { rig.hips, rig.chest, rig.head, rig.armL, rig.armR, rig.elbowL,
+                         rig.elbowR, rig.legL, rig.legR, rig.kneeL, rig.kneeR })
+                CollectionAssert.Contains(armour.bones, joint, joint.name);
+
+            rig.enabled = false;
+            yield return null;
+            var posed = new Mesh();
+            armour.BakeMesh(posed);
+            Bounds straight = posed.bounds;
+            rig.armL.localRotation *= Quaternion.Euler(-90f, 0f, 0f);
+            armour.BakeMesh(posed);
+            Bounds raised = posed.bounds;
+            UnityEngine.Object.Destroy(posed);
+            Assert.That(Vector3.Distance(straight.min, raised.min) + Vector3.Distance(straight.max, raised.max),
+                Is.GreaterThan(0.1f), "Raising an arm should carry its armour with it");
+        }
+
+        [UnityTest]
+        public IEnumerator EveryBody_RidesTheSameSkeletonAndOnlyOneIsWorn()
+        {
+            var rig = _player.GetComponent<MechRigAnimator>();
+            var body = _player.GetComponent<MechBody>();
+            Assert.IsNotNull(body, "The mech has no bodies to wear");
+            Assert.AreEqual(4, body.bodies.Length);
+            Assert.AreEqual("body.vanguard", body.Current);
+
+            foreach (MechBodyEntry worn in body.bodies)
+            {
+                Assert.IsTrue(body.Apply(worn.id), worn.name);
+                yield return null;
+                Assert.AreEqual(worn.id, body.Current);
+                foreach (MechBodyEntry other in body.bodies)
+                    Assert.AreEqual(other == worn, other.root.activeInHierarchy, $"{other.name} while wearing {worn.name}");
+
+                SkinnedMeshRenderer[] meshes = worn.root.GetComponentsInChildren<SkinnedMeshRenderer>();
+                Assert.That(meshes.Length, Is.GreaterThanOrEqualTo(5), worn.name);
+                // The animator poses one skeleton, and every body has to follow it.
+                SkinnedMeshRenderer armour = meshes.Single(mesh => mesh.name.EndsWith("Body_Armor"));
+                foreach (Transform joint in new[] { rig.head, rig.armL, rig.elbowR, rig.legL, rig.kneeR })
+                    CollectionAssert.Contains(armour.bones, joint, $"{worn.name} {joint.name}");
+                Assert.That(armour.bounds.size.y, Is.GreaterThan(0.8f), $"{worn.name} should be drawn at full size");
+            }
+
+            string last = body.Current;
+            Assert.IsFalse(body.Apply("body.none"));
+            Assert.AreEqual(last, body.Current, "An unknown body should change nothing");
+        }
+
+        [UnityTest]
         public IEnumerator EveryHit_ShowsItsDamageAsANumberOverWhatWasHit()
         {
             var numbers = GameObject.Find("HUD").GetComponent<DamageNumbers>();

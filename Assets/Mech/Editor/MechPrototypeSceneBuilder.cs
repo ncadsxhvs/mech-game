@@ -568,7 +568,8 @@ namespace Mech.EditorTools
             visual.transform.SetParent(mech.transform, false);
 
             controller.input = input;
-            MechRigAnimator rig = MechRigBuilder.Build(mech, visual.transform, look.skin, out Transform weaponHand);
+            MechRigAnimator rig = MechRigBuilder.Build(mech, visual.transform, look.skin, out Transform weaponHand,
+                out GameObject[] bodyHolders);
             rig.controller = controller;
             rig.weapons = weapons;
             rig.targeting = targeting;
@@ -876,8 +877,19 @@ namespace Mech.EditorTools
             skinner.trimParts = parts.Where(part => part.sharedMaterial == look.skin.trim).ToArray();
             skinner.accentParts = parts.Where(part => part.sharedMaterial == look.skin.accent).ToArray();
             skinner.visorParts = parts.Where(part => part.sharedMaterial == look.skin.visor).ToArray();
-            Transform helmet = rig.head;
-            skinner.crests = new[] { helmet.Find("Crest_Fin").gameObject, helmet.Find("Crest_Horns").gameObject };
+            Transform standard = bodyHolders[0].transform;
+            skinner.crests = new[] { standard.Find("Crest_Fin").gameObject, standard.Find("Crest_Horns").gameObject };
+
+            // The bodies the mech can wear, all on the one skeleton. It starts in the standard one.
+            var worn = mech.AddComponent<MechBody>();
+            worn.bodies = MechRigBuilder.Bodies.Select((entry, i) => new MechBodyEntry
+            {
+                id = entry.id,
+                name = entry.name,
+                description = entry.description,
+                root = bodyHolders[i],
+            }).ToArray();
+            worn.startingBody = MechRigBuilder.Bodies[0].id;
 
             if (!look.bot)
             {
@@ -885,6 +897,7 @@ namespace Mech.EditorTools
                 var applier = mech.AddComponent<MechLoadoutApplier>();
                 applier.kit = kit;
                 applier.skinner = skinner;
+                applier.body = worn;
                 applier.items = items;
             }
 

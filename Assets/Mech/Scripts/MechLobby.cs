@@ -10,8 +10,8 @@ using UnityEngine.UI;
 namespace Mech
 {
     /// <summary>
-    /// The lobby: the pilot picks a mech type, a skin, a weapon for each of the five slots, a special move and
-    /// the one special item to carry,
+    /// The lobby: the pilot picks a mech type, a body, a skin, a weapon for each of the five slots, a special
+    /// move and the one special item to carry,
     /// sees the mech change as they do, and launches into the battle with it. The mech on show is the real
     /// player mech, so everything the lobby offers and every number it quotes comes from that mech itself.
     /// </summary>
@@ -21,6 +21,7 @@ namespace Mech
         public MechLoadoutApplier preview;
         public MechTypeKit kit;
         public MechSkinner skinner;
+        public MechBody body;
         public MechWeapons weapons;
         public MechSpecial special;
         public MechItems items;
@@ -31,6 +32,8 @@ namespace Mech
         [Header("Choices")]
         [Tooltip("One button per playable type, in the order of MechTypes.Playable.")]
         public Button[] typeButtons = Array.Empty<Button>();
+        [Tooltip("One button per body, in the order of the mech's bodies.")]
+        public Button[] bodyButtons = Array.Empty<Button>();
         [Tooltip("One button per skin, in the order of the skinner's skins.")]
         public Button[] skinButtons = Array.Empty<Button>();
         [Tooltip("One button per special move, in the order of SpecialMoves.All.")]
@@ -76,6 +79,12 @@ namespace Mech
             {
                 MechType type = MechTypes.Playable[i];
                 typeButtons[i].onClick.AddListener(() => SelectType(type));
+            }
+
+            for (int i = 0; i < bodyButtons.Length && i < body.bodies.Length; i++)
+            {
+                string id = body.bodies[i].id;
+                bodyButtons[i].onClick.AddListener(() => SelectBody(id));
             }
 
             for (int i = 0; i < skinButtons.Length && i < skinner.skins.Length; i++)
@@ -132,6 +141,17 @@ namespace Mech
             Choice.type = type;
             Changed();
             ShowTypeDetails(type);
+        }
+
+        /// <summary>Picks the body the mech wears. It changes the look only.</summary>
+        public void SelectBody(string id)
+        {
+            MechBodyEntry entry = body.Find(id);
+            if (entry == null) return;
+            Choice.body = id;
+            Changed();
+            Show(entry.name.ToUpperInvariant(),
+                entry.description + "\n\nA body changes the look only. Every body takes any skin and fights the same.");
         }
 
         public void SelectSkin(string id)
@@ -234,6 +254,7 @@ namespace Mech
         {
             var fallback = new MechLoadoutChoice();
             if (kit.FindProfile(choice.type) == null) choice.type = fallback.type;
+            if (body.Find(choice.body) == null) choice.body = body.bodies.Length > 0 ? body.bodies[0].id : fallback.body;
             if (skinner.Find(choice.skin) == null) choice.skin = skinner.skins.Length > 0 ? skinner.skins[0].id : fallback.skin;
             if (Array.IndexOf(SpecialMoves.All, choice.special) < 0) choice.special = fallback.special;
             if (items.Find(choice.item) == null)
@@ -260,6 +281,8 @@ namespace Mech
         {
             for (int i = 0; i < typeButtons.Length && i < MechTypes.Playable.Length; i++)
                 Mark(typeButtons[i], MechTypes.Playable[i] == Choice.type);
+            for (int i = 0; i < bodyButtons.Length && i < body.bodies.Length; i++)
+                Mark(bodyButtons[i], body.bodies[i].id == Choice.body);
             for (int i = 0; i < skinButtons.Length && i < skinner.skins.Length; i++)
                 Mark(skinButtons[i], skinner.skins[i].id == Choice.skin);
             for (int i = 0; i < specialButtons.Length && i < SpecialMoves.All.Length; i++)

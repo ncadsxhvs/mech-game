@@ -3,12 +3,14 @@ using UnityEngine;
 
 namespace Mech
 {
-    /// <summary>What a pilot picked in the lobby: the mech's type, its skin, its five weapons, its special move
-    /// and the one special item it carries.</summary>
+    /// <summary>What a pilot picked in the lobby: the mech's type, its body, its skin, its five weapons, its
+    /// special move and the one special item it carries.</summary>
     [Serializable]
     public sealed class MechLoadoutChoice
     {
         public MechType type = MechType.Shooter;
+        [Tooltip("Id of the body the mech wears.")]
+        public string body = "body.vanguard";
         public string skin = "skin.white";
         [Tooltip("One weapon id per slot. An empty string leaves the slot empty.")]
         public string[] weapons = { "gun.rifle", "sword.long", "sword.short", "gun.sniper", "gun.bazooka" };
@@ -19,6 +21,7 @@ namespace Mech
         public MechLoadoutChoice Clone() => new MechLoadoutChoice
         {
             type = type,
+            body = body,
             skin = skin,
             weapons = (string[])weapons.Clone(),
             special = special,

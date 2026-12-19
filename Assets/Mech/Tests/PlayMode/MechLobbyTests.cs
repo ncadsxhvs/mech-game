@@ -176,6 +176,34 @@ namespace Mech.Tests
         }
 
         [UnityTest]
+        public IEnumerator ClickingABody_SwapsTheMechsShapeAndKeepsItsSkin()
+        {
+            Assert.AreEqual(4, _lobby.bodyButtons.Length);
+            Assert.AreEqual("body.vanguard", _lobby.body.Current);
+            Assert.AreEqual(_lobby.selectedColor, _lobby.bodyButtons[0].image.color);
+
+            MechSkinEntry crimson = _lobby.skinner.Find("skin.crimson");
+            Click(_lobby.skinButtons[2]);
+            yield return null;
+            Click(_lobby.bodyButtons[3]);          // reaper
+            yield return null;
+
+            Assert.AreEqual("body.reaper", _lobby.Choice.body);
+            Assert.AreEqual("body.reaper", _lobby.body.Current);
+            Assert.AreEqual("REAPER", _lobby.detailTitle.text);
+            Assert.AreEqual(_lobby.selectedColor, _lobby.bodyButtons[3].image.color);
+            Assert.AreEqual(_lobby.idleColor, _lobby.bodyButtons[0].image.color, "Only one body is worn");
+            foreach (MechBodyEntry entry in _lobby.body.bodies)
+                Assert.AreEqual(entry.id == "body.reaper", entry.root.activeInHierarchy, entry.name);
+
+            SkinnedMeshRenderer[] meshes = _lobby.body.Find("body.reaper").root.GetComponentsInChildren<SkinnedMeshRenderer>();
+            Assert.IsNotEmpty(meshes);
+            Assert.IsTrue(meshes.Any(mesh => mesh.sharedMaterial == crimson.armor), "The new body should wear the skin");
+            Assert.AreEqual("skin.crimson", _lobby.skinner.Current);
+            Assert.AreEqual("body.reaper", MechSession.LoadSaved().body, "The pick should be remembered");
+        }
+
+        [UnityTest]
         public IEnumerator SlotArrows_OfferOnlyWeaponsNotCarriedElsewhere()
         {
             // Slot 4 holds the sniper. Everything else but the jammer is in another slot.
@@ -304,6 +332,7 @@ namespace Mech.Tests
         {
             Click(_lobby.typeButtons[2]);          // support
             Click(_lobby.skinButtons[3]);          // navy
+            Click(_lobby.bodyButtons[2]);          // seraph
             Click(_lobby.specialButtons[0]);       // blade rush
             Click(_lobby.slotNext[3]);             // sniper -> jammer
             Click(_lobby.itemButtons[2]);          // regenerator
@@ -322,6 +351,8 @@ namespace Mech.Tests
             Assert.AreEqual(170f, player.GetComponent<Damageable>().maxHealth);
             Assert.AreEqual(170f, player.GetComponent<Damageable>().Health);
             Assert.AreEqual("skin.navy", player.GetComponent<MechSkinner>().Current);
+            Assert.AreEqual("body.seraph", player.GetComponent<MechBody>().Current);
+            Assert.IsTrue(player.GetComponent<MechBody>().Find("body.seraph").root.activeInHierarchy);
             Assert.AreEqual(SpecialMove.BladeRush, player.GetComponent<MechSpecial>().move);
             CollectionAssert.AreEqual(
                 new[] { "gun.rifle", "sword.long", "sword.short", "gun.jammer", "gun.bazooka" },
@@ -330,6 +361,7 @@ namespace Mech.Tests
             // The bot is not touched by the pilot's choice.
             GameObject bot = GameObject.Find("BotMech");
             Assert.AreEqual("skin.dark", bot.GetComponent<MechSkinner>().Current);
+            Assert.AreEqual("body.vanguard", bot.GetComponent<MechBody>().Current, "The bot keeps the standard body");
             Assert.AreEqual(MechType.Shooter, bot.GetComponent<MechTypeKit>().Current);
 
             // The HUD shows the loadout that was picked.
