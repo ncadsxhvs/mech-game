@@ -4,7 +4,10 @@ using UnityEngine.UI;
 
 namespace Mech
 {
-    /// <summary>Armour and boost gauges, ammo counter, centre aim point and lock-on reticle.</summary>
+    /// <summary>
+    /// Armour and boost gauges, ammo counter, special items, centre aim point and lock-on reticle, and the
+    /// white-out of a flashbang.
+    /// </summary>
     public sealed class MechHud : MonoBehaviour
     {
         [Header("Sources")]
@@ -51,6 +54,22 @@ namespace Mech
         public Color selectedSlotColor = new Color(1f, 1f, 1f, 0.92f);
         public Color emptySlotColor = new Color(0f, 0f, 0f, 0.25f);
 
+        [Header("Special item")]
+        public MechItems items;
+        public Image itemBox;
+        public TMP_Text itemKey;
+        public TMP_Text itemName;
+        [Tooltip("How many of the item are left.")]
+        public TMP_Text itemCount;
+        [Tooltip("Dark cover over the box. Its right anchor is how much of the cooldown is left.")]
+        public RectTransform itemCooldown;
+        public Image itemColour;
+
+        [Header("Flashbang")]
+        public MechBlind playerBlind;
+        [Tooltip("Covers the whole screen. Its alpha follows how blind the player is.")]
+        public Image flashOverlay;
+
         [Header("Mech type")]
         public MechTypeKit typeKit;
         [Tooltip("Name of the player's own type.")]
@@ -90,6 +109,10 @@ namespace Mech
         int _shownMatchup = int.MinValue;
         bool _loadoutChanged = true;
         bool _shownSpecialReady;
+        ItemSlot _shownItem;
+        int _shownItemCount = int.MinValue;
+        int _shownItemState = int.MinValue;
+        float _shownFlash = -1f;
         Canvas _canvas;
         Image[] _frameImages;
         bool _frameShownLocked;
@@ -122,7 +145,61 @@ namespace Mech
             UpdateBoost();
             UpdateSpecial();
             UpdateAmmo();
+            UpdateItems();
             UpdateLock();
+            UpdateFlash();
+        }
+
+        /// <summary>The item box: what is carried, how many are left, the cooldown draining off it, and whether it is in effect.</summary>
+        void UpdateItems()
+        {
+            if (items == null || itemBox == null) return;
+            ItemSlot item = items.Item;
+            bool empty = item == null || item.IsEmpty;
+            bool active = Active(item);
+            SetFill(itemCooldown, empty || item.Count == 0 || active ? 0f : item.Cooldown01);
+
+            int count = empty ? -1 : item.Count;
+            int state = empty ? 0 : active ? 3 : count > 0 ? 2 : 1;
+            if (item == _shownItem && count == _shownItemCount && state == _shownItemState) return;
+            _shownItem = item;
+            _shownItemCount = count;
+            _shownItemState = state;
+
+            Color ink = active ? Color.black : state == 2 ? Color.white : new Color(1f, 1f, 1f, 0.3f);
+            itemBox.color = active ? selectedSlotColor : state == 2 ? slotColor : emptySlotColor;
+            if (itemKey != null) itemKey.color = ink;
+            if (itemName != null)
+            {
+                itemName.text = empty ? "NO ITEM" : item.name.ToUpperInvariant();
+                itemName.color = ink;
+            }
+            if (itemCount != null)
+            {
+                itemCount.text = empty ? string.Empty : $"x{count}";
+                itemCount.color = ink;
+            }
+            if (itemColour != null)
+            {
+                itemColour.enabled = !empty;
+                if (!empty) itemColour.color = item.color;
+            }
+        }
+
+        /// <summary>The item is in effect right now. Its box lights up and shows the cooldown only afterwards.</summary>
+        bool Active(ItemSlot item) =>
+            item != null && item.kind == ItemKind.Stealth && items.IsStealthed;
+
+        void UpdateFlash()
+        {
+            if (flashOverlay == null) return;
+            float strength = playerBlind != null ? playerBlind.Strength01 : 0f;
+            if (Mathf.Approximately(strength, _shownFlash)) return;
+            _shownFlash = strength;
+            Color color = flashOverlay.color;
+            color.a = strength;
+            flashOverlay.color = color;
+            if (flashOverlay.enabled != strength > 0f) flashOverlay.enabled = strength > 0f;
         }
 
         void UpdateHealth()

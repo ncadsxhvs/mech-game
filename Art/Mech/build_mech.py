@@ -1,0 +1,1105 @@
+"""Builds the SD mech model: armour parts, skeleton and skinning, then saves it and exports it for Unity.
+
+Run it with Blender, from the project folder:
+
+    /Applications/Blender.app/Contents/MacOS/Blender -b --python Art/Mech/build_mech.py -- [--preview DIR]
+
+It writes Art/Mech/SdMech.blend and Assets/Mech/Models/SdMech.fbx. With --preview it also renders a few
+pictures of each body into DIR.
+
+Besides the bodies the file holds the gear every body shares: the four guns and the two sword hilts, which
+ride on the right forearm, and the three sets of type gear, which ride on the chest. The game shows the
+ones in use.
+
+The file holds every body a mech can wear, all on the one skeleton: the standard Vanguard and the themed
+Nocturne, Seraph and Reaper. Each body comes out as one mesh per paint colour, named Part_Colour
+("Body_Armor", "Shield_Trim"), because the game repaints a mech by swapping the one material of each mesh.
+The meshes of a themed body carry its name in front ("Reaper_Body_Armor"), which is how the game tells the
+bodies apart.
+
+Everything below is written in the game's own space: metres, Y up, Z forward, +X the mech's right, feet on
+the ground at Y 0. The joints sit exactly where the block-built mech had them, so the game's procedural
+animation drives this model unchanged. The conversion to Blender's space happens in one place, to_blender().
+"""
+
+import math
+import os
+import sys
+
+import bmesh
+import bpy
+from mathutils import Euler, Matrix, Vector
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+PROJECT = os.path.dirname(os.path.dirname(HERE))
+BLEND_PATH = os.path.join(HERE, "SdMech.blend")
+FBX_PATH = os.path.join(PROJECT, "Assets", "Mech", "Models", "SdMech.fbx")
+
+# ---- Materials: one slot per paintable kind of surface. The game repaints these per skin. ----
+
+MATERIALS = {
+    # name: (base colour, metallic, roughness, emission strength)
+    "Armor": ((0.86, 0.88, 0.91), 0.15, 0.42, 0.0),
+    "Trim": ((0.07, 0.33, 0.42), 0.2, 0.45, 0.0),
+    "Accent": ((1.0, 0.42, 0.06), 0.1, 0.45, 0.0),
+    "Frame": ((0.11, 0.12, 0.15), 0.6, 0.5, 0.0),
+    "Visor": ((0.15, 0.95, 0.85), 0.0, 0.3, 2.0),
+    # The glowing colour of each mech type, on its chest gem and its gear.
+    "MarkMelee": ((1.0, 0.3, 0.2), 0.0, 0.3, 2.0),
+    "MarkShooter": ((0.3, 0.65, 1.0), 0.0, 0.3, 2.0),
+    "MarkSupport": ((0.35, 1.0, 0.45), 0.0, 0.3, 2.0),
+}
+
+# ---- Skeleton: name -> (parent, joint position). The names are the ones the game looks for. ----
+
+BONES = {
+    "Rig": (None, (0.0, 0.0, 0.0)),
+    "Hips": ("Rig", (0.0, 0.66, 0.0)),
+    "Chest": ("Hips", (0.0, 0.76, 0.0)),
+    "Head": ("Chest", (0.0, 1.26, 0.0)),
+    "Arm_L": ("Chest", (-0.36, 1.12, 0.0)),
+    "Elbow_L": ("Arm_L", (-0.42, 0.82, 0.0)),
+    "Hand_L": ("Elbow_L", (-0.42, 0.56, 0.0)),
+    "Arm_R": ("Chest", (0.36, 1.12, 0.0)),
+    "Elbow_R": ("Arm_R", (0.42, 0.82, 0.0)),
+    "Hand_R": ("Elbow_R", (0.42, 0.56, 0.0)),
+    "Leg_L": ("Hips", (-0.15, 0.58, 0.0)),
+    "Knee_L": ("Leg_L", (-0.15, 0.32, 0.0)),
+    "Foot_L": ("Knee_L", (-0.15, 0.09, 0.0)),
+    "Leg_R": ("Hips", (0.15, 0.58, 0.0)),
+    "Knee_R": ("Leg_R", (0.15, 0.32, 0.0)),
+    "Foot_R": ("Knee_R", (0.15, 0.09, 0.0)),
+}
+
+
+def to_blender(v):
+    """Game space (Y up, Z forward, left-handed) to Blender space (Z up, right-handed).
+
+    In Blender the mech looks along +Y with its right arm on +X. With the export settings below, that is
+    what comes out in the game facing forward, the right way round, with every joint square to the mech.
+    """
+    return Vector((v[0], v[2], v[1]))
+
+
+# ---- Part builders. Each makes one closed, bevelled solid and files it under an object, a bone and a
+# ---- material. Sizes and positions are in game space.
+
+class Model:
+    def __init__(self):
+        # object name -> list of (vertices in Blender space, faces, bone name)
+        self.parts = {}
+        self._grow = None
+
+    def grown(self, pivot, factor):
+        """Everything made until shrink() is scaled about a point. Used to give the mech its big head."""
+        self._grow = (Vector(pivot), factor)
+
+    def shrink(self):
+        self._grow = None
+
+    def _add(self, obj, bone, mat, bm, rot, centre):
+        """Turns, places and converts the solid in bm, fixes its normals and stores it."""
+        turn = Euler([math.radians(a) for a in rot], "ZXY").to_matrix() if rot else Matrix.Identity(3)
+        centre = Vector(centre)
+        for v in bm.verts:
+            at = turn @ v.co + centre
+            if self._grow:
+                pivot, factor = self._grow
+                at = pivot + (at - pivot) * factor
+            v.co = to_blender(at)
+        # Mirroring and the change of handedness both turn faces inside out. Every part is a closed shell,
+        # so its faces are right when the volume they enclose comes out positive.
+        bm.normal_update()
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+        if bm.calc_volume(signed=True) < 0:
+            bmesh.ops.reverse_faces(bm, faces=bm.faces[:])
+        assert bm.calc_volume(signed=True) > 0, f"A part of {obj} on {bone} is not a closed solid"
+        bm.verts.index_update()
+        verts = [v.co.copy() for v in bm.verts]
+        faces = [[v.index for v in f.verts] for f in bm.faces]
+        self.parts.setdefault(f"{obj}_{mat}", []).append((verts, faces, bone))
+        bm.free()
+
+    @staticmethod
+    def _bevel(bm, amount, segments, edges=None):
+        if amount <= 0:
+            return
+        bmesh.ops.bevel(bm, geom=edges if edges is not None else bm.edges[:], offset=amount,
+                        segments=segments, profile=0.5, affect="EDGES", clamp_overlap=True)
+
+    def box(self, obj, bone, mat, centre, size, bevel=0.012, seg=2, top=(1.0, 1.0), bot=(1.0, 1.0),
+            shear=(0.0, 0.0), rot=None):
+        """A box. top and bot scale its upper and lower face in X and Z, shear slides the upper face."""
+        sx, sy, sz = size[0] / 2, size[1] / 2, size[2] / 2
+        bm = bmesh.new()
+        ring = lambda y, k, off: [
+            bm.verts.new((x * sx * k[0] + off[0], y, z * sz * k[1] + off[1]))
+            for x, z in ((-1, -1), (1, -1), (1, 1), (-1, 1))
+        ]
+        low, high = ring(-sy, bot, (0.0, 0.0)), ring(sy, top, shear)
+        bm.faces.new(low)
+        bm.faces.new(high)
+        for i in range(4):
+            j = (i + 1) % 4
+            bm.faces.new((low[i], low[j], high[j], high[i]))
+        self._bevel(bm, bevel, seg)
+        self._add(obj, bone, mat, bm, rot, centre)
+
+    def prism(self, obj, bone, mat, centre, profile, thickness, plane="yz", bevel=0.01, seg=2, rot=None):
+        """A convex outline pushed through a thickness. plane names the two axes the outline lies in."""
+        bm = bmesh.new()
+        place = {
+            "yz": lambda a, b, t: (t, a, b),
+            "xy": lambda a, b, t: (a, b, t),
+            "xz": lambda a, b, t: (a, t, b),
+        }[plane]
+        near = [bm.verts.new(place(a, b, -thickness / 2)) for a, b in profile]
+        far = [bm.verts.new(place(a, b, thickness / 2)) for a, b in profile]
+        bm.faces.new(near)
+        bm.faces.new(far)
+        n = len(profile)
+        for i in range(n):
+            j = (i + 1) % n
+            bm.faces.new((near[i], near[j], far[j], far[i]))
+        self._bevel(bm, bevel, seg)
+        self._add(obj, bone, mat, bm, rot, centre)
+
+    def cyl(self, obj, bone, mat, centre, radius, length, axis="x", radius2=None, segments=20, bevel=0.008,
+            seg=2, rot=None):
+        """A cylinder, or a cone when radius2 differs, lying along an axis. radius is at the low end."""
+        bm = bmesh.new()
+        bmesh.ops.create_cone(bm, cap_ends=True, cap_tris=False, segments=segments, radius1=radius,
+                              radius2=radius if radius2 is None else radius2, depth=length)
+        if bevel > 0:
+            rims = [e for e in bm.edges if abs(e.verts[0].co.z - e.verts[1].co.z) < 1e-6]
+            self._bevel(bm, bevel, seg, rims)
+        swap = {"x": lambda c: (c.z, c.x, c.y), "y": lambda c: (c.x, c.z, c.y), "z": lambda c: (c.x, c.y, c.z)}[axis]
+        for v in bm.verts:
+            v.co = Vector(swap(v.co))
+        self._add(obj, bone, mat, bm, rot, centre)
+
+    def ring(self, obj, bone, mat, centre, radius, tube, segments=32, sides=8, rot=None):
+        """A ring lying flat, of a round tube."""
+        bm = bmesh.new()
+        grid = []
+        for i in range(segments):
+            a = 2 * math.pi * i / segments
+            row = []
+            for j in range(sides):
+                b = 2 * math.pi * j / sides
+                r = radius + tube * math.cos(b)
+                row.append(bm.verts.new((r * math.cos(a), tube * math.sin(b), r * math.sin(a))))
+            grid.append(row)
+        for i in range(segments):
+            for j in range(sides):
+                i2, j2 = (i + 1) % segments, (j + 1) % sides
+                bm.faces.new((grid[i][j], grid[i2][j], grid[i2][j2], grid[i][j2]))
+        self._add(obj, bone, mat, bm, rot, centre)
+
+    def blade_arc(self, obj, bone, mat, centre, arc_centre, radius, start, end, width, thickness, steps=7,
+                  rot=None):
+        """A curved blade in the XY plane: it follows an arc from one angle to another and narrows to a point.
+
+        It is made of short straight pieces, each a convex solid, so it survives any importer's triangulation.
+        """
+        def at(angle, r):
+            a = math.radians(angle)
+            return (arc_centre[0] + r * math.cos(a), arc_centre[1] + r * math.sin(a))
+
+        for i in range(steps):
+            t0, t1 = i / steps, (i + 1) / steps
+            a0, a1 = start + (end - start) * t0, start + (end - start) * t1
+            w0, w1 = width * (1 - t0), width * (1 - t1)
+            outline = [at(a0, radius - w0), at(a0, radius), at(a1, radius)]
+            if w1 > 1e-6:
+                outline.append(at(a1, radius - w1))
+            self.prism(obj, bone, mat, centre, outline, thickness, plane="xy", bevel=0.004, seg=1, rot=rot)
+
+    def ball(self, obj, bone, mat, centre, radius, squash=(1.0, 1.0, 1.0)):
+        bm = bmesh.new()
+        bmesh.ops.create_uvsphere(bm, u_segments=18, v_segments=10, radius=radius)
+        for v in bm.verts:
+            v.co = Vector((v.co.x * squash[0], v.co.z * squash[1], v.co.y * squash[2]))
+        self._add(obj, bone, mat, bm, None, centre)
+
+
+# ---- Shared pieces. Every body is put together from these plus parts of its own. B is the name of the
+# ---- object the parts are filed under.
+
+def hips(m, B):
+    m.box(B, "Hips", "Frame", (0, 0.655, 0), (0.33, 0.17, 0.23), bevel=0.03)
+    m.box(B, "Hips", "Trim", (0, 0.725, 0), (0.41, 0.055, 0.31), bevel=0.014)
+    m.box(B, "Hips", "Accent", (0, 0.725, 0.158), (0.1, 0.07, 0.03), bevel=0.01)
+    # Crotch block and the two front skirt plates, which flare forward at the hem.
+    m.box(B, "Hips", "Accent", (0, 0.6, 0.165), (0.1, 0.25, 0.09), bevel=0.02, bot=(0.7, 0.8))
+    m.box(B, "Hips", "Frame", (0, 0.5, 0.0), (0.12, 0.1, 0.2), bevel=0.02)
+    for s in (-1, 1):
+        m.box(B, "Hips", "Armor", (0.115 * s, 0.6, 0.165), (0.15, 0.2, 0.05), bevel=0.014,
+              bot=(1.05, 1.0), rot=(-14, 0, 0))
+        m.box(B, "Hips", "Trim", (0.115 * s, 0.515, 0.196), (0.15, 0.035, 0.05), bevel=0.01, rot=(-14, 0, 0))
+        # Side skirts hang over the hip joints.
+        m.box(B, "Hips", "Trim", (0.25 * s, 0.6, 0.0), (0.06, 0.23, 0.27), bevel=0.016, bot=(1.0, 1.1),
+              rot=(0, 0, 9 * s))
+        m.box(B, "Hips", "Armor", (0.262 * s, 0.63, 0.0), (0.05, 0.1, 0.16), bevel=0.012, rot=(0, 0, 9 * s))
+        m.box(B, "Hips", "Armor", (0.105 * s, 0.6, -0.16), (0.17, 0.2, 0.05), bevel=0.014, rot=(12, 0, 0))
+        # Hip joints.
+        m.cyl(B, "Hips", "Frame", (0.15 * s, 0.58, 0), 0.07, 0.15)
+    m.box(B, "Hips", "Trim", (0, 0.61, -0.175), (0.07, 0.2, 0.06), bevel=0.014)
+
+
+def torso(m, B):
+    """Segmented waist, a chest that is wide at the shoulders, the shoulder mounts and the neck."""
+    m.cyl(B, "Chest", "Frame", (0, 0.79, 0), 0.125, 0.07, axis="y")
+    m.cyl(B, "Chest", "Frame", (0, 0.86, 0), 0.14, 0.07, axis="y")
+    m.box(B, "Chest", "Trim", (0, 1.04, 0), (0.54, 0.3, 0.36), bevel=0.035, seg=3, bot=(0.72, 0.8))
+    for s in (-1, 1):
+        m.cyl(B, "Chest", "Frame", (0.3 * s, 1.12, 0), 0.085, 0.14)
+    m.box(B, "Chest", "Armor", (0, 1.215, 0.0), (0.26, 0.07, 0.28), bevel=0.02, top=(0.8, 0.8))
+    m.cyl(B, "Chest", "Frame", (0, 1.255, 0), 0.07, 0.06, axis="y")
+
+
+def thruster_pods(m, B):
+    for s in (-1, 1):
+        m.box(B, "Chest", "Trim", (0.115 * s, 0.975, -0.325), (0.15, 0.16, 0.13), bevel=0.02)
+        m.cyl(B, "Chest", "Frame", (0.11 * s, 0.96, -0.405), 0.045, 0.07, axis="z", radius2=0.075)
+        m.cyl(B, "Chest", "Accent", (0.11 * s, 0.96, -0.385), 0.03, 0.03, axis="z", bevel=0.0)
+
+
+def helmet_face(m, B):
+    """The dark face with two slanted glowing eyes and cheek guards, shared by the helmeted bodies."""
+    m.box(B, "Head", "Frame", (0, 1.42, 0.185), (0.31, 0.2, 0.09), bevel=0.02)
+    for s in (-1, 1):
+        # Eyes: slanted toward the nose, each a wedge that is tall at the outside.
+        m.prism(B, "Head", "Visor", (0.08 * s, 1.462, 0.232),
+                [(-0.066 * s, -0.012), (0.066 * s, -0.034), (0.066 * s, 0.04), (-0.066 * s, 0.014)], 0.02,
+                plane="xy", bevel=0.005)
+        # Cheek guards frame the face.
+        m.box(B, "Head", "Armor", (0.165 * s, 1.385, 0.185), (0.1, 0.16, 0.1), bevel=0.022, bot=(0.7, 0.9),
+              rot=(0, 0, -6 * s))
+    m.box(B, "Head", "Frame", (0, 1.455, 0.236), (0.022, 0.07, 0.02), bevel=0.005)
+
+
+def upper_arm(m, B, s, arm):
+    m.box(B, arm, "Frame", (0.42 * s, 0.94, 0), (0.12, 0.2, 0.14), bevel=0.025)
+    m.cyl(B, arm, "Frame", (0.42 * s, 0.82, 0), 0.07, 0.17)
+
+
+def gauntlet(m, B, s, elbow):
+    """Wider at the wrist, with a guard plate on the front."""
+    m.box(B, elbow, "Armor", (0.42 * s, 0.7, 0), (0.17, 0.24, 0.19), bevel=0.03, seg=3, bot=(1.14, 1.14))
+    m.box(B, elbow, "Trim", (0.42 * s, 0.705, 0.108), (0.1, 0.17, 0.03), bevel=0.01)
+    m.box(B, elbow, "Trim", (0.42 * s, 0.6, 0), (0.205, 0.04, 0.225), bevel=0.012)
+    m.cyl(B, elbow, "Frame", (0.42 * s, 0.575, 0), 0.055, 0.04, axis="y")
+
+
+def fist(m, B, s, hand, mat="Frame", back="Armor"):
+    """Palm block, four knuckles and a thumb."""
+    m.box(B, hand, mat, (0.42 * s, 0.515, 0), (0.13, 0.1, 0.15), bevel=0.024)
+    for k in range(4):
+        m.box(B, hand, mat, (0.42 * s, 0.478, -0.054 + k * 0.036), (0.14, 0.05, 0.03), bevel=0.01)
+    m.box(B, hand, back, (0.42 * s + 0.07 * s, 0.525, 0), (0.02, 0.07, 0.12), bevel=0.006)
+    m.box(B, hand, mat, (0.42 * s - 0.05 * s, 0.5, 0.085), (0.05, 0.07, 0.04), bevel=0.012)
+
+
+def thigh(m, B, s, leg):
+    x = 0.15 * s
+    m.box(B, leg, "Frame", (x, 0.45, 0), (0.15, 0.24, 0.18), bevel=0.03, bot=(0.85, 0.85))
+    m.box(B, leg, "Armor", (x + 0.01 * s, 0.46, 0.085), (0.14, 0.18, 0.05), bevel=0.016, bot=(0.8, 1.0))
+    m.box(B, leg, "Armor", (x + 0.075 * s, 0.46, 0.0), (0.04, 0.17, 0.14), bevel=0.012)
+    m.cyl(B, leg, "Frame", (x, 0.32, 0), 0.075, 0.21)
+    m.cyl(B, leg, "Accent", (x + 0.11 * s, 0.32, 0), 0.035, 0.015, bevel=0.004)
+
+
+def shin(m, B, s, knee):
+    """Kneecap, then a big boot of a shin that flares toward the ankle."""
+    x = 0.15 * s
+    m.prism(B, knee, "Trim", (x, 0.335, 0.125),
+            [(-0.075, -0.07), (0.075, -0.07), (0.075, 0.03), (0.0, 0.1), (-0.075, 0.03)], 0.075, plane="xy",
+            bevel=0.014)
+    m.box(B, knee, "Armor", (x, 0.2, 0.0), (0.21, 0.24, 0.24), bevel=0.04, seg=3, bot=(1.16, 1.2))
+    m.box(B, knee, "Frame", (x, 0.2, 0.123), (0.016, 0.2, 0.012), bevel=0.003)
+    m.box(B, knee, "Trim", (x, 0.2, -0.14), (0.15, 0.17, 0.07), bevel=0.018)
+    for row in (-1, 0, 1):
+        m.box(B, knee, "Frame", (x, 0.2 + row * 0.04, -0.178), (0.11, 0.014, 0.012), bevel=0.003)
+    m.box(B, knee, "Trim", (x, 0.092, 0.0), (0.26, 0.04, 0.3), bevel=0.014)
+    m.cyl(B, knee, "Frame", (x, 0.09, 0), 0.06, 0.2)
+
+
+def foot_part(m, B, s, foot):
+    """A wedge of a sole with a toe cap, an instep guard and a heel."""
+    x = 0.15 * s
+    m.prism(B, foot, "Trim", (x, -0.02, 0.0),
+            [(0.0, -0.15), (0.0, 0.3), (0.045, 0.31), (0.1, 0.2), (0.11, -0.13), (0.06, -0.17)], 0.25,
+            bevel=0.016)
+    m.box(B, foot, "Armor", (x, 0.05, 0.215), (0.2, 0.075, 0.16), bevel=0.024, top=(0.8, 0.55),
+          shear=(0, -0.035))
+    m.box(B, foot, "Accent", (x, 0.105, 0.125), (0.14, 0.06, 0.07), bevel=0.016, rot=(-25, 0, 0))
+    m.box(B, foot, "Frame", (x, 0.045, -0.16), (0.16, 0.1, 0.05), bevel=0.014)
+    m.box(B, foot, "Frame", (x, -0.012, 0.07), (0.2, 0.02, 0.36), bevel=0.006)
+
+
+SIDES = ((-1, "L"), (1, "R"))
+# The head is authored at the size of the body and then grown about the neck, which is what makes the mech
+# an SD one.
+NECK = (0, 1.27, 0)
+HEAD_GROWTH = 1.2
+
+
+# ---- The bodies ----
+
+def build_vanguard(m, P):
+    """The standard body: a big rounded helmet, heavy shoulders, a backpack and a shield."""
+    B = P + "Body"
+    hips(m, B)
+    torso(m, B)
+    # Breastplate: a slab that leans back toward the collar, split by a keel.
+    m.box(B, "Chest", "Armor", (0, 1.07, 0.172), (0.36, 0.2, 0.07), bevel=0.02, top=(0.86, 1.0),
+          shear=(0, -0.025))
+    m.box(B, "Chest", "Frame", (0, 1.075, 0.2), (0.016, 0.19, 0.03), bevel=0.004)
+    m.box(B, "Chest", "Accent", (0, 0.95, 0.178), (0.17, 0.085, 0.075), bevel=0.02, bot=(0.7, 1.0))
+    m.box(B, "Chest", "Visor", (0, 0.953, 0.214), (0.09, 0.03, 0.01), bevel=0.003)
+    for s in (-1, 1):
+        # Intakes either side of the breastplate, each with three slats.
+        m.box(B, "Chest", "Accent", (0.215 * s, 1.1, 0.165), (0.1, 0.12, 0.07), bevel=0.016)
+        m.box(B, "Chest", "Frame", (0.215 * s, 1.1, 0.199), (0.074, 0.09, 0.012), bevel=0.003)
+        for row in (-1, 0, 1):
+            m.box(B, "Chest", "Accent", (0.215 * s, 1.1 + row * 0.03, 0.203), (0.074, 0.012, 0.016),
+                  bevel=0.003, rot=(-25, 0, 0))
+        m.box(B, "Chest", "Armor", (0.21 * s, 1.2, 0.0), (0.15, 0.05, 0.3), bevel=0.014, rot=(0, 0, -8 * s))
+
+    # Backpack with two thruster pods and a tail fin.
+    m.box(B, "Chest", "Armor", (0, 1.07, -0.265), (0.38, 0.32, 0.17), bevel=0.03, seg=3, top=(0.85, 0.9))
+    m.box(B, "Chest", "Trim", (0, 1.1, -0.36), (0.2, 0.16, 0.03), bevel=0.01)
+    m.prism(B, "Chest", "Accent", (0, 1.2, -0.3), [(0.0, 0.06), (0.24, -0.02), (0.22, -0.1), (0.0, -0.08)],
+            0.045, bevel=0.01)
+    thruster_pods(m, B)
+
+    # A big rounded helmet over a dark face, with glowing eyes under a heavy brow.
+    m.grown(NECK, HEAD_GROWTH)
+    m.box(B, "Head", "Armor", (0, 1.475, -0.01), (0.46, 0.35, 0.44), bevel=0.08, seg=4, bot=(0.94, 0.94))
+    helmet_face(m, B)
+    for s in (-1, 1):
+        # Ear discs, with a sensor in each.
+        m.cyl(B, "Head", "Trim", (0.238 * s, 1.47, -0.005), 0.095, 0.05)
+        m.cyl(B, "Head", "Frame", (0.262 * s, 1.47, -0.005), 0.055, 0.025)
+        m.cyl(B, "Head", "Accent", (0.272 * s, 1.47, -0.005), 0.025, 0.02, bevel=0.004)
+        # Head vulcans beside the crest mount.
+        m.cyl(B, "Head", "Frame", (0.1 * s, 1.615, 0.17), 0.016, 0.08, axis="z", bevel=0.003)
+    m.box(B, "Head", "Trim", (0, 1.565, 0.195), (0.36, 0.07, 0.1), bevel=0.02, top=(0.85, 0.8), rot=(8, 0, 0))
+    m.box(B, "Head", "Accent", (0, 1.325, 0.2), (0.13, 0.085, 0.1), bevel=0.02, bot=(0.55, 0.8))
+    for row in (-1, 1):
+        m.box(B, "Head", "Armor", (0, 1.395 + row * 0.018, 0.226), (0.1, 0.012, 0.02), bevel=0.003)
+    # A raised ridge runs over the top of the helmet to the back.
+    m.box(B, "Head", "Trim", (0, 1.648, -0.02), (0.1, 0.03, 0.3), bevel=0.012)
+    m.box(B, "Head", "Trim", (0, 1.53, -0.222), (0.1, 0.2, 0.03), bevel=0.012)
+    m.box(B, "Head", "Frame", (0, 1.4, -0.226), (0.2, 0.08, 0.02), bevel=0.006)
+    m.box(B, "Head", "Accent", (0, 1.615, 0.215), (0.06, 0.06, 0.04), bevel=0.012, rot=(0, 0, 45))
+
+    # The two helmet ornaments are their own objects, a skin shows one of them.
+    m.prism(P + "Crest_Fin", "Head", "Accent", (0, 1.655, 0.0),
+            [(0.0, 0.14), (0.2, -0.06), (0.17, -0.22), (0.0, -0.14)], 0.045, bevel=0.012)
+    for s in (-1, 1):
+        m.box(P + "Crest_Horns", "Head", "Accent", (0.175 * s, 1.75, 0.03), (0.06, 0.3, 0.07), bevel=0.014,
+              top=(0.3, 0.4), rot=(-14, 0, -24 * s))
+        m.cyl(P + "Crest_Horns", "Head", "Frame", (0.13 * s, 1.63, 0.035), 0.045, 0.04, axis="y")
+    m.shrink()
+
+    for s, side in SIDES:
+        arm, elbow, hand = f"Arm_{side}", f"Elbow_{side}", f"Hand_{side}"
+        # Heavy shoulder armour: a block that narrows toward the top, with a stripe and a hanging lip.
+        m.box(B, arm, "Armor", (0.445 * s, 1.14, 0), (0.3, 0.25, 0.34), bevel=0.045, seg=3, top=(0.74, 0.82),
+              shear=(-0.02 * s, 0))
+        m.box(B, arm, "Trim", (0.43 * s, 1.275, 0), (0.17, 0.03, 0.29), bevel=0.01)
+        m.box(B, arm, "Trim", (0.56 * s, 1.07, 0), (0.07, 0.15, 0.24), bevel=0.02, bot=(0.8, 0.85))
+        m.cyl(B, arm, "Accent", (0.6 * s, 1.14, 0), 0.05, 0.02, bevel=0.005)
+        m.box(B, arm, "Frame", (0.445 * s, 1.14, 0.172), (0.016, 0.2, 0.01), bevel=0.003)
+        upper_arm(m, B, s, arm)
+        gauntlet(m, B, s, elbow)
+        fist(m, B, s, hand)
+
+    # Shield on the outside of the left forearm: a tall plate with a point at the bottom.
+    S = P + "Shield"
+    shield_x = -0.565
+    m.prism(S, "Elbow_L", "Trim", (shield_x, 0.72, 0.02),
+            [(0.27, -0.15), (0.27, 0.15), (0.2, 0.19), (-0.14, 0.17), (-0.33, 0.0), (-0.14, -0.17), (0.2, -0.19)],
+            0.045, bevel=0.014)
+    m.prism(S, "Elbow_L", "Armor", (shield_x - 0.022, 0.72, 0.02),
+            [(0.21, -0.1), (0.21, 0.1), (-0.1, 0.12), (-0.24, 0.0), (-0.1, -0.12)], 0.025, bevel=0.008)
+    m.box(S, "Elbow_L", "Accent", (shield_x - 0.036, 0.76, 0.02), (0.02, 0.22, 0.05), bevel=0.006)
+    m.cyl(S, "Elbow_L", "Accent", (shield_x - 0.036, 0.61, 0.02), 0.035, 0.02, bevel=0.005)
+    m.box(S, "Elbow_L", "Frame", (-0.525, 0.7, 0.02), (0.05, 0.1, 0.1), bevel=0.012)
+
+    for s, side in SIDES:
+        thigh(m, B, s, f"Leg_{side}")
+        shin(m, B, s, f"Knee_{side}")
+        foot_part(m, B, s, f"Foot_{side}")
+
+
+def build_nocturne(m, P):
+    """A night knight: a cowl with two tall ears, a scalloped cape and bladed gauntlets."""
+    B = P + "Body"
+    hips(m, B)
+    # A belt of pouches.
+    for s in (-1, 1):
+        m.box(B, "Hips", "Accent", (0.155 * s, 0.727, 0.158), (0.065, 0.065, 0.04), bevel=0.012)
+        m.box(B, "Hips", "Accent", (0.21 * s, 0.727, 0.07), (0.035, 0.065, 0.075), bevel=0.012)
+        m.box(B, "Hips", "Accent", (0.21 * s, 0.727, -0.07), (0.035, 0.065, 0.075), bevel=0.012)
+
+    torso(m, B)
+    # Two chest plates over a plated stomach, underlined by a chevron.
+    for s in (-1, 1):
+        m.box(B, "Chest", "Armor", (0.1 * s, 1.1, 0.172), (0.19, 0.15, 0.07), bevel=0.03, seg=3,
+              bot=(0.85, 1.0), rot=(0, 0, 5 * s))
+        m.box(B, "Chest", "Accent", (0.085 * s, 1.0, 0.196), (0.17, 0.024, 0.03), bevel=0.006,
+              rot=(0, 0, 18 * s))
+        m.box(B, "Chest", "Armor", (0.225 * s, 1.09, 0.15), (0.07, 0.16, 0.08), bevel=0.02)
+        m.box(B, "Chest", "Armor", (0.21 * s, 1.2, 0.0), (0.15, 0.05, 0.3), bevel=0.014, rot=(0, 0, -8 * s))
+    m.box(B, "Chest", "Frame", (0, 1.05, 0.165), (0.3, 0.24, 0.06), bevel=0.012)
+    for row in range(2):
+        m.box(B, "Chest", "Armor", (0, 0.905 + row * 0.05, 0.158), (0.2 + row * 0.04, 0.042, 0.06), bevel=0.012)
+
+    # A slim pack under the cape, which hangs from a mantle across the shoulders.
+    m.box(B, "Chest", "Armor", (0, 1.07, -0.24), (0.34, 0.3, 0.13), bevel=0.03, seg=3, top=(0.85, 0.9))
+    m.box(B, "Chest", "Trim", (0, 1.205, -0.2), (0.66, 0.06, 0.24), bevel=0.02, top=(0.9, 0.8))
+    C = P + "Cape"
+    width = 0.2
+    for i, length in zip(range(-2, 3), (0.74, 0.88, 0.94, 0.88, 0.74)):
+        at = (0.165 * i, 1.2, -0.37 + 0.03 * i * i)
+        rot = (9, -19 * i, 0)
+        # Each strip is two halves that meet in a notch, so the hem comes to a point where strips meet.
+        m.prism(C, "Chest", "Trim", at,
+                [(-width / 2, 0.0), (0.0, 0.0), (0.0, -length + 0.16), (-width / 2, -length)], 0.024,
+                plane="xy", bevel=0.006, rot=rot)
+        m.prism(C, "Chest", "Trim", at,
+                [(0.0, 0.0), (width / 2, 0.0), (width / 2, -length), (0.0, -length + 0.16)], 0.024,
+                plane="xy", bevel=0.006, rot=rot)
+    thruster_pods(m, B)
+
+    m.grown(NECK, HEAD_GROWTH)
+    m.box(B, "Head", "Armor", (0, 1.475, -0.01), (0.44, 0.35, 0.44), bevel=0.09, seg=4, bot=(0.9, 0.92))
+    helmet_face(m, B)
+    for s in (-1, 1):
+        # The ears: tall, narrow and leaning a little outward.
+        m.box(B, "Head", "Armor", (0.15 * s, 1.74, -0.03), (0.1, 0.3, 0.12), bevel=0.02, top=(0.12, 0.2),
+              rot=(-4, 0, -7 * s))
+        m.box(B, "Head", "Frame", (0.15 * s, 1.7, 0.028), (0.04, 0.14, 0.02), bevel=0.006, top=(0.2, 1.0),
+              rot=(-4, 0, -7 * s))
+        # Vents where the ears of a helmet would be.
+        for row in (-1, 0, 1):
+            m.box(B, "Head", "Frame", (0.222 * s, 1.45 + row * 0.035, -0.02), (0.012, 0.016, 0.14), bevel=0.003)
+    # A heavy brow that comes down to a point between the eyes, and a square jaw.
+    m.box(B, "Head", "Armor", (0, 1.56, 0.195), (0.38, 0.085, 0.1), bevel=0.02, top=(0.85, 0.8), rot=(12, 0, 0))
+    m.box(B, "Head", "Armor", (0, 1.5, 0.232), (0.07, 0.1, 0.035), bevel=0.01, bot=(0.25, 1.0))
+    m.box(B, "Head", "Trim", (0, 1.33, 0.2), (0.2, 0.09, 0.1), bevel=0.02, bot=(0.7, 0.8))
+    m.box(B, "Head", "Frame", (0, 1.36, 0.25), (0.11, 0.01, 0.01), bevel=0.002)
+    m.box(B, "Head", "Trim", (0, 1.648, -0.04), (0.06, 0.03, 0.3), bevel=0.012)
+    m.shrink()
+
+    for s, side in SIDES:
+        arm, elbow, hand = f"Arm_{side}", f"Elbow_{side}", f"Hand_{side}"
+        # Rounded shoulders with a swept fin on top.
+        m.box(B, arm, "Armor", (0.44 * s, 1.14, 0), (0.27, 0.23, 0.31), bevel=0.07, seg=4, top=(0.8, 0.85))
+        m.prism(B, arm, "Trim", (0.47 * s, 1.24, 0.0),
+                [(-0.1 * s, 0.0), (0.1 * s, -0.03), (0.2 * s, 0.13), (0.02 * s, 0.05)], 0.05, plane="xy",
+                bevel=0.012)
+        m.box(B, arm, "Trim", (0.55 * s, 1.07, 0), (0.06, 0.13, 0.22), bevel=0.02, bot=(0.8, 0.85))
+        upper_arm(m, B, s, arm)
+        gauntlet(m, B, s, elbow)
+        # Three blades down the outside of each forearm.
+        for k in range(3):
+            m.prism(B, elbow, "Trim", (0.5 * s, 0.775 - k * 0.07, -0.01),
+                    [(0.0, 0.035), (0.12 * s, -0.06), (0.0, -0.035)], 0.03, plane="xy", bevel=0.006)
+        fist(m, B, s, hand)
+
+    for s, side in SIDES:
+        thigh(m, B, s, f"Leg_{side}")
+        shin(m, B, s, f"Knee_{side}")
+        # A fin sweeps up from the back of each calf.
+        m.prism(B, f"Knee_{side}", "Trim", (0.15 * s, 0.2, -0.17),
+                [(0.09, 0.0), (-0.08, 0.0), (0.12, -0.13)], 0.04, plane="yz", bevel=0.008)
+        foot_part(m, B, s, f"Foot_{side}")
+
+
+def build_seraph(m, P):
+    """An angel: two feathered wings, a halo behind the helmet and swept shoulders."""
+    B = P + "Body"
+    hips(m, B)
+    torso(m, B)
+    m.box(B, "Chest", "Armor", (0, 1.07, 0.172), (0.36, 0.2, 0.07), bevel=0.03, seg=3, top=(0.86, 1.0),
+          shear=(0, -0.025))
+    m.box(B, "Chest", "Accent", (0, 0.95, 0.178), (0.17, 0.085, 0.075), bevel=0.02, bot=(0.7, 1.0))
+    for s in (-1, 1):
+        # A collar of two bars that rise from the breastbone to the shoulders.
+        m.box(B, "Chest", "Accent", (0.115 * s, 1.155, 0.196), (0.22, 0.036, 0.03), bevel=0.008,
+              rot=(0, 0, 24 * s))
+        m.box(B, "Chest", "Armor", (0.215 * s, 1.08, 0.16), (0.1, 0.15, 0.08), bevel=0.025, bot=(0.8, 1.0))
+        m.box(B, "Chest", "Armor", (0.21 * s, 1.2, 0.0), (0.15, 0.05, 0.3), bevel=0.014, rot=(0, 0, -8 * s))
+
+    # The wing mount on the back, over the thrusters.
+    m.box(B, "Chest", "Trim", (0, 1.1, -0.25), (0.32, 0.26, 0.15), bevel=0.03, seg=3, top=(0.85, 0.9))
+    m.box(B, "Chest", "Accent", (0, 1.12, -0.33), (0.1, 0.16, 0.03), bevel=0.01)
+    thruster_pods(m, B)
+
+    W = P + "Wings"
+    for s in (-1, 1):
+        root = Vector((0.15 * s, 1.16, -0.34))
+        tip = Vector((0.5 * s, 1.56, -0.4))
+        span = tip - root
+        lean = math.degrees(math.atan2(abs(span.x), span.y))
+        # The arm of the wing rises up and out from the mount.
+        m.cyl(W, "Chest", "Frame", root, 0.065, 0.1, axis="z")
+        m.box(W, "Chest", "Armor", (root + tip) / 2, (0.085, Vector((span.x, span.y)).length + 0.06, 0.07),
+              bevel=0.02, rot=(0, 0, -lean * s))
+        m.cyl(W, "Chest", "Accent", tip, 0.05, 0.09, axis="z")
+        # Flight feathers fan out from the arm: the inner ones hang down, the outer ones reach sideways.
+        count = 6
+        for i in range(count):
+            t = i / (count - 1)
+            at = root + span * t + Vector((0, 0, -0.035 - 0.007 * i))
+            length = 0.44 + 0.3 * t
+            w = 0.16
+            m.prism(W, "Chest", "Armor", at,
+                    [(-w / 2 * s, 0.03), (w / 2 * s, 0.03), (w * 0.42 * s, -0.7 * length), (0.0, -length),
+                     (-w * 0.3 * s, -0.72 * length)], 0.022, plane="xy", bevel=0.007, rot=(0, 0, (8 + 62 * t) * s))
+        # A row of short covert feathers over their roots, seen from behind.
+        for i in range(count - 1):
+            t = (i + 0.5) / (count - 1)
+            at = root + span * t + Vector((0, 0, -0.1))
+            w = 0.13
+            m.prism(W, "Chest", "Trim", at,
+                    [(-w / 2 * s, 0.03), (w / 2 * s, 0.03), (w * 0.4 * s, -0.19), (0.0, -0.28),
+                     (-w * 0.3 * s, -0.2)], 0.02, plane="xy", bevel=0.006, rot=(0, 0, (8 + 62 * t) * s))
+
+    m.grown(NECK, HEAD_GROWTH)
+    m.box(B, "Head", "Armor", (0, 1.475, -0.01), (0.46, 0.35, 0.44), bevel=0.09, seg=4, bot=(0.92, 0.94))
+    helmet_face(m, B)
+    for s in (-1, 1):
+        # Two feather fins sweep back from each side of the helmet.
+        for row in range(2):
+            m.prism(B, "Head", "Armor" if row else "Trim", (0.24 * s, 1.5 - row * 0.085, 0.02),
+                    [(0.05, 0.05), (0.1 + row * 0.02, -0.3 + row * 0.07), (0.0, -0.22 + row * 0.06), (-0.045, 0.02)],
+                    0.035, plane="yz", bevel=0.008, rot=(0, 0, -8 * s))
+    m.box(B, "Head", "Trim", (0, 1.565, 0.195), (0.36, 0.07, 0.1), bevel=0.02, top=(0.85, 0.8), rot=(8, 0, 0))
+    m.box(B, "Head", "Accent", (0, 1.325, 0.2), (0.13, 0.085, 0.1), bevel=0.02, bot=(0.55, 0.8))
+    m.box(B, "Head", "Accent", (0, 1.62, 0.215), (0.07, 0.07, 0.04), bevel=0.012, rot=(0, 0, 45))
+    m.box(B, "Head", "Trim", (0, 1.648, -0.02), (0.07, 0.03, 0.3), bevel=0.012)
+    # The halo: a ring standing behind the helmet on two struts.
+    m.ring(B, "Head", "Accent", (0, 1.57, -0.255), 0.27, 0.017, rot=(90, 0, 0))
+    for s in (-1, 1):
+        m.box(B, "Head", "Frame", (0.19 * s, 1.57, -0.24), (0.16, 0.022, 0.03), bevel=0.006)
+    m.shrink()
+
+    for s, side in SIDES:
+        arm, elbow, hand = f"Arm_{side}", f"Elbow_{side}", f"Hand_{side}"
+        # Shoulders that sweep up to a point.
+        m.box(B, arm, "Armor", (0.44 * s, 1.14, 0), (0.27, 0.22, 0.31), bevel=0.05, seg=3, top=(0.8, 0.85))
+        m.prism(B, arm, "Armor", (0.48 * s, 1.21, 0.0),
+                [(-0.1 * s, 0.0), (0.1 * s, -0.04), (0.24 * s, 0.2), (0.0, 0.07)], 0.2, plane="xy", bevel=0.025)
+        m.box(B, arm, "Accent", (0.52 * s, 1.24, 0.0), (0.2, 0.02, 0.06), bevel=0.006, rot=(0, 0, 40 * s))
+        m.box(B, arm, "Trim", (0.55 * s, 1.07, 0), (0.06, 0.13, 0.22), bevel=0.02, bot=(0.8, 0.85))
+        upper_arm(m, B, s, arm)
+        gauntlet(m, B, s, elbow)
+        fist(m, B, s, hand)
+
+    for s, side in SIDES:
+        thigh(m, B, s, f"Leg_{side}")
+        shin(m, B, s, f"Knee_{side}")
+        # A winglet on the outside of each ankle.
+        m.prism(B, f"Knee_{side}", "Armor", (0.15 * s + 0.135 * s, 0.13, -0.02),
+                [(0.0, 0.05), (0.0, -0.07), (0.2, -0.2), (0.08, -0.02)], 0.028, plane="yz", bevel=0.007)
+        foot_part(m, B, s, f"Foot_{side}")
+
+
+def build_reaper(m, P):
+    """Death itself: a skull in a hood, bare ribs and bones under a ragged cloak, a scythe across the back."""
+    B = P + "Body"
+
+    def rag(bone, at, width, length, plane, rot, point=0.0):
+        """A strip of cloth that ends in a ragged point. point slides the point along the hem."""
+        m.prism(P + "Cloak", bone, "Trim", at,
+                [(-width / 2, 0.0), (width / 2, 0.0), (width / 2, -length + 0.13), (width * point, -length),
+                 (-width / 2, -length + 0.07)], 0.022, plane=plane, bevel=0.006, rot=rot)
+
+    # ---- Hips: a bare pelvis under a belt, with rags hanging from it that leave the legs free.
+    m.box(B, "Hips", "Frame", (0, 0.655, 0), (0.3, 0.17, 0.2), bevel=0.03)
+    m.box(B, "Hips", "Armor", (0, 0.725, 0), (0.4, 0.05, 0.3), bevel=0.014)
+    m.box(B, "Hips", "Frame", (0, 0.5, 0.0), (0.12, 0.1, 0.2), bevel=0.02)
+    m.ball(B, "Hips", "Accent", (0, 0.725, 0.155), 0.035, squash=(1.0, 1.0, 0.5))
+    for s in (-1, 1):
+        m.cyl(B, "Hips", "Frame", (0.15 * s, 0.58, 0), 0.07, 0.15)
+        m.ball(B, "Hips", "Armor", (0.2 * s, 0.63, 0.0), 0.075, squash=(0.7, 1.0, 1.2))
+        rag("Hips", (0.275 * s, 0.72, 0.07), 0.15, 0.4, "yz", (0, 0, 8 * s), 0.3)
+        rag("Hips", (0.275 * s, 0.72, -0.07), 0.15, 0.5, "yz", (0, 0, 8 * s), -0.2)
+    rag("Hips", (0, 0.72, 0.165), 0.085, 0.42, "xy", (-5, 0, 0))
+    for x, length, point in ((-0.13, 0.5, 0.3), (0.0, 0.4, -0.3), (0.13, 0.56, 0.1)):
+        rag("Hips", (x, 0.72, -0.165), 0.14, length, "xy", (8, 0, 0), point)
+
+    # ---- Chest: a spine, a dark core and four ribs a side off a breastbone.
+    m.cyl(B, "Chest", "Armor", (0, 0.79, 0), 0.07, 0.06, axis="y")
+    m.cyl(B, "Chest", "Armor", (0, 0.86, 0), 0.075, 0.06, axis="y")
+    m.box(B, "Chest", "Frame", (0, 1.04, 0), (0.42, 0.28, 0.28), bevel=0.035, seg=3, bot=(0.6, 0.7))
+    m.box(B, "Chest", "Armor", (0, 1.05, 0.185), (0.05, 0.27, 0.07), bevel=0.014)
+    for s in (-1, 1):
+        for k in range(4):
+            wide = 0.13 + 0.025 * k
+            m.box(B, "Chest", "Armor", ((0.03 + wide / 2) * s, 0.94 + 0.064 * k, 0.16), (wide, 0.034, 0.06),
+                  bevel=0.012, rot=(0, 0, -13 * s))
+        m.box(B, "Chest", "Armor", (0.16 * s, 1.185, 0.11), (0.26, 0.036, 0.05), bevel=0.012, rot=(0, 0, 6 * s))
+        m.cyl(B, "Chest", "Frame", (0.3 * s, 1.12, 0), 0.075, 0.14)
+    m.cyl(B, "Chest", "Armor", (0, 1.255, 0), 0.05, 0.06, axis="y")
+
+    # ---- Cloak: a mantle over the shoulders and four ragged lengths down the back.
+    m.box(P + "Cloak", "Chest", "Trim", (0, 1.215, -0.03), (0.58, 0.07, 0.36), bevel=0.025, top=(0.75, 0.8))
+    for i, (length, point) in enumerate(((0.72, 0.3), (0.98, -0.25), (0.82, 0.2), (1.02, -0.3))):
+        k = i - 1.5
+        rag("Chest", (0.16 * k, 1.21, -0.19 + 0.012 * k * k), 0.19, length, "xy", (7, -7 * k, 0), point)
+
+    # ---- Scythe, slung across the back: a long shaft and a blade that arcs over the shoulder.
+    S = P + "Scythe"
+    centre, lean = (0.0, 1.0, -0.45), (0, 0, 22)
+    m.cyl(S, "Chest", "Frame", centre, 0.02, 1.75, axis="y", segments=12, rot=lean)
+    m.cyl(S, "Chest", "Armor", centre, 0.03, 0.1, axis="y", segments=12, rot=lean)
+    m.blade_arc(S, "Chest", "Accent", centre, (0.1, 0.25), 0.6, 102, 4, 0.18, 0.02, rot=lean)
+    m.prism(S, "Chest", "Armor", centre, [(-0.04, 0.74), (0.06, 0.76), (0.07, 0.88), (-0.04, 0.88)], 0.045,
+            plane="xy", bevel=0.008, rot=lean)
+
+    # ---- Head: a skull with glowing sockets, deep in a hood.
+    m.grown(NECK, HEAD_GROWTH)
+    m.box(B, "Head", "Armor", (0, 1.455, 0.02), (0.34, 0.29, 0.36), bevel=0.07, seg=4, bot=(0.78, 0.85))
+    m.box(B, "Head", "Armor", (0, 1.325, 0.115), (0.2, 0.075, 0.17), bevel=0.02, bot=(0.8, 0.9))
+    for s in (-1, 1):
+        m.box(B, "Head", "Frame", (0.08 * s, 1.475, 0.197), (0.1, 0.085, 0.02), bevel=0.008, rot=(0, 0, 12 * s))
+        m.ball(B, "Head", "Visor", (0.08 * s, 1.472, 0.203), 0.022, squash=(1.0, 1.0, 0.6))
+        m.box(B, "Head", "Armor", (0.135 * s, 1.4, 0.17), (0.07, 0.04, 0.07), bevel=0.014)
+    m.prism(B, "Head", "Frame", (0, 1.405, 0.2), [(-0.024, -0.03), (0.024, -0.03), (0.0, 0.028)], 0.02,
+            plane="xy", bevel=0.004)
+    m.box(B, "Head", "Frame", (0, 1.362, 0.2), (0.19, 0.009, 0.012), bevel=0.002)
+    for k in range(-2, 3):
+        m.box(B, "Head", "Frame", (0.036 * k, 1.335, 0.2), (0.008, 0.05, 0.012), bevel=0.002)
+
+    H = P + "Cloak"
+    m.box(H, "Head", "Trim", (0, 1.5, -0.075), (0.48, 0.42, 0.4), bevel=0.11, seg=4, bot=(0.9, 0.9))
+    m.box(H, "Head", "Trim", (0, 1.675, 0.14), (0.42, 0.075, 0.22), bevel=0.03, top=(0.7, 0.8), rot=(14, 0, 0))
+    m.prism(H, "Head", "Trim", (0, 1.7, 0.2), [(-0.1, 0.0), (0.1, 0.0), (0.0, 0.11)], 0.05, plane="xz",
+            bevel=0.012, rot=(14, 0, 0))
+    for s in (-1, 1):
+        m.box(H, "Head", "Trim", (0.212 * s, 1.47, 0.11), (0.065, 0.38, 0.16), bevel=0.025, bot=(1.0, 0.7))
+    m.box(H, "Head", "Trim", (0, 1.41, -0.27), (0.26, 0.28, 0.12), bevel=0.04, bot=(0.3, 0.4), rot=(-16, 0, 0))
+    m.shrink()
+
+    # ---- Arms: cloth shoulders with bone spikes, then bare bones down to the hand.
+    for s, side in SIDES:
+        arm, elbow, hand = f"Arm_{side}", f"Elbow_{side}", f"Hand_{side}"
+        m.box(P + "Cloak", arm, "Trim", (0.43 * s, 1.15, 0), (0.25, 0.2, 0.31), bevel=0.06, seg=3, top=(0.8, 0.85))
+        rag(arm, (0.56 * s, 1.1, 0.0), 0.24, 0.3, "yz", (0, 0, 10 * s), 0.2 * s)
+        for k in range(3):
+            m.cyl(B, arm, "Armor", (0.46 * s, 1.3, -0.09 + 0.09 * k), 0.032, 0.16 - 0.03 * abs(k - 1), axis="y",
+                  radius2=0.004, segments=10, bevel=0.0, rot=(0, 0, -16 * s))
+        m.cyl(B, arm, "Armor", (0.42 * s, 0.95, 0), 0.042, 0.22, axis="y", segments=12)
+        m.ball(B, arm, "Armor", (0.42 * s, 1.07, 0), 0.06)
+        m.cyl(B, arm, "Frame", (0.42 * s, 0.82, 0), 0.06, 0.13)
+        for z in (-0.036, 0.036):
+            m.cyl(B, elbow, "Armor", (0.42 * s, 0.7, z), 0.03, 0.2, axis="y", segments=12)
+        m.box(B, elbow, "Armor", (0.42 * s, 0.595, 0), (0.12, 0.04, 0.15), bevel=0.014)
+        m.cyl(B, elbow, "Frame", (0.42 * s, 0.575, 0), 0.045, 0.04, axis="y")
+        fist(m, B, s, hand, mat="Armor", back="Frame")
+
+    # ---- Legs: bones, with the same feet as the armoured bodies so it stands the same.
+    for s, side in SIDES:
+        leg, knee, foot = f"Leg_{side}", f"Knee_{side}", f"Foot_{side}"
+        x = 0.15 * s
+        m.cyl(B, leg, "Armor", (x, 0.45, 0), 0.05, 0.2, axis="y", segments=12)
+        m.cyl(B, leg, "Frame", (x, 0.32, 0), 0.065, 0.17)
+        m.ball(B, knee, "Armor", (x, 0.325, 0.07), 0.055, squash=(1.0, 1.1, 0.7))
+        for dx in (-0.034, 0.034):
+            m.cyl(B, knee, "Armor", (x + dx, 0.2, 0.0), 0.032, 0.2, axis="y", segments=12)
+        m.box(B, knee, "Armor", (x, 0.105, 0.0), (0.15, 0.04, 0.14), bevel=0.014)
+        m.cyl(B, knee, "Frame", (x, 0.09, 0), 0.05, 0.16)
+        foot_part(m, B, s, foot)
+
+
+# The bodies a mech can wear. The name is put in front of the names of that body's meshes, the standard
+# body has none.
+BODIES = (
+    ("", "Vanguard", build_vanguard),
+    ("Nocturne_", "Nocturne", build_nocturne),
+    ("Seraph_", "Seraph", build_seraph),
+    ("Reaper_", "Reaper", build_reaper),
+)
+
+
+# ---- Turning the parts into Blender objects ----
+
+# ---- Gear: guns, sword hilts and type gear. Shared by every body. ----
+
+GEAR = ("Rifle", "Sniper", "Bazooka", "Jammer", "HiltLong", "HiltShort", "MarkMelee", "MarkShooter", "MarkSupport")
+
+
+def build_gear(m):
+    """The guns lie along the right forearm with the grip in the fist, so raising the arm points them
+    forward: down the forearm is the gun's front, the front of the forearm is the gun's top."""
+    E = "Elbow_R"
+
+    def g(along, up, side=0.0):
+        """A point by the right forearm: along it from the elbow (negative is toward the muzzle), and up
+        from it."""
+        return (0.42 + side, 0.82 + along, up)
+
+    def grip(obj):
+        m.box(obj, E, "Frame", g(-0.31, 0.105), (0.05, 0.075, 0.1), bevel=0.012)
+
+    # Rifle: a boxy receiver with a stock, a magazine, a shrouded barrel and a sight rail.
+    grip("Rifle")
+    m.box("Rifle", E, "Frame", g(-0.36, 0.19), (0.08, 0.38, 0.1), bevel=0.018)
+    m.box("Rifle", E, "Trim", g(-0.12, 0.185), (0.06, 0.13, 0.085), bevel=0.016, top=(0.8, 0.8))
+    m.box("Rifle", E, "Armor", g(-0.6, 0.185), (0.092, 0.15, 0.112), bevel=0.02)
+    m.cyl("Rifle", E, "Frame", g(-0.75, 0.19), 0.02, 0.2, axis="y")
+    m.cyl("Rifle", E, "Accent", g(-0.86, 0.19), 0.03, 0.05, axis="y")
+    m.box("Rifle", E, "Trim", g(-0.46, 0.115), (0.05, 0.1, 0.075), bevel=0.012)
+    m.box("Rifle", E, "Accent", g(-0.33, 0.252), (0.035, 0.18, 0.03), bevel=0.008)
+    m.box("Rifle", E, "Frame", g(-0.27, 0.275), (0.02, 0.03, 0.03), bevel=0.004)
+    m.box("Rifle", E, "Frame", g(-0.4, 0.275), (0.02, 0.02, 0.03), bevel=0.004)
+
+    # Sniper: slim, with a long barrel, a muzzle brake and a scope.
+    grip("Sniper")
+    m.box("Sniper", E, "Frame", g(-0.34, 0.19), (0.07, 0.4, 0.09), bevel=0.016)
+    m.box("Sniper", E, "Trim", g(-0.07, 0.18), (0.055, 0.17, 0.11), bevel=0.018, top=(0.8, 0.7))
+    m.box("Sniper", E, "Armor", g(-0.6, 0.19), (0.06, 0.14, 0.07), bevel=0.014)
+    m.cyl("Sniper", E, "Frame", g(-0.9, 0.19), 0.016, 0.5, axis="y")
+    m.box("Sniper", E, "Accent", g(-1.17, 0.19), (0.065, 0.08, 0.045), bevel=0.01)
+    m.cyl("Sniper", E, "Trim", g(-0.36, 0.275), 0.03, 0.26, axis="y")
+    m.cyl("Sniper", E, "Trim", g(-0.5, 0.275), 0.038, 0.04, axis="y")
+    m.cyl("Sniper", E, "Visor", g(-0.525, 0.275), 0.03, 0.012, axis="y", bevel=0.0)
+    for along in (-0.28, -0.44):
+        m.box("Sniper", E, "Frame", g(along, 0.24), (0.03, 0.03, 0.03), bevel=0.006)
+
+    # Bazooka: a fat tube that reaches back past the elbow, with a flared mouth and the warhead showing.
+    grip("Bazooka")
+    m.box("Bazooka", E, "Frame", g(-0.31, 0.15), (0.06, 0.1, 0.06), bevel=0.012)
+    m.cyl("Bazooka", E, "Armor", g(-0.3, 0.24), 0.085, 0.9, axis="y", segments=24)
+    m.cyl("Bazooka", E, "Accent", g(-0.76, 0.24), 0.112, 0.08, axis="y", radius2=0.09, segments=24)
+    m.cyl("Bazooka", E, "Frame", g(0.15, 0.24), 0.09, 0.07, axis="y", radius2=0.108, segments=24)
+    for along in (-0.2, -0.52):
+        m.cyl("Bazooka", E, "Trim", g(along, 0.24), 0.093, 0.05, axis="y", segments=24)
+    m.cyl("Bazooka", E, "Trim", g(-0.84, 0.24), 0.012, 0.1, axis="y", radius2=0.06, segments=16, bevel=0.0)
+    m.box("Bazooka", E, "Trim", g(-0.42, 0.345), (0.04, 0.12, 0.05), bevel=0.01)
+    m.box("Bazooka", E, "Visor", g(-0.42, 0.375), (0.03, 0.06, 0.02), bevel=0.004)
+
+    # Jammer: a stubby emitter with two prongs around a glowing core.
+    grip("Jammer")
+    m.box("Jammer", E, "Frame", g(-0.34, 0.19), (0.1, 0.3, 0.12), bevel=0.022)
+    m.box("Jammer", E, "Armor", g(-0.3, 0.262), (0.07, 0.16, 0.03), bevel=0.01)
+    m.ring("Jammer", E, "Accent", g(-0.51, 0.19), 0.075, 0.016)
+    for side in (-0.045, 0.045):
+        m.box("Jammer", E, "Trim", g(-0.64, 0.19, side), (0.03, 0.28, 0.05), bevel=0.008, bot=(0.5, 0.5))
+    m.cyl("Jammer", E, "MarkSupport", g(-0.6, 0.19), 0.02, 0.16, axis="y", segments=12)
+    m.ball("Jammer", E, "MarkSupport", g(-0.5, 0.19), 0.034)
+
+    # Sword hilts, gripped in the fist. The beam itself is lit up by the game.
+    for obj, guard in (("HiltLong", 0.06), ("HiltShort", 0.045)):
+        m.cyl(obj, E, "Frame", g(-0.3, 0.0), 0.028, 0.2, axis="y", segments=12)
+        m.ball(obj, E, "Accent", g(-0.19, 0.0), 0.036)
+        m.cyl(obj, E, "Trim", g(-0.405, 0.0), guard, 0.03, axis="y", segments=16)
+        m.cyl(obj, E, "Accent", g(-0.44, 0.0), 0.03, 0.05, axis="y", radius2=0.04, segments=16)
+    m.box("HiltLong", E, "Trim", g(-0.405, 0.0), (0.05, 0.022, 0.19), bevel=0.008)
+
+    # Type gear. Every type has a gem in its colour on the chest plate and its own gear on the backpack:
+    # crossed blade racks for melee, sensor pods and a range finder for the shooter, a radar dish for support.
+    C = "Chest"
+
+    def c(x, y, z):
+        return (x, 0.76 + y, z)
+
+    for obj in ("MarkMelee", "MarkShooter", "MarkSupport"):
+        m.box(obj, C, obj, c(0, 0.31, 0.236), (0.1, 0.1, 0.03), bevel=0.012, rot=(0, 0, 45))
+        m.box(obj, C, "Frame", c(0, 0.31, 0.226), (0.135, 0.135, 0.02), bevel=0.008, rot=(0, 0, 45))
+
+    for s, _ in SIDES:
+        lean = (0, 0, -26 * s)
+        m.box("MarkMelee", C, "Frame", c(0.2 * s, 0.44, -0.4), (0.085, 0.62, 0.07), bevel=0.016, rot=lean,
+              top=(0.6, 1.0))
+        m.box("MarkMelee", C, "MarkMelee", c(0.2 * s, 0.44, -0.445), (0.05, 0.54, 0.03), bevel=0.008, rot=lean)
+        m.box("MarkMelee", C, "Trim", c(0.2 * s, 0.44, -0.4), (0.11, 0.07, 0.09), bevel=0.012, rot=lean)
+
+        m.box("MarkShooter", C, "Trim", c(0.29 * s, 0.36, -0.3), (0.14, 0.3, 0.2), bevel=0.03, seg=3)
+        m.box("MarkShooter", C, "Frame", c(0.29 * s, 0.3, -0.3), (0.15, 0.05, 0.21), bevel=0.01)
+        m.cyl("MarkShooter", C, "MarkShooter", c(0.29 * s, 0.52, -0.3), 0.05, 0.03, axis="y")
+    m.cyl("MarkShooter", C, "Frame", c(0.13, 0.66, -0.3), 0.016, 0.36, axis="y", segments=10)
+    m.ball("MarkShooter", C, "MarkShooter", c(0.13, 0.86, -0.3), 0.034)
+
+    # The dish stands off the back of the pack, clear of the big head.
+    tilt = (-34, 0, 0)
+    m.cyl("MarkSupport", C, "Frame", c(0, 0.5, -0.47), 0.02, 0.3, axis="y", segments=10)
+    m.box("MarkSupport", C, "Trim", c(0, 0.36, -0.44), (0.1, 0.08, 0.1), bevel=0.016)
+    m.cyl("MarkSupport", C, "Armor", c(0, 0.68, -0.5), 0.08, 0.06, axis="y", radius2=0.2, segments=24,
+          bevel=0.004, rot=tilt)
+    m.ring("MarkSupport", C, "MarkSupport", c(0, 0.706, -0.518), 0.185, 0.012, rot=tilt)
+    m.cyl("MarkSupport", C, "Frame", c(0, 0.738, -0.539), 0.01, 0.12, axis="y", segments=8, bevel=0.0, rot=tilt)
+    m.ball("MarkSupport", C, "MarkSupport", c(0, 0.783, -0.57), 0.022)
+
+
+def make_materials():
+    made = {}
+    for name, (colour, metallic, roughness, glow) in MATERIALS.items():
+        mat = bpy.data.materials.new(name)
+        mat.use_nodes = True
+        shader = mat.node_tree.nodes.get("Principled BSDF")
+        shader.inputs["Base Color"].default_value = (*colour, 1.0)
+        shader.inputs["Metallic"].default_value = metallic
+        shader.inputs["Roughness"].default_value = roughness
+        if glow > 0:
+            shader.inputs["Emission Color"].default_value = (*colour, 1.0)
+            shader.inputs["Emission Strength"].default_value = glow
+        mat.diffuse_color = (*colour, 1.0)
+        made[name] = mat
+    return made
+
+
+def make_armature():
+    data = bpy.data.armatures.new("SdMechRig")
+    rig = bpy.data.objects.new("SdMech", data)
+    bpy.context.collection.objects.link(rig)
+    bpy.context.view_layer.objects.active = rig
+    bpy.ops.object.mode_set(mode="EDIT")
+    made = {}
+    for name, (parent, position) in BONES.items():
+        bone = data.edit_bones.new(name)
+        bone.head = to_blender(position)
+        # Every bone stands straight up with no roll, so in the game every joint's axes line up with the
+        # mech's own and a joint at rest has no rotation.
+        bone.tail = bone.head + Vector((0, 0, 0.1))
+        bone.roll = 0.0
+        if parent:
+            bone.parent = made[parent]
+        made[name] = bone
+    bpy.ops.object.mode_set(mode="OBJECT")
+    return rig
+
+
+def make_object(name, pieces, materials, rig, collection):
+    bm = bmesh.new()
+    weights = bm.verts.layers.int.new("bone")
+    bones = list(BONES)
+    for verts, faces, bone in pieces:
+        made = [bm.verts.new(v) for v in verts]
+        for v in made:
+            v[weights] = bones.index(bone)
+        for face in faces:
+            bm.faces.new([made[i] for i in face]).smooth = True
+    bm.normal_update()
+    # Bevels shade smooth, real corners stay crisp.
+    for e in bm.edges:
+        if len(e.link_faces) == 2 and e.calc_face_angle(0.0) > math.radians(38):
+            e.smooth = False
+
+    # One UV island per face direction is enough for flat paint and keeps importers quiet.
+    uv = bm.loops.layers.uv.new("UVMap")
+    for f in bm.faces:
+        n = f.normal
+        axis = max(range(3), key=lambda i: abs(n[i]))
+        a, b = [i for i in range(3) if i != axis]
+        for loop in f.loops:
+            loop[uv].uv = (loop.vert.co[a], loop.vert.co[b])
+
+    mesh = bpy.data.meshes.new(name)
+    bm.verts.index_update()
+    owner = [v[weights] for v in bm.verts]
+    bm.to_mesh(mesh)
+    bm.free()
+    mesh.materials.append(materials[name.rsplit("_", 1)[1]])
+
+    obj = bpy.data.objects.new(name, mesh)
+    collection.objects.link(obj)
+    # Hard surface: every vertex belongs wholly to one bone, so plates never bend.
+    groups = {}
+    for index, bone_index in enumerate(owner):
+        bone = bones[bone_index]
+        if bone not in groups:
+            groups[bone] = obj.vertex_groups.new(name=bone)
+        groups[bone].add([index], 1.0, "REPLACE")
+
+    # Shade by the big flat faces, so the narrow bevels catch the light without bending the panels.
+    weighted = obj.modifiers.new("WeightedNormal", "WEIGHTED_NORMAL")
+    weighted.keep_sharp = True
+    weighted.weight = 80
+    bpy.context.view_layer.objects.active = obj
+    bpy.ops.object.modifier_apply(modifier=weighted.name)
+
+    obj.parent = rig
+    modifier = obj.modifiers.new("Armature", "ARMATURE")
+    modifier.object = rig
+    return obj
+
+
+def export_fbx(objects):
+    os.makedirs(os.path.dirname(FBX_PATH), exist_ok=True)
+    bpy.ops.object.select_all(action="DESELECT")
+    for obj in objects:
+        obj.select_set(True)
+    bpy.ops.export_scene.fbx(
+        filepath=FBX_PATH,
+        use_selection=True,
+        object_types={"ARMATURE", "MESH"},
+        apply_scale_options="FBX_SCALE_UNITS",
+        axis_forward="-Z",
+        axis_up="Y",
+        bake_space_transform=True,
+        add_leaf_bones=False,
+        primary_bone_axis="Y",
+        secondary_bone_axis="X",
+        use_armature_deform_only=False,
+        mesh_smooth_type="OFF",
+        bake_anim=False,
+    )
+
+
+# ---- Preview pictures ----
+
+def render_previews(folder, bodies, hidden):
+    """One set of pictures per body. hidden are objects that are in no picture."""
+    os.makedirs(folder, exist_ok=True)
+    scene = bpy.context.scene
+    scene.render.engine = "BLENDER_EEVEE"
+    scene.render.resolution_x = 900
+    scene.render.resolution_y = 900
+    scene.render.film_transparent = False
+    scene.view_settings.view_transform = "Standard"
+
+    world = bpy.data.worlds.new("Studio")
+    world.use_nodes = True
+    world.node_tree.nodes["Background"].inputs["Color"].default_value = (0.18, 0.2, 0.24, 1.0)
+    world.node_tree.nodes["Background"].inputs["Strength"].default_value = 0.9
+    scene.world = world
+
+    bpy.ops.mesh.primitive_plane_add(size=30)
+    floor = bpy.context.object
+    floor_mat = bpy.data.materials.new("Floor")
+    floor_mat.use_nodes = True
+    floor_mat.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (0.2, 0.22, 0.26, 1.0)
+    floor_mat.node_tree.nodes["Principled BSDF"].inputs["Roughness"].default_value = 0.7
+    floor.data.materials.append(floor_mat)
+    floor.location.z = -0.02
+
+    def lamp(name, kind, location, energy, size=3.0, colour=(1, 1, 1)):
+        data = bpy.data.lights.new(name, kind)
+        data.energy = energy
+        data.color = colour
+        if kind == "AREA":
+            data.size = size
+        obj = bpy.data.objects.new(name, data)
+        scene.collection.objects.link(obj)
+        obj.location = location
+        direction = Vector((0, 0, 0.9)) - Vector(location)
+        obj.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler()
+        return obj
+
+    lamp("Key", "AREA", (3.0, 4.0, 4.5), 900, 4.0, (1.0, 0.96, 0.9))
+    lamp("Fill", "AREA", (-4.0, 2.5, 2.0), 260, 5.0, (0.8, 0.9, 1.0))
+    lamp("Rim", "AREA", (-1.5, -4.5, 3.5), 700, 3.0, (0.7, 0.85, 1.0))
+
+    camera_data = bpy.data.cameras.new("Camera")
+    camera_data.lens = 70
+    camera = bpy.data.objects.new("Camera", camera_data)
+    scene.collection.objects.link(camera)
+    scene.camera = camera
+
+    def shot(name, position, look_at=(0, 0, 0.9)):
+        camera.location = position
+        direction = Vector(look_at) - Vector(position)
+        camera.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler()
+        scene.render.filepath = os.path.join(folder, name)
+        bpy.ops.render.render(write_still=True)
+
+    everything = [obj for objects in bodies.values() for obj in objects]
+    for name, objects in bodies.items():
+        for obj in everything:
+            obj.hide_render = obj not in objects or obj in hidden
+        # The mech looks along +Y in Blender, so its front is seen from positive Y.
+        camera_data.lens = 58
+        shot(f"{name}_front34.png", (2.9, 4.6, 1.9))
+        shot(f"{name}_front.png", (0.0, 5.6, 1.1))
+        shot(f"{name}_side.png", (5.6, 0.0, 1.1))
+        shot(f"{name}_back34.png", (-3.0, -4.6, 2.0))
+        camera_data.lens = 160
+        shot(f"{name}_head.png", (1.6, 4.4, 1.9), (0, 0, 1.5))
+    for obj in everything:
+        obj.hide_render = False
+
+
+def render_gear_previews(folder, body, gear, hidden):
+    """One picture per piece of gear, worn by the standard body. Uses the lights render_previews set up."""
+    scene = bpy.context.scene
+    camera = scene.camera
+
+    def shot(name, position, look_at, lens):
+        camera.data.lens = lens
+        camera.location = position
+        direction = Vector(look_at) - Vector(position)
+        camera.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler()
+        scene.render.filepath = os.path.join(folder, name)
+        bpy.ops.render.render(write_still=True)
+
+    for obj in bpy.data.objects:
+        if obj.type == "MESH":
+            obj.hide_render = obj not in body or obj in hidden
+    for kind in GEAR:
+        mine = [o for o in gear if o.name.startswith(kind + "_")]
+        for o in gear:
+            o.hide_render = o not in mine
+        if kind.startswith("Mark"):
+            shot(f"Gear_{kind}_back.png", (-2.2, -3.4, 2.2), (0, 0, 1.25), 95)
+            shot(f"Gear_{kind}_front.png", (1.2, 3.6, 1.6), (0, 0, 1.1), 110)
+        else:
+            # Seen from the mech's right, and from the front right: the guns hang down the forearm at rest.
+            shot(f"Gear_{kind}_side.png", (4.2, 0.6, 0.6), (0.42, 0.1, 0.42), 130)
+            shot(f"Gear_{kind}_front.png", (2.6, 3.2, 0.9), (0.42, 0.1, 0.42), 130)
+    for obj in bpy.data.objects:
+        if obj.type == "MESH":
+            obj.hide_render = False
+
+
+def main():
+    args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+    preview = args[args.index("--preview") + 1] if "--preview" in args else None
+
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    materials = make_materials()
+    rig = make_armature()
+    objects, bodies = [], {}
+    for prefix, name, build in BODIES:
+        model = Model()
+        build(model, prefix)
+        # One collection per body, so a body can be hidden or worked on by itself.
+        collection = bpy.data.collections.new(name)
+        bpy.context.scene.collection.children.link(collection)
+        made = [make_object(part, pieces, materials, rig, collection) for part, pieces in model.parts.items()]
+        triangles = sum(len(p.vertices) - 2 for o in made for p in o.data.polygons)
+        print(f"SDMECH {name} objects={[o.name for o in made]} triangles={triangles}")
+        bodies[name] = made
+        objects += made
+
+    # The gear every body shares.
+    gear_model = Model()
+    build_gear(gear_model)
+    gear_collection = bpy.data.collections.new("Gear")
+    bpy.context.scene.collection.children.link(gear_collection)
+    gear = [make_object(part, pieces, materials, rig, gear_collection) for part, pieces in gear_model.parts.items()]
+    for kind in GEAR:
+        assert any(o.name.startswith(kind + "_") for o in gear), f"There is no {kind} in the gear"
+    triangles = sum(len(p.vertices) - 2 for o in gear for p in o.data.polygons)
+    print(f"SDMECH Gear objects={[o.name for o in gear]} triangles={triangles}")
+    objects += gear
+
+    export_fbx([rig] + objects)
+    # No SdMech.blend1 backup next to the file.
+    bpy.context.preferences.filepaths.save_version = 0
+    bpy.ops.wm.save_as_mainfile(filepath=BLEND_PATH)
+    print(f"SDMECH saved {BLEND_PATH} and {FBX_PATH}")
+
+    if preview:
+        horns = [o for o in objects if o.name.startswith("Crest_Horns")]
+        render_previews(preview, bodies, horns + gear)
+        render_gear_previews(preview, bodies["Vanguard"], gear, horns)
+
+
+main()

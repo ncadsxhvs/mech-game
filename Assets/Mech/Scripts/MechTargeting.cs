@@ -7,7 +7,8 @@ namespace Mech
     /// Lock-on. Left alone it tracks the target closest to the centre of the view. Pressing the lock button
     /// focuses on the nearest target instead, wherever it is around the mech: the camera turns to it and stays on
     /// it, and every further press moves on to the next nearest. Either way a target is only locked after it has
-    /// been tracked for <see cref="lockOnSeconds"/>.
+    /// been tracked for <see cref="lockOnSeconds"/>. Holding the auto lock button skips that wait: it locks at once
+    /// on the target nearest the aim point, or with none on screen on the one nearest the mech.
     /// </summary>
     public sealed class MechTargeting : MonoBehaviour
     {
@@ -42,11 +43,18 @@ namespace Mech
         /// </summary>
         public Damageable Focus => _focused ? Candidate : null;
 
+        /// <summary>
+        /// When set, nothing else is tracked or locked. A bot sets it to the enemy it has decided to fight, so
+        /// its lock does not wander to whatever else stands near its line of fire.
+        /// </summary>
+        public Damageable Only { get; set; }
+
         /// <summary>0 when tracking starts, 1 once the lock is complete.</summary>
         public float LockProgress01 => Candidate != null ? _progress : 0f;
 
         Damageable _self;
         MechController _controller;
+        MechBlind _blind;
         float _progress;
         bool _focused;
         readonly List<Damageable> _candidates = new List<Damageable>();
@@ -56,16 +64,30 @@ namespace Mech
         {
             _self = GetComponent<Damageable>();
             _controller = GetComponent<MechController>();
+            _blind = GetComponent<MechBlind>();
         }
 
         void OnDisable() => Track(null);
 
+        /// <summary>Blinded by a flashbang: nothing can be tracked or locked until the sight comes back.</summary>
+        bool IsBlinded => _blind != null && _blind.IsBlinded;
+
         void Update()
         {
-            if (Candidate != null && !IsStillValid(Candidate)) Track(null);
+            if (IsBlinded)
+            {
+                Track(null);
+                return;
+            }
+
+            if (Candidate != null && (!IsStillValid(Candidate) || (Only != null && Candidate != Only))) Track(null);
             if (input != null && input.LockReleasePressed) _focused = false;
 
-            if (input != null && input.LockPressed)
+            if (input != null && input.AutoLockPressed)
+            {
+                LockNow();
+            }
+            else if (input != null && input.LockPressed)
             {
                 Damageable target = NextNearest();
                 if (target != null)
@@ -83,6 +105,65 @@ namespace Mech
 
             if (Candidate != null && _progress < 1f)
                 _progress = lockOnSeconds > 0f ? Mathf.Min(1f, _progress + Time.deltaTime / lockOnSeconds) : 1f;
+        }
+
+        /// <summary>
+        /// Locks on at once, without the wait. Takes the target on screen that is closest to the aim point in
+        /// the middle of the view. With no target on screen it takes the one closest to the mech instead,
+        /// wherever it is, and turns the view to it the way the lock button does. Null, and nothing changes,
+        /// when there is no target at all.
+        /// </summary>
+        public Damageable LockNow()
+        {
+            if (!isActiveAndEnabled || IsBlinded) return null;
+
+            Damageable target = NearestToAim();
+            bool offScreen = target == null;
+            if (offScreen)
+            {
+                Collect(true);
+                if (_candidates.Count == 0) return null;
+                target = _candidates[0];
+            }
+
+            bool keepFocus = _focused && target == Candidate;
+            Track(target);
+            _focused = offScreen || keepFocus;
+            _progress = 1f;
+            if (offScreen && _controller != null) _controller.Face(target.AimPoint - transform.position, 0.5f);
+            return target;
+        }
+
+        /// <summary>
+        /// The target on screen, in range and in sight, with the smallest angle to the aim point. How far it is
+        /// from the mech plays no part.
+        /// </summary>
+        Damageable NearestToAim()
+        {
+            Vector3 origin = view != null ? view.position : Eye;
+            Vector3 forward = view != null ? view.forward : transform.forward;
+
+            Damageable best = null;
+            float bestAngle = float.MaxValue;
+            var all = Damageable.Active;
+            for (int i = 0; i < all.Count; i++)
+            {
+                Vector3 aim = all[i].AimPoint;
+                float angle = Vector3.Angle(forward, aim - origin);
+                if (angle >= bestAngle || !IsOnScreen(aim, angle) || Nearness(all[i]) < 0f) continue;
+                best = all[i];
+                bestAngle = angle;
+            }
+
+            return best;
+        }
+
+        /// <summary>Inside the picture of the view's camera. A view without a camera uses the acquire cone.</summary>
+        bool IsOnScreen(Vector3 point, float angleOffAim)
+        {
+            if (view == null || !view.TryGetComponent(out Camera viewCamera)) return angleOffAim <= acquireConeDegrees;
+            Vector3 onScreen = viewCamera.WorldToViewportPoint(point);
+            return onScreen.z > 0f && onScreen.x >= 0f && onScreen.x <= 1f && onScreen.y >= 0f && onScreen.y <= 1f;
         }
 
         /// <summary>Starts tracking a target from scratch. Keeps the progress when the target does not change.</summary>
@@ -158,6 +239,7 @@ namespace Mech
         {
             if (candidate == _self || !candidate.CanBeTargeted) return -1f;
             if (_self != null && candidate.team == _self.team) return -1f;
+            if (Only != null && candidate != Only) return -1f;
 
             Vector3 eye = Eye;
             Vector3 aim = candidate.AimPoint;
@@ -171,6 +253,7 @@ namespace Mech
         {
             if (candidate == _self || !candidate.CanBeTargeted) return -1f;
             if (_self != null && candidate.team == _self.team) return -1f;
+            if (Only != null && candidate != Only) return -1f;
 
             Vector3 eye = Eye;
             Vector3 aim = candidate.AimPoint;

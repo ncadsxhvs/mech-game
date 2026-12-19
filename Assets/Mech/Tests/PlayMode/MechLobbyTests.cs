@@ -30,17 +30,19 @@ namespace Mech.Tests
         public IEnumerator SetUp()
         {
             MechSession.SaveKey = TestSaveKey;
-            PlayerPrefs.DeleteKey(TestSaveKey);
+            MechSession.DeleteSaved();
             MechSession.Choice = null;
+            MechSession.Teams = null;
             yield return LoadLobby();
         }
 
         [TearDown]
         public void TearDown()
         {
-            PlayerPrefs.DeleteKey(TestSaveKey);
+            MechSession.DeleteSaved();
             MechSession.SaveKey = MechSession.DefaultSaveKey;
             MechSession.Choice = null;
+            MechSession.Teams = null;
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
         }
@@ -102,6 +104,9 @@ namespace Mech.Tests
             Assert.AreEqual(3, _lobby.typeButtons.Length);
             Assert.AreEqual(4, _lobby.skinButtons.Length);
             Assert.AreEqual(3, _lobby.specialButtons.Length);
+            Assert.AreEqual(3, _lobby.itemButtons.Length);
+            Assert.AreEqual("item.stealth", _lobby.Choice.item);
+            Assert.AreEqual("item.stealth", _lobby.items.Item.id);
             CollectionAssert.AreEqual(new[] { "RIFLE", "LONG SWORD", "SHORT SWORD", "SNIPER", "BAZOOKA" },
                 _lobby.slotNames.Select(label => label.text).ToArray());
             Assert.AreEqual("SHOOTER", _lobby.detailTitle.text);
@@ -170,6 +175,34 @@ namespace Mech.Tests
             Assert.IsTrue(_lobby.skinner.visorParts.All(part => part.sharedMaterial == crimson.visor));
             Assert.IsFalse(_lobby.skinner.crests[0].activeSelf, "The fin is still on a horned skin");
             Assert.IsTrue(_lobby.skinner.crests[1].activeSelf);
+        }
+
+        [UnityTest]
+        public IEnumerator ClickingABody_SwapsTheMechsShapeAndKeepsItsSkin()
+        {
+            Assert.AreEqual(4, _lobby.bodyButtons.Length);
+            Assert.AreEqual("body.vanguard", _lobby.body.Current);
+            Assert.AreEqual(_lobby.selectedColor, _lobby.bodyButtons[0].image.color);
+
+            MechSkinEntry crimson = _lobby.skinner.Find("skin.crimson");
+            Click(_lobby.skinButtons[2]);
+            yield return null;
+            Click(_lobby.bodyButtons[3]);          // reaper
+            yield return null;
+
+            Assert.AreEqual("body.reaper", _lobby.Choice.body);
+            Assert.AreEqual("body.reaper", _lobby.body.Current);
+            Assert.AreEqual("REAPER", _lobby.detailTitle.text);
+            Assert.AreEqual(_lobby.selectedColor, _lobby.bodyButtons[3].image.color);
+            Assert.AreEqual(_lobby.idleColor, _lobby.bodyButtons[0].image.color, "Only one body is worn");
+            foreach (MechBodyEntry entry in _lobby.body.bodies)
+                Assert.AreEqual(entry.id == "body.reaper", entry.root.activeInHierarchy, entry.name);
+
+            SkinnedMeshRenderer[] meshes = _lobby.body.Find("body.reaper").root.GetComponentsInChildren<SkinnedMeshRenderer>();
+            Assert.IsNotEmpty(meshes);
+            Assert.IsTrue(meshes.Any(mesh => mesh.sharedMaterial == crimson.armor), "The new body should wear the skin");
+            Assert.AreEqual("skin.crimson", _lobby.skinner.Current);
+            Assert.AreEqual("body.reaper", MechSession.LoadSaved().body, "The pick should be remembered");
         }
 
         [UnityTest]
@@ -245,6 +278,28 @@ namespace Mech.Tests
         }
 
         [UnityTest]
+        public IEnumerator ClickingAnItem_MakesItTheOneItemCarried()
+        {
+            Click(_lobby.itemButtons[2]);          // regenerator
+            yield return null;
+            Assert.AreEqual("item.regenerator", _lobby.Choice.item);
+            Assert.AreEqual("item.regenerator", _lobby.items.Item.id);
+            Assert.AreEqual("REGENERATOR", _lobby.detailTitle.text);
+            StringAssert.Contains("Carried  2", _lobby.detailBody.text);
+            StringAssert.Contains("Cooldown  20 s", _lobby.detailBody.text);
+            StringAssert.Contains("Repairs 50%", _lobby.detailBody.text);
+            Assert.AreEqual(_lobby.selectedColor, _lobby.itemButtons[2].image.color);
+            Assert.AreEqual(_lobby.idleColor, _lobby.itemButtons[0].image.color, "Only one item is carried");
+
+            Click(_lobby.itemButtons[1]);          // flashbang
+            yield return null;
+            Assert.AreEqual("item.flashbang", _lobby.Choice.item);
+            Assert.AreEqual(_lobby.idleColor, _lobby.itemButtons[2].image.color);
+            StringAssert.Contains("Carried  3", _lobby.detailBody.text);
+            Assert.AreEqual("item.flashbang", MechSession.LoadSaved().item, "The pick should be remembered");
+        }
+
+        [UnityTest]
         public IEnumerator TheMechOnShow_TurnsAndStaysPut()
         {
             Transform mech = _lobby.turntable;
@@ -260,7 +315,7 @@ namespace Mech.Tests
         {
             Canvas.ForceUpdateCanvases();
             var corners = new Vector3[4];
-            ((RectTransform)_lobby.transform.Find("ChoicesBacking")).GetWorldCorners(corners);
+            ((RectTransform)_lobby.transform.Find("Hangar/ChoicesBacking")).GetWorldCorners(corners);
             float menuRight = corners[2].x;
             ((RectTransform)_lobby.transform.Find("DetailsBacking")).GetWorldCorners(corners);
             float detailsLeft = corners[0].x;
@@ -279,8 +334,12 @@ namespace Mech.Tests
         {
             Click(_lobby.typeButtons[2]);          // support
             Click(_lobby.skinButtons[3]);          // navy
+            Click(_lobby.bodyButtons[2]);          // seraph
             Click(_lobby.specialButtons[0]);       // blade rush
             Click(_lobby.slotNext[3]);             // sniper -> jammer
+            Click(_lobby.itemButtons[2]);          // regenerator
+            yield return null;
+            Click(_lobby.teamsButton);
             yield return null;
             Click(_lobby.launchButton);
 
@@ -296,6 +355,8 @@ namespace Mech.Tests
             Assert.AreEqual(170f, player.GetComponent<Damageable>().maxHealth);
             Assert.AreEqual(170f, player.GetComponent<Damageable>().Health);
             Assert.AreEqual("skin.navy", player.GetComponent<MechSkinner>().Current);
+            Assert.AreEqual("body.seraph", player.GetComponent<MechBody>().Current);
+            Assert.IsTrue(player.GetComponent<MechBody>().Find("body.seraph").root.activeInHierarchy);
             Assert.AreEqual(SpecialMove.BladeRush, player.GetComponent<MechSpecial>().move);
             CollectionAssert.AreEqual(
                 new[] { "gun.rifle", "sword.long", "sword.short", "gun.jammer", "gun.bazooka" },
@@ -304,13 +365,197 @@ namespace Mech.Tests
             // The bot is not touched by the pilot's choice.
             GameObject bot = GameObject.Find("BotMech");
             Assert.AreEqual("skin.dark", bot.GetComponent<MechSkinner>().Current);
+            Assert.AreEqual("body.vanguard", bot.GetComponent<MechBody>().Current, "The bot keeps the standard body");
             Assert.AreEqual(MechType.Shooter, bot.GetComponent<MechTypeKit>().Current);
+
+            // Nobody touched the teams, so it is the pilot against the one bot.
+            var match = UnityEngine.Object.FindAnyObjectByType<MechMatch>();
+            Assert.IsNotNull(match, "The battle has no match");
+            Assert.AreEqual(1, match.BlueCount);
+            Assert.AreEqual(1, match.RedCount);
 
             // The HUD shows the loadout that was picked.
             var hud = UnityEngine.Object.FindAnyObjectByType<MechHud>();
             Assert.IsNotNull(hud);
             yield return null;
             StringAssert.Contains("SUPPORT", hud.typeText.text);
+
+            // The one item that was picked is the one carried, and the HUD says so.
+            var items = player.GetComponent<MechItems>();
+            Assert.AreEqual("item.regenerator", items.Item.id);
+            Assert.AreEqual(items.Item.carryLimit, items.Item.Count);
+            Assert.AreEqual("REGENERATOR", hud.itemName.text);
+            Assert.AreEqual("x2", hud.itemCount.text);
+        }
+
+        /// <summary>No label that is on screen right now is too long or too tall for its box.</summary>
+        void AssertEverythingFits()
+        {
+            Canvas.ForceUpdateCanvases();
+            foreach (TMP_Text label in _lobby.GetComponentsInChildren<TMP_Text>())
+            {
+                label.ForceMeshUpdate();
+                Assert.IsFalse(label.isTextOverflowing, $"{label.transform.parent.name}/{label.name} overflows: {label.text}");
+                Assert.LessOrEqual(label.preferredHeight, label.rectTransform.rect.height + 0.5f,
+                    $"{label.transform.parent.name}/{label.name} is too tall for its box: {label.text}");
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator TeamsPage_PutsBotsInSeatsAndTakesThemOut()
+        {
+            Assert.IsFalse(_lobby.ShowingTeams);
+            Assert.IsTrue(_lobby.hangarPage.activeSelf);
+            Assert.IsFalse(_lobby.teamsPage.activeSelf, "The lobby should open in the hangar");
+            Assert.AreEqual("HANGAR", _lobby.title.text);
+
+            Click(_lobby.typeButtons[0]);          // melee
+            yield return null;
+            Click(_lobby.teamsButton);
+            yield return null;
+
+            Assert.IsTrue(_lobby.ShowingTeams);
+            Assert.IsFalse(_lobby.hangarPage.activeSelf, "The hangar is still up behind the teams");
+            Assert.IsTrue(_lobby.teamsPage.activeSelf);
+            Assert.AreEqual("TEAMS", _lobby.title.text);
+            Assert.AreEqual(2, _lobby.blueSeats.Length);
+            Assert.AreEqual(3, _lobby.redSeats.Length);
+            Assert.AreEqual("YOU  -  MELEE", _lobby.pilotSeat.text);
+            // One bot to fight, unless the pilot asks for more.
+            Assert.AreEqual("1 VS 1", _lobby.detailTitle.text);
+            Assert.AreEqual(_lobby.selectedColor, _lobby.redSeats[0].image.color);
+            Assert.AreEqual(_lobby.idleColor, _lobby.redSeats[1].image.color);
+            Assert.AreEqual(_lobby.idleColor, _lobby.blueSeats[0].image.color);
+            AssertEverythingFits();
+
+            Click(_lobby.blueSeats[0]);
+            Click(_lobby.blueSeats[1]);
+            Click(_lobby.redSeats[1]);
+            Click(_lobby.redSeats[2]);
+            yield return null;
+            Assert.AreEqual("3 VS 3", _lobby.detailTitle.text);
+            StringAssert.Contains("you and 2 bots", _lobby.detailBody.text);
+            StringAssert.Contains("Red: 3 bots", _lobby.detailBody.text);
+            Assert.AreEqual(_lobby.selectedColor, _lobby.blueSeats[1].image.color);
+            StringAssert.StartsWith("BOT", _lobby.blueSeats[1].GetComponentInChildren<TMP_Text>().text);
+            AssertEverythingFits();
+
+            // A second click takes the bot out again. The red team can be left empty altogether.
+            Click(_lobby.blueSeats[0]);
+            Click(_lobby.redSeats[0]);
+            Click(_lobby.redSeats[1]);
+            Click(_lobby.redSeats[2]);
+            yield return null;
+            Assert.AreEqual("2 VS 0", _lobby.detailTitle.text);
+            StringAssert.StartsWith("EMPTY", _lobby.blueSeats[0].GetComponentInChildren<TMP_Text>().text);
+            Assert.AreEqual(_lobby.idleColor, _lobby.redSeats[0].image.color);
+            AssertEverythingFits();
+            CollectionAssert.AreEqual(new[] { false, true }, _lobby.Teams.blueBots);
+            CollectionAssert.AreEqual(new[] { false, false, false }, _lobby.Teams.redBots);
+
+            // Back in the hangar the mech is still what was picked.
+            Click(_lobby.backButton);
+            yield return null;
+            Assert.IsFalse(_lobby.ShowingTeams);
+            Assert.IsTrue(_lobby.hangarPage.activeSelf);
+            Assert.IsFalse(_lobby.teamsPage.activeSelf);
+            Assert.AreEqual("HANGAR", _lobby.title.text);
+            Assert.AreEqual("MELEE", _lobby.detailTitle.text);
+            AssertEverythingFits();
+
+            // A fresh start of the game remembers the seats.
+            MechSession.Choice = null;
+            MechSession.Teams = null;
+            yield return LoadLobby();
+            CollectionAssert.AreEqual(new[] { false, true }, _lobby.Teams.blueBots);
+            CollectionAssert.AreEqual(new[] { false, false, false }, _lobby.Teams.redBots);
+        }
+
+        [UnityTest]
+        public IEnumerator PickingTheDesert_LaunchesIntoTheDesert()
+        {
+            Click(_lobby.teamsButton);
+            yield return null;
+            Assert.AreEqual(MechMaps.All.Length, _lobby.mapButtons.Length);
+            Assert.AreEqual("map.city", _lobby.Teams.map);
+            Assert.AreEqual(_lobby.selectedColor, _lobby.mapButtons[0].image.color);
+            StringAssert.Contains("Neon City", _lobby.detailBody.text);
+
+            Click(_lobby.mapButtons[1]);
+            yield return null;
+            Assert.AreEqual("map.desert", _lobby.Teams.map);
+            Assert.AreEqual(_lobby.selectedColor, _lobby.mapButtons[1].image.color);
+            Assert.AreEqual(_lobby.idleColor, _lobby.mapButtons[0].image.color, "Only one map is picked");
+            StringAssert.Contains("Dune Sea", _lobby.detailBody.text);
+            AssertEverythingFits();
+            Assert.AreEqual("map.desert", MechSession.LoadSavedTeams().map, "The pick should be remembered");
+
+            // Every button on both pages clicks.
+            Assert.IsNotNull(_lobby.clickSound);
+            Assert.IsNotNull(_lobby.uiAudio);
+            Assert.IsTrue(_lobby.uiAudio.loop, "The hangar music stops after one play");
+
+            Click(_lobby.launchButton);
+            yield return Until(() => SceneManager.GetActiveScene().name == "MechDesert", 10f,
+                "Launch did not load the desert");
+            yield return null;
+            yield return null;
+            GameObject player = GameObject.Find("PlayerMech");
+            Assert.IsNotNull(player);
+            player.GetComponent<MechInput>().readFromDevices = false;
+            Assert.IsNotNull(GameObject.Find("Desert"));
+        }
+
+        [UnityTest]
+        public IEnumerator Launch_WithEverySeatTaken_IsThreeAgainstThree()
+        {
+            Click(_lobby.teamsButton);
+            yield return null;
+            Click(_lobby.blueSeats[0]);
+            Click(_lobby.blueSeats[1]);
+            Click(_lobby.redSeats[1]);
+            Click(_lobby.redSeats[2]);
+            yield return null;
+            Click(_lobby.launchButton);
+
+            yield return Until(() => SceneManager.GetActiveScene().name == "MechPrototype", 10f,
+                "Launch did not load the battle");
+            yield return null;
+            yield return null;
+
+            GameObject player = GameObject.Find("PlayerMech");
+            Assert.IsNotNull(player);
+            player.GetComponent<MechInput>().readFromDevices = false;
+
+            var match = UnityEngine.Object.FindAnyObjectByType<MechMatch>();
+            Assert.IsNotNull(match, "The battle has no match");
+            Assert.AreEqual(3, match.BlueCount);
+            Assert.AreEqual(3, match.RedCount);
+            foreach (Damageable bot in match.blueBots)
+            {
+                Assert.IsTrue(bot.isActiveAndEnabled, $"{bot.name} is not in the fight");
+                Assert.AreEqual(Team.Blue, bot.team, bot.name);
+                Assert.AreEqual("skin.navy", bot.GetComponent<MechSkinner>().Current, $"{bot.name} should wear the ally colours");
+                Assert.IsFalse(bot.GetComponent<MechInput>().readFromDevices, $"{bot.name} listens to the pilot's devices");
+            }
+
+            foreach (Damageable bot in match.redBots)
+            {
+                Assert.IsTrue(bot.isActiveAndEnabled, $"{bot.name} is not in the fight");
+                Assert.AreEqual(Team.Red, bot.team, bot.name);
+            }
+
+            // No two mechs of a team stand on the same spot.
+            Damageable[] everyone = match.blueBots.Concat(match.redBots).Append(match.player).ToArray();
+            for (int a = 0; a < everyone.Length; a++)
+                for (int b = a + 1; b < everyone.Length; b++)
+                    Assert.Greater(Vector3.Distance(everyone[a].transform.position, everyone[b].transform.position), 2f,
+                        $"{everyone[a].name} and {everyone[b].name} start on top of each other");
+
+            var teamHud = UnityEngine.Object.FindAnyObjectByType<TeamHud>();
+            Assert.IsNotNull(teamHud);
+            yield return null;
+            Assert.AreEqual("3 VS 3", teamHud.sizes.text);
         }
 
         [UnityTest]

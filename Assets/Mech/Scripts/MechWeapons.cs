@@ -49,13 +49,13 @@ namespace Mech
         public float boostDrain;
         [Tooltip("How hard firing kicks the camera of the mech that fires.")]
         public float recoilShake;
+        [Tooltip("Heard every time the gun fires.")]
+        public AudioClip fireSound;
 
         [Header("Sword")]
         [Tooltip("How far from the middle of the mech the blade connects.")]
         public float reach = 4f;
-        [Tooltip("How far away a locked target can be for a swing to dash to it.")]
-        public float lungeRange = 10f;
-        [Tooltip("Distance from the target at which a lunge stops. Has to be inside the reach.")]
+        [Tooltip("Distance from the target at which the dash of a swing stops. Has to be inside the reach.")]
         public float lungeStopDistance = 1.8f;
         [Tooltip("Blade under the blade pivot that is swept during a swing.")]
         public GameObject swingBlade;
@@ -75,7 +75,8 @@ namespace Mech
 
     /// <summary>
     /// The mech's loadout. Only the selected weapon can be used: a gun fires while the attack button is held or
-    /// once per press, a sword swings a three hit combo on each press.
+    /// once per press, a sword swings a three hit combo on each press. A swing dashes to the locked target
+    /// before the blade comes down. With nothing locked it swings on the spot.
     /// </summary>
     public sealed class MechWeapons : MonoBehaviour
     {
@@ -113,11 +114,15 @@ namespace Mech
         public float comboRecovery = 0.3f;
         [Tooltip("Half angle of the arc in front of the mech that a swing covers.")]
         public float meleeArcDegrees = 75f;
+        [Tooltip("Speed of the dash a swing makes to its target.")]
         public float lungeSpeed = 26f;
-        [Tooltip("Scales how far away a sword's dash to its target can start. The melee type reaches further.")]
-        public float lungeRangeScale = 1f;
+        [Tooltip("Longest a swing dashes after its target before the blade comes down anyway. Set by the mech type.")]
+        public float dashSeconds = 1.5f;
 
+        /// <summary>True from the press of the button to the end of the cut, the dash to the target included.</summary>
         public bool IsSwinging { get; private set; }
+        /// <summary>The swing in progress is still closing in on its target.</summary>
+        public bool IsMeleeDashing { get; private set; }
         /// <summary>Index of the swing in progress or last finished, -1 when the combo is reset.</summary>
         public int ComboIndex { get; private set; } = -1;
 
@@ -129,6 +134,8 @@ namespace Mech
         /// <summary>The mech was handed a different set of weapons.</summary>
         public event Action LoadoutChanged;
         public event Action ShotFired;
+        /// <summary>A sword swing began. The number is its place in the combo, from zero.</summary>
+        public event Action<int> SwingStarted;
         public event Action<int> MeleeConnected;
 
         float _swingStartedAt;
@@ -140,6 +147,8 @@ namespace Mech
         bool _nextSwingQueued;
         float _comboExpiresAt;
         float _meleeReadyAt;
+        Damageable _dashTarget;
+        float _dashEndsAt;
 
         readonly Collider[] _overlaps = new Collider[32];
         static readonly RaycastHit[] s_Hits = new RaycastHit[16];
@@ -202,6 +211,9 @@ namespace Mech
         /// <summary>Destroyed, knocked down or switched off mid swing: no blade left out, no combo half finished.</summary>
         void CancelSwing()
         {
+            if (IsMeleeDashing && controller != null) controller.StopLunge();
+            IsMeleeDashing = false;
+            _dashTarget = null;
             IsSwinging = false;
             _nextSwingQueued = false;
             ComboIndex = -1;
@@ -397,7 +409,8 @@ namespace Mech
 
             if (!IsSwinging) return;
 
-            if (!_swingHitDone && Time.time >= _swingHitAt)
+            if (IsMeleeDashing) UpdateDash();
+            if (!IsMeleeDashing && !_swingHitDone && Time.time >= _swingHitAt)
             {
                 _swingHitDone = true;
                 ResolveHit();
@@ -418,31 +431,75 @@ namespace Mech
         {
             ComboIndex = index;
             IsSwinging = true;
+            SwingStarted?.Invoke(index);
             _swingHitDone = false;
             _nextSwingQueued = false;
             _swingStartedAt = Time.time;
 
-            WeaponSlot sword = Selected;
-            float lungeTime = 0f;
+            // Without a locked target the swing is made where the mech stands.
             Damageable target = targeting != null ? targeting.Current : null;
             if (target != null && controller != null)
             {
-                Vector3 toTarget = target.AimPoint - (transform.position + Vector3.up * target.aimOffset.y);
-                float distance = toTarget.magnitude;
+                Vector3 toTarget = ToTarget(target);
                 controller.Face(toTarget, hitDelay + followThrough + 0.2f);
-                if (distance > sword.lungeStopDistance && distance <= sword.lungeRange * lungeRangeScale)
+                if (dashSeconds > 0f && toTarget.magnitude > Selected.lungeStopDistance)
                 {
-                    lungeTime = (distance - sword.lungeStopDistance) / lungeSpeed;
-                    controller.Lunge(toTarget / distance * lungeSpeed, lungeTime);
+                    IsMeleeDashing = true;
+                    _dashTarget = target;
+                    _dashEndsAt = Time.time + dashSeconds;
                 }
             }
 
-            _swingHitAt = Time.time + lungeTime + hitDelay;
-            _swingEndsAt = _swingHitAt + followThrough;
-            if (controller != null) controller.LockControl(_swingEndsAt - Time.time);
+            // Until the dash is over the cut is timed as if it took all the time it may.
+            ScheduleCut(IsMeleeDashing ? _dashEndsAt : Time.time);
+            if (!IsMeleeDashing && controller != null) controller.LockControl(hitDelay + followThrough);
             if (bladePivot != null) bladePivot.gameObject.SetActive(true);
             ShowSelected();
+            if (IsMeleeDashing) UpdateDash();
             AnimateBlade();
+        }
+
+        /// <summary>From the mech to its target, measured at the height the target is aimed at.</summary>
+        Vector3 ToTarget(Damageable target) =>
+            target.AimPoint - (transform.position + Vector3.up * target.aimOffset.y);
+
+        /// <summary>Times the cut itself: the blade connects a moment after the given time.</summary>
+        void ScheduleCut(float from)
+        {
+            _swingHitAt = from + hitDelay;
+            _swingEndsAt = _swingHitAt + followThrough;
+        }
+
+        /// <summary>
+        /// Chases the target of the swing, wherever it moves, until the mech is close enough to cut, the dash
+        /// time runs out or the target is gone. Then the blade comes down.
+        /// </summary>
+        void UpdateDash()
+        {
+            float timeLeft = _dashEndsAt - Time.time;
+            bool chasing = timeLeft > 0f && controller != null && _dashTarget != null && _dashTarget.CanBeTargeted;
+            Vector3 toTarget = chasing ? ToTarget(_dashTarget) : Vector3.zero;
+            float remaining = toTarget.magnitude - Selected.lungeStopDistance;
+
+            if (!chasing || remaining <= 0.02f)
+            {
+                IsMeleeDashing = false;
+                _dashTarget = null;
+                if (controller != null)
+                {
+                    controller.StopLunge();
+                    controller.LockControl(hitDelay + followThrough);
+                    if (chasing) controller.Face(toTarget, hitDelay + followThrough + 0.2f);
+                }
+
+                ScheduleCut(Time.time);
+                return;
+            }
+
+            // Slows into the last step so the dash ends at the stop distance and not past it.
+            float speed = Mathf.Min(lungeSpeed, remaining / Mathf.Max(Time.deltaTime, 0.001f));
+            controller.Lunge(toTarget.normalized * speed, timeLeft);
+            controller.Face(toTarget, 0.3f);
         }
 
         void ResolveHit()
@@ -510,7 +567,7 @@ namespace Mech
             if (bladePivot == null) return;
             float duration = Mathf.Max(0.01f, _swingEndsAt - _swingStartedAt);
             float t = Mathf.Clamp01((Time.time - _swingStartedAt) / duration);
-            // Hold the wind-up pose during a lunge, then sweep fast through the hit.
+            // Hold the wind-up pose during the dash, then sweep fast through the hit.
             float windup = Mathf.Max(0f, _swingHitAt - hitDelay - _swingStartedAt) / duration;
             float sweep = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(windup, 1f, t));
 

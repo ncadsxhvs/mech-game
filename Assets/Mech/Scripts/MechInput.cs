@@ -22,6 +22,8 @@ namespace Mech
 
         [Tooltip("Lock and hide the cursor while playing. Esc releases it, a click captures it again.")]
         public bool captureCursor = true;
+        [Tooltip("How long the auto lock button has to be held before it locks on. A shorter press does nothing.")]
+        public float autoLockHoldSeconds = 0.35f;
 
         /// <summary>Movement intent, x = strafe, y = forward, magnitude at most 1.</summary>
         public Vector2 Move { get; set; }
@@ -32,11 +34,15 @@ namespace Mech
         public bool JumpHeld { get; set; }
         public bool BoostHeld { get; set; }
         public bool FireHeld { get; set; }
+        /// <summary>The auto lock button is down. Holding it for <see cref="autoLockHoldSeconds"/> locks on.</summary>
+        public bool AutoLockHeld { get; set; }
 
         /// <summary>True only during the frame the button went down.</summary>
         public bool JumpPressed { get; private set; }
         public bool MeleePressed { get; private set; }
         public bool LockPressed { get; private set; }
+        /// <summary>True for the one frame in which the auto lock button has been held long enough.</summary>
+        public bool AutoLockPressed { get; private set; }
         public bool LockReleasePressed { get; private set; }
         public bool SpecialPressed { get; private set; }
 
@@ -54,13 +60,21 @@ namespace Mech
         /// <summary>+1 or -1 during the frame the next or previous mech type was asked for, otherwise 0.</summary>
         public int TypeCycle { get; private set; }
 
+        /// <summary>The key that uses the special item was pressed this frame.</summary>
+        public bool ItemPressed { get; private set; }
+
         /// <summary>Number keys that pick a weapon slot directly.</summary>
         public const int WeaponSlotKeys = 5;
 
         InputAction _move, _lookMouse, _lookStick, _jump, _boost, _fire, _melee, _lock, _lockRelease, _release, _special;
+        InputAction _autoLock;
+        float _autoLockHeldFor;
+        bool _autoLockFired;
         InputAction _weaponNext, _weaponPrevious;
         InputAction _typeNext, _typePrevious;
         InputAction[] _weaponSlots;
+        InputAction _item;
+        bool _queuedItem;
         InputAction[] _types;
         InputAction[] _actions;
         bool _queuedJump, _queuedMelee, _queuedLock, _queuedLockRelease, _queuedSpecial;
@@ -73,6 +87,7 @@ namespace Mech
         public void QueueLockRelease() => _queuedLockRelease = true;
         public void QueueSpecial() => _queuedSpecial = true;
         public void QueueWeapon(int slot) => _queuedWeapon = slot;
+        public void QueueItem() => _queuedItem = true;
         public void QueueWeaponCycle(int direction) => _queuedCycle = direction;
         public void QueueType(int index) => _queuedType = index;
         public void QueueTypeCycle(int direction) => _queuedTypeCycle = direction;
@@ -93,7 +108,8 @@ namespace Mech
             _jump = Button("Jump", "<Keyboard>/space", "<Gamepad>/buttonSouth");
             _boost = Button("Boost", "<Keyboard>/leftShift", "<Gamepad>/leftTrigger");
             _fire = Button("Fire", "<Mouse>/leftButton", "<Gamepad>/rightTrigger");
-            _melee = Button("Melee", "<Mouse>/rightButton", "<Keyboard>/f", "<Gamepad>/buttonWest");
+            _melee = Button("Melee", "<Keyboard>/f", "<Gamepad>/buttonWest");
+            _autoLock = Button("AutoLock", "<Mouse>/rightButton", "<Gamepad>/leftShoulder");
             _lock = Button("LockOn", "<Keyboard>/tab", "<Gamepad>/rightStickPress");
             _lockRelease = Button("LockRelease", "<Keyboard>/q", "<Gamepad>/leftStickPress");
             _release = Button("ReleaseCursor", "<Keyboard>/escape");
@@ -105,6 +121,8 @@ namespace Mech
             for (int i = 0; i < WeaponSlotKeys; i++)
                 _weaponSlots[i] = Button($"Weapon{i + 1}", $"<Keyboard>/{i + 1}");
 
+            _item = Button("Item", "<Keyboard>/z", "<Gamepad>/rightShoulder");
+
             // F1 to F3 pick a mech type, in the order of MechTypes.Playable.
             _typeNext = Button("TypeNext", "<Gamepad>/dpad/up");
             _typePrevious = Button("TypePrevious", "<Gamepad>/dpad/down");
@@ -115,9 +133,10 @@ namespace Mech
             var actions = new System.Collections.Generic.List<InputAction>
             {
                 _move, _lookMouse, _lookStick, _jump, _boost, _fire, _melee, _lock, _lockRelease, _release, _special,
-                _weaponNext, _weaponPrevious, _typeNext, _typePrevious,
+                _autoLock, _weaponNext, _weaponPrevious, _typeNext, _typePrevious,
             };
             actions.AddRange(_weaponSlots);
+            actions.Add(_item);
             actions.AddRange(_types);
             _actions = actions.ToArray();
         }
@@ -154,11 +173,14 @@ namespace Mech
             MeleePressed = _queuedMelee;
             LockPressed = _queuedLock;
             LockReleasePressed = _queuedLockRelease;
+            AutoLockPressed = LongPress(AutoLockHeld);
             _queuedLockRelease = false;
             SpecialPressed = _queuedSpecial;
             _queuedSpecial = false;
             WeaponPressed = _queuedWeapon;
             WeaponCycle = _queuedCycle;
+            ItemPressed = _queuedItem;
+            _queuedItem = false;
             _queuedJump = _queuedMelee = _queuedLock = false;
             _queuedWeapon = -1;
             _queuedCycle = 0;
@@ -167,6 +189,22 @@ namespace Mech
             TypeCycle = _queuedTypeCycle;
             _queuedType = -1;
             _queuedTypeCycle = 0;
+        }
+
+        /// <summary>Fires once per press, at the moment the button has been down for the hold time.</summary>
+        bool LongPress(bool held)
+        {
+            if (!held)
+            {
+                _autoLockHeldFor = 0f;
+                _autoLockFired = false;
+                return false;
+            }
+
+            _autoLockHeldFor += Time.unscaledDeltaTime;
+            if (_autoLockFired || _autoLockHeldFor < autoLockHoldSeconds) return false;
+            _autoLockFired = true;
+            return true;
         }
 
         void ReadDevices()
@@ -185,6 +223,7 @@ namespace Mech
                     Move = Vector2.ClampMagnitude(_move.ReadValue<Vector2>(), 1f);
                     LookDelta = Vector2.zero;
                     FireHeld = false;
+                    AutoLockHeld = false;
                     return;
                 }
 
@@ -200,6 +239,7 @@ namespace Mech
             JumpHeld = _jump.IsPressed();
             BoostHeld = _boost.IsPressed();
             FireHeld = mouseActive && _fire.IsPressed();
+            AutoLockHeld = mouseActive && _autoLock.IsPressed();
 
             if (_jump.WasPressedThisFrame()) _queuedJump = true;
             if (mouseActive && _melee.WasPressedThisFrame()) _queuedMelee = true;
@@ -211,6 +251,8 @@ namespace Mech
                 if (_weaponSlots[i].WasPressedThisFrame()) _queuedWeapon = i;
             if (_weaponNext.WasPressedThisFrame()) _queuedCycle = 1;
             if (_weaponPrevious.WasPressedThisFrame()) _queuedCycle = -1;
+
+            if (mouseActive && _item.WasPressedThisFrame()) _queuedItem = true;
 
             for (int i = 0; i < _types.Length; i++)
                 if (_types[i].WasPressedThisFrame()) _queuedType = i;

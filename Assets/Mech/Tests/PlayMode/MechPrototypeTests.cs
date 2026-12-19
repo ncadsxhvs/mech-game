@@ -1,6 +1,8 @@
 using System;
 using System.Collections;
+using System.Linq;
 using NUnit.Framework;
+using TMPro;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
@@ -63,7 +65,7 @@ namespace Mech.Tests
         {
             _input.Move = Vector2.zero;
             _input.LookDelta = Vector2.zero;
-            _input.JumpHeld = _input.BoostHeld = _input.FireHeld = false;
+            _input.JumpHeld = _input.BoostHeld = _input.FireHeld = _input.AutoLockHeld = false;
         }
 
         const int Rifle = 0, LongSword = 1, ShortSword = 2, Sniper = 3, Bazooka = 4;
@@ -105,7 +107,7 @@ namespace Mech.Tests
         }
 
         [UnityTest]
-        public IEnumerator Walking_MovesAtWalkSpeedAndFacesTheMoveDirection()
+        public IEnumerator Walking_MovesAtWalkSpeedAndKeepsFacingTheAim()
         {
             Vector3 start = _player.position;
             _input.Move = Vector2.right;
@@ -114,9 +116,48 @@ namespace Mech.Tests
             Vector3 moved = _player.position - start;
             Assert.That(moved.x, Is.InRange(_controller.walkSpeed * 0.8f, _controller.walkSpeed * 1.05f));
             Assert.That(Mathf.Abs(moved.z), Is.LessThan(0.3f));
-            Assert.That(Vector3.Angle(_player.forward, Vector3.right), Is.LessThan(5f));
+            Vector3 aim = Vector3.ProjectOnPlane(Camera.main.transform.forward, Vector3.up);
+            Assert.That(Vector3.Angle(_player.forward, aim), Is.LessThan(1f),
+                "The mech should sidestep with its front to the aim, not turn the way it walks");
+            Assert.That(Vector3.Angle(aim, Vector3.forward), Is.LessThan(1f), "The test expects the view to look ahead");
             Assert.IsTrue(_controller.IsGrounded);
             Assert.That(_controller.Boost01, Is.EqualTo(1f), "Walking must not use boost");
+        }
+
+        [UnityTest]
+        public IEnumerator TheMech_AlwaysFacesTheAimStandingWalkingBackwardsAndDashing()
+        {
+            Transform view = Camera.main.transform;
+            float OffAim() => Vector3.Angle(_player.forward, Vector3.ProjectOnPlane(view.forward, Vector3.up));
+
+            // Looking around turns the mech with the view, even standing still.
+            _input.LookDelta = new Vector2(6f, -2f);
+            yield return new WaitForSeconds(0.6f);
+            _input.LookDelta = Vector2.zero;
+            yield return new WaitForSeconds(0.3f);
+            Assert.That(Vector3.Angle(view.forward, Vector3.forward), Is.GreaterThan(30f), "The view should have turned");
+            Assert.That(OffAim(), Is.LessThan(1f), "The mech should turn with the view while standing");
+            Assert.That(Vector3.Angle(_player.up, Vector3.up), Is.LessThan(0.01f), "Looking up or down must not tip the mech");
+
+            // Backing away keeps the front to the aim.
+            Vector3 start = _player.position;
+            _input.Move = Vector2.down;
+            float worst = 0f;
+            float until = Time.time + 0.6f;
+            while (Time.time < until)
+            {
+                worst = Mathf.Max(worst, OffAim());
+                yield return null;
+            }
+            Assert.That(worst, Is.LessThan(2f), "The mech must not turn round to walk backwards");
+            Assert.That(Vector3.Dot(_player.position - start, _player.forward), Is.LessThan(-2f), "It should have backed away");
+
+            // So does a boost dash to the side.
+            _input.Move = Vector2.left;
+            _input.BoostHeld = true;
+            yield return new WaitForSeconds(0.5f);
+            Assert.IsTrue(_controller.IsDashing);
+            Assert.That(OffAim(), Is.LessThan(2f), "The mech should dash sideways with its front to the aim");
         }
 
         [UnityTest]
@@ -518,6 +559,193 @@ namespace Mech.Tests
             Assert.AreEqual(-1, _weapons.ComboIndex, "The combo should reset after the finisher");
         }
 
+        /// <summary>Holds the auto lock button for long enough to lock on, then lets go.</summary>
+        IEnumerator LongPressAutoLock()
+        {
+            _input.AutoLockHeld = true;
+            yield return new WaitForSeconds(_input.autoLockHoldSeconds + 0.1f);
+            _input.AutoLockHeld = false;
+            yield return null;
+        }
+
+        void RemoveEveryTargetBut(Damageable keep)
+        {
+            foreach (Damageable unit in Damageable.Active.ToArray())
+                if (unit.transform != _player && unit != keep) unit.gameObject.SetActive(false);
+        }
+
+        [UnityTest]
+        public IEnumerator HoldingAutoLock_LocksAtOnceAndASwingDashesToTheFarTarget()
+        {
+            Damageable centre = Dummy("TargetDummy_Center");
+            RemoveEveryTargetBut(centre);
+            _controller.Teleport(new Vector3(0f, 0.05f, -14f), Quaternion.identity);
+            yield return SelectWeapon(LongSword);
+            // The ordinary lock would take its second, so keep it from ever completing.
+            _targeting.lockOnSeconds = 100f;
+            yield return new WaitForSeconds(0.2f);
+            Assert.IsNull(_targeting.Current);
+
+            // A short press is not enough.
+            _input.AutoLockHeld = true;
+            yield return new WaitForSeconds(_input.autoLockHoldSeconds * 0.4f);
+            _input.AutoLockHeld = false;
+            yield return null;
+            yield return null;
+            Assert.IsNull(_targeting.Current, "A short press of the auto lock button must not lock");
+
+            _input.AutoLockHeld = true;
+            float heldAt = Time.time;
+            yield return Until(() => _targeting.Current == centre, 1f, "Holding the auto lock button never locked");
+            Assert.That(Time.time - heldAt, Is.EqualTo(_input.autoLockHoldSeconds).Within(0.08f));
+            Assert.IsNull(_targeting.Focus, "A target on screen does not take over the camera");
+            _input.AutoLockHeld = false;
+
+            float pressedAt = Time.time;
+            _input.QueueMelee();
+            yield return Until(() => _weapons.IsSwinging, 1f, "The swing never started");
+            Assert.IsTrue(_weapons.IsMeleeDashing, "The mech should dash to a locked target out of reach");
+            yield return Until(() => _controller.IsLunging, 0.5f, "The mech never set off");
+            yield return null;
+            Assert.IsTrue(_controller.boostEffect.activeSelf, "The thrusters should burn during the dash");
+            Assert.That(_controller.Boost01, Is.EqualTo(1f), "The dash of a swing must not use boost");
+
+            yield return Until(() => !_weapons.IsMeleeDashing, 2f, "The dash never ended");
+            float distance = Vector3.Distance(_player.position, centre.transform.position);
+            Assert.That(distance, Is.InRange(1f, _weapons.Selected.lungeStopDistance + 0.6f),
+                "The dash should stop in front of the target, not short of it and not inside it");
+            Assert.That(Time.time - pressedAt, Is.LessThan(_weapons.dashSeconds),
+                "Reaching the target should end the dash before its time is up");
+            Assert.AreEqual(centre.maxHealth, centre.Health, "The blade comes down only after the dash");
+
+            yield return Until(() => !_weapons.IsSwinging, 1f, "The swing never finished");
+            Assert.That(centre.Health, Is.EqualTo(centre.maxHealth - _weapons.comboDamage[0]).Within(0.01f),
+                "The swing should connect after the dash");
+            Assert.IsFalse(_controller.IsLunging);
+        }
+
+        [UnityTest]
+        public IEnumerator HoldingAutoLock_TakesTheTargetNearestTheAimNotTheOneNearestTheMech()
+        {
+            Transform view = Camera.main.transform;
+            Damageable centre = Dummy("TargetDummy_Center");
+            Damageable beside = Dummy("TargetDummy_GroupC");
+            _controller.Teleport(new Vector3(0f, 0.05f, -25f), Quaternion.identity);
+            _targeting.lockOnSeconds = 100f;
+            yield return new WaitForSeconds(0.3f);
+
+            float AngleOff(Damageable target) => Vector3.Angle(view.forward, target.AimPoint - view.position);
+            Vector3 onScreen = view.GetComponent<Camera>().WorldToViewportPoint(beside.AimPoint);
+            Assert.That(Vector3.Distance(_player.position, beside.transform.position),
+                Is.LessThan(Vector3.Distance(_player.position, centre.transform.position) * 0.5f),
+                "The test expects the dummy off to the side to be much the nearer one");
+            Assert.That(onScreen.z > 0f && onScreen.x > 0f && onScreen.x < 1f && onScreen.y > 0f && onScreen.y < 1f,
+                "The test expects the nearer dummy to be on screen too");
+            Assert.That(AngleOff(beside), Is.GreaterThan(AngleOff(centre) + 5f),
+                "The test expects the nearer dummy to be further from the aim");
+
+            yield return LongPressAutoLock();
+            Assert.AreSame(centre, _targeting.Current, "The target nearest the aim should be locked");
+            Assert.IsNull(_targeting.Focus);
+        }
+
+        [UnityTest]
+        public IEnumerator HoldingAutoLock_WithNoTargetOnScreenTakesTheOneNearestTheMech()
+        {
+            Transform view = Camera.main.transform;
+            // Both dummies are behind the mech and behind the camera that follows it.
+            Damageable shooter = Dummy("TargetDummy_Shooter");
+            Damageable further = Dummy("TargetDummy_GroupC");
+            foreach (Damageable unit in Damageable.Active.ToArray())
+                if (unit.transform != _player && unit != shooter && unit != further) unit.gameObject.SetActive(false);
+            _controller.Teleport(new Vector3(7f, 0.05f, -6f), Quaternion.identity);
+            yield return SelectWeapon(LongSword);
+            yield return new WaitForSeconds(0.3f);
+            Assert.IsNull(_targeting.Candidate, "The test expects nothing to be tracked in the view");
+            Assert.That(Vector3.Distance(_player.position, shooter.transform.position),
+                Is.LessThan(Vector3.Distance(_player.position, further.transform.position)));
+
+            yield return LongPressAutoLock();
+            Assert.AreSame(shooter, _targeting.Current, "With nothing on screen the nearest target should be locked");
+            Assert.AreSame(shooter, _targeting.Focus, "The view should be put on a target that was off screen");
+
+            _input.QueueMelee();
+            yield return Until(() => shooter.Health < shooter.maxHealth, 3f, "The swing never reached the target");
+            yield return Until(() => !_weapons.IsSwinging, 1f, "The swing never finished");
+            yield return new WaitForSeconds(0.5f);
+            Assert.That(Vector3.Angle(view.forward, shooter.AimPoint - view.position), Is.LessThan(2f),
+                "The view should have turned to the target");
+        }
+
+        [UnityTest]
+        public IEnumerator SwordSwing_WithoutALockCutsOnTheSpotEvenWithATargetUnderTheAim()
+        {
+            Damageable centre = Dummy("TargetDummy_Center");
+            _controller.Teleport(new Vector3(0f, 0.05f, -14f), Quaternion.identity);
+            _targeting.lockOnSeconds = 100f;
+            yield return SelectWeapon(LongSword);
+            yield return Until(() => _targeting.Candidate == centre, 1f, "The centre dummy was not being tracked");
+
+            Vector3 start = _player.position;
+            float pressedAt = Time.time;
+            _input.FireHeld = true;
+            yield return Until(() => _weapons.IsSwinging, 1f, "The swing never started");
+            _input.FireHeld = false;
+            Assert.IsFalse(_weapons.IsMeleeDashing, "Nothing is locked, so there is nothing to dash to");
+            Assert.IsNull(_targeting.Current, "Attacking must not lock on by itself");
+            yield return Until(() => !_weapons.IsSwinging, 1f, "The swing never finished");
+
+            Assert.That(Time.time - pressedAt, Is.LessThan(_weapons.hitDelay + _weapons.followThrough + 0.1f),
+                "A swing on the spot must not wait for a dash");
+            Assert.That(Vector3.Distance(start, _player.position), Is.LessThan(0.05f), "The mech should not have moved");
+        }
+
+        [UnityTest]
+        public IEnumerator HoldingAutoLock_WithNoTargetAtAllLocksNothing()
+        {
+            RemoveEveryTargetBut(null);
+            yield return LongPressAutoLock();
+            Assert.IsNull(_targeting.Candidate);
+            Assert.IsNull(_targeting.Focus);
+        }
+
+        [UnityTest]
+        public IEnumerator SwordDash_GivesUpWhenItsTimeRunsOutAndCutsWhereItIs()
+        {
+            Damageable centre = Dummy("TargetDummy_Center");
+            RemoveEveryTargetBut(centre);
+            _controller.Teleport(new Vector3(0f, 0.05f, -24f), Quaternion.identity);
+            yield return SelectWeapon(LongSword);
+            yield return LongPressAutoLock();
+            Assert.AreSame(centre, _targeting.Current);
+
+            _weapons.dashSeconds = 0.4f;
+            Vector3 start = _player.position;
+            _input.QueueMelee();
+            yield return Until(() => _weapons.IsMeleeDashing, 1f, "The dash never started");
+            float startedAt = Time.time;
+            yield return Until(() => !_weapons.IsMeleeDashing, 1f, "The dash never ended");
+            Assert.That(Time.time - startedAt, Is.EqualTo(0.4f).Within(0.06f), "The dash should last its full time");
+            yield return Until(() => !_weapons.IsSwinging, 1f, "The swing never finished");
+
+            float covered = Vector3.Distance(start, _player.position);
+            Assert.That(covered, Is.EqualTo(0.4f * _weapons.lungeSpeed).Within(1.5f));
+            Assert.That(Vector3.Angle(_player.position - start, centre.transform.position - start), Is.LessThan(3f),
+                "The dash should head for the target");
+            Assert.AreEqual(centre.maxHealth, centre.Health, "The target was never reached");
+            Assert.IsFalse(_controller.IsLunging, "The mech should stop where the dash ran out");
+        }
+
+        [UnityTest]
+        public IEnumerator SwordDash_LastsLongestForTheMeleeTypeAndShortestForSupport()
+        {
+            Assert.AreEqual(1.5f, _weapons.dashSeconds, "The shooter dashes for the default second and a half");
+            yield return ChooseType(MeleeKey);
+            Assert.AreEqual(2f, _weapons.dashSeconds);
+            yield return ChooseType(SupportKey);
+            Assert.AreEqual(1f, _weapons.dashSeconds);
+        }
+
         [UnityTest]
         public IEnumerator WeaponKeys_PutOneWeaponInUseAtATime()
         {
@@ -575,7 +803,6 @@ namespace Mech.Tests
         {
             WeaponSlot blue = _weapons.slots[LongSword], red = _weapons.slots[ShortSword];
             Assert.That(red.reach, Is.EqualTo(blue.reach * 0.25f).Within(0.001f));
-            Assert.That(red.lungeRange, Is.EqualTo(blue.lungeRange * 0.25f).Within(0.001f));
 
             Damageable centre = Dummy("TargetDummy_Center");
             _targeting.enabled = false;
@@ -600,7 +827,7 @@ namespace Mech.Tests
         }
 
         [UnityTest]
-        public IEnumerator ThreeBladeHits_KnockTheTargetDownForASecond()
+        public IEnumerator ThreeBladeHits_KnockTheTargetDownAndNothingHurtsItUntilShortlyAfterItIsUp()
         {
             Damageable centre = Dummy("TargetDummy_Center");
             var knockdown = centre.GetComponent<Knockdown>();
@@ -626,10 +853,180 @@ namespace Mech.Tests
             Assert.That(Vector3.Dot(visual.up, Vector3.forward), Is.GreaterThan(0.9f),
                 "The target should fall away from the attacker");
 
-            yield return Until(() => !knockdown.IsDown, 1.5f, "The target never got back up");
+            Assert.AreEqual(2.5f, knockdown.downSeconds);
+            Assert.AreEqual(3f, knockdown.invulnerableSeconds);
+            var poke = new DamageInfo { amount = 5f, direction = Vector3.forward, source = _player.gameObject, melee = true };
+            float health = centre.Health;
+            Assert.IsFalse(centre.ApplyDamage(poke), "Nothing should hurt a target that is down");
+            Renderer body = visual.GetComponentInChildren<Renderer>();
+            Assert.IsTrue(body.enabled, "A target lying down does not flicker");
+
+            yield return Until(() => !knockdown.IsDown, 3f, "The target never got back up");
             Assert.That(Time.time - fellAt, Is.InRange(knockdown.downSeconds - 0.05f, knockdown.downSeconds + 0.2f));
             Assert.That(Vector3.Angle(visual.up, Vector3.up), Is.LessThan(0.5f), "The target should be upright again");
             Assert.IsTrue(centre.IsAlive);
+
+            // Back up, it stays covered until three seconds after the fall and flickers to show it.
+            Assert.IsTrue(knockdown.IsCovered);
+            Assert.IsFalse(centre.ApplyDamage(poke), "Nothing should hurt the target just after it got up");
+            bool wentOut = false;
+            while (knockdown.IsCovered)
+            {
+                wentOut |= !body.enabled;
+                yield return null;
+            }
+            Assert.IsTrue(wentOut, "The target should flicker while it is covered on its feet");
+            Assert.That(Time.time - fellAt, Is.InRange(knockdown.invulnerableSeconds - 0.05f, knockdown.invulnerableSeconds + 0.1f));
+            Assert.AreEqual(health, centre.Health);
+
+            yield return null;
+            Assert.IsTrue(body.enabled, "The flicker should end with the cover");
+            Assert.IsTrue(centre.ApplyDamage(poke), "The target can be hurt again once the cover is over");
+            Assert.AreEqual(1, knockdown.MeleeHits, "Hits count towards the next knockdown again");
+        }
+
+        [UnityTest]
+        public IEnumerator TheBody_IsASkinnedModelThatItsJointsMoveAndItsSkinPaints()
+        {
+            var rig = _player.GetComponent<MechRigAnimator>();
+            var skinner = _player.GetComponent<MechSkinner>();
+            SkinnedMeshRenderer[] parts = _player.GetComponentsInChildren<SkinnedMeshRenderer>(true);
+            Assert.That(parts.Length, Is.GreaterThanOrEqualTo(5), "The body should be the skinned mech model");
+
+            // One mesh per paint colour, each wearing one material, so a skin can repaint it.
+            foreach (SkinnedMeshRenderer part in parts)
+            {
+                Assert.AreEqual(1, part.sharedMaterials.Length, part.name);
+                Assert.IsNotNull(part.sharedMaterial, part.name);
+                Assert.That(part.bones.Length, Is.GreaterThan(0), part.name);
+            }
+            SkinnedMeshRenderer armour = parts.Single(part => part.name == "Body_Armor");
+            SkinnedMeshRenderer eyes = parts.Single(part => part.name == "Body_Visor");
+            CollectionAssert.Contains(skinner.armorParts, armour);
+            CollectionAssert.Contains(skinner.visorParts, eyes);
+            Assert.IsTrue(skinner.Apply("skin.crimson"));
+            MechSkinEntry crimson = skinner.Find("skin.crimson");
+            Assert.AreSame(crimson.armor, armour.sharedMaterial);
+            Assert.AreSame(crimson.visor, eyes.sharedMaterial);
+
+            // The joints the animator poses are the model's own, and the armour follows them.
+            foreach (Transform joint in new[] { rig.hips, rig.chest, rig.head, rig.armL, rig.armR, rig.elbowL,
+                         rig.elbowR, rig.legL, rig.legR, rig.kneeL, rig.kneeR })
+                CollectionAssert.Contains(armour.bones, joint, joint.name);
+
+            rig.enabled = false;
+            yield return null;
+            var posed = new Mesh();
+            armour.BakeMesh(posed);
+            Bounds straight = posed.bounds;
+            rig.armL.localRotation *= Quaternion.Euler(-90f, 0f, 0f);
+            armour.BakeMesh(posed);
+            Bounds raised = posed.bounds;
+            UnityEngine.Object.Destroy(posed);
+            Assert.That(Vector3.Distance(straight.min, raised.min) + Vector3.Distance(straight.max, raised.max),
+                Is.GreaterThan(0.1f), "Raising an arm should carry its armour with it");
+        }
+
+        [UnityTest]
+        public IEnumerator EveryBody_RidesTheSameSkeletonAndOnlyOneIsWorn()
+        {
+            var rig = _player.GetComponent<MechRigAnimator>();
+            var body = _player.GetComponent<MechBody>();
+            Assert.IsNotNull(body, "The mech has no bodies to wear");
+            Assert.AreEqual(4, body.bodies.Length);
+            Assert.AreEqual("body.vanguard", body.Current);
+
+            foreach (MechBodyEntry worn in body.bodies)
+            {
+                Assert.IsTrue(body.Apply(worn.id), worn.name);
+                yield return null;
+                Assert.AreEqual(worn.id, body.Current);
+                foreach (MechBodyEntry other in body.bodies)
+                    Assert.AreEqual(other == worn, other.root.activeInHierarchy, $"{other.name} while wearing {worn.name}");
+
+                SkinnedMeshRenderer[] meshes = worn.root.GetComponentsInChildren<SkinnedMeshRenderer>();
+                Assert.That(meshes.Length, Is.GreaterThanOrEqualTo(5), worn.name);
+                // The animator poses one skeleton, and every body has to follow it.
+                SkinnedMeshRenderer armour = meshes.Single(mesh => mesh.name.EndsWith("Body_Armor"));
+                foreach (Transform joint in new[] { rig.head, rig.armL, rig.elbowR, rig.legL, rig.kneeR })
+                    CollectionAssert.Contains(armour.bones, joint, $"{worn.name} {joint.name}");
+                Assert.That(armour.bounds.size.y, Is.GreaterThan(0.8f), $"{worn.name} should be drawn at full size");
+            }
+
+            string last = body.Current;
+            Assert.IsFalse(body.Apply("body.none"));
+            Assert.AreEqual(last, body.Current, "An unknown body should change nothing");
+        }
+
+        [UnityTest]
+        public IEnumerator EveryHit_ShowsItsDamageAsANumberOverWhatWasHit()
+        {
+            var numbers = GameObject.Find("HUD").GetComponent<DamageNumbers>();
+            Assert.IsNotNull(numbers, "The HUD shows no damage numbers");
+            Camera view = Camera.main;
+            Damageable centre = Dummy("TargetDummy_Center");
+            Damageable support = Dummy("TargetDummy_Support");
+            Damageable melee = Dummy("TargetDummy_Melee");
+            var own = _player.GetComponent<Damageable>();
+            _targeting.enabled = false;
+            _controller.Teleport(new Vector3(0f, 0.05f, -12f), Quaternion.identity);
+            yield return new WaitForSeconds(0.4f);
+            Assert.AreEqual(0, numbers.ActiveCount);
+
+            var hit = new DamageInfo
+            {
+                amount = 23.4f, point = centre.AimPoint, direction = Vector3.forward, source = _player.gameObject,
+            };
+            centre.ApplyDamage(hit);
+            Assert.AreEqual(1, numbers.ActiveCount, "A hit should put up a number at once");
+            TMP_Text shown = numbers.ActiveLabels[0];
+            Assert.IsTrue(shown.gameObject.activeInHierarchy);
+            Assert.AreEqual("23", shown.text);
+            Assert.AreEqual(numbers.normalColor.r, shown.color.r, 0.01f);
+            Assert.AreEqual(1f, shown.color.a, 0.01f);
+
+            // It sits over the dummy on screen, a little above the point that was hit.
+            Vector2 onScreen = RectTransformUtility.WorldToScreenPoint(null, shown.transform.position);
+            Vector3 expected = view.WorldToScreenPoint(centre.AimPoint + Vector3.up * numbers.heightOffset);
+            Assert.That(Mathf.Abs(onScreen.x - expected.x), Is.LessThan(numbers.scatter * 2f));
+            Assert.That(onScreen.y - expected.y, Is.InRange(-5f, numbers.rise));
+
+            float startY = shown.rectTransform.anchoredPosition.y;
+            yield return new WaitForSeconds(numbers.lifetime * 0.7f);
+            Assert.That(shown.rectTransform.anchoredPosition.y, Is.GreaterThan(startY + numbers.rise * 0.5f),
+                "The number should drift upward");
+            Assert.That(shown.color.a, Is.LessThan(0.9f), "The number should be fading");
+            yield return new WaitForSeconds(numbers.lifetime * 0.4f);
+            Assert.AreEqual(0, numbers.ActiveCount, "The number should be gone after its time");
+            Assert.IsFalse(shown.gameObject.activeInHierarchy);
+
+            // The number is what the unit really lost: the type triangle is already in it, and shows in the colour.
+            hit.amount = 20f;
+            hit.point = support.AimPoint;
+            support.ApplyDamage(hit);
+            hit.point = melee.AimPoint;
+            melee.ApplyDamage(hit);
+            Assert.AreEqual(2, numbers.ActiveCount);
+            Assert.AreEqual("25", numbers.ActiveLabels[0].text, "A shooter hits a support type a quarter harder");
+            Assert.AreEqual(numbers.strongColor.g, numbers.ActiveLabels[0].color.g, 0.01f);
+            Assert.AreEqual(numbers.strongColor.r, numbers.ActiveLabels[0].color.r, 0.01f);
+            Assert.AreEqual("16", numbers.ActiveLabels[1].text, "A shooter hits a melee type a fifth softer");
+            Assert.AreEqual(numbers.weakColor.r, numbers.ActiveLabels[1].color.r, 0.01f);
+
+            // The player's own losses show too, in their own colour. A hit that does nothing shows nothing.
+            own.ApplyDamage(new DamageInfo { amount = 40f, direction = Vector3.forward });
+            Assert.AreEqual(3, numbers.ActiveCount);
+            Assert.AreEqual("40", numbers.ActiveLabels[2].text);
+            Assert.AreEqual(numbers.takenColor.g, numbers.ActiveLabels[2].color.g, 0.01f);
+            own.invulnerable = true;
+            own.ApplyDamage(new DamageInfo { amount = 40f, direction = Vector3.forward });
+            Assert.AreEqual(3, numbers.ActiveCount);
+            own.invulnerable = false;
+
+            // A hit that only has 5 armour left to take shows 5.
+            centre.ApplyDamage(new DamageInfo { amount = centre.Health - 5f, point = centre.AimPoint, source = _player.gameObject });
+            centre.ApplyDamage(new DamageInfo { amount = 500f, point = centre.AimPoint, source = _player.gameObject });
+            Assert.AreEqual("5", numbers.ActiveLabels[numbers.ActiveCount - 1].text);
         }
 
         [UnityTest]

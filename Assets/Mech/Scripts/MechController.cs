@@ -21,6 +21,9 @@ namespace Mech
         public float airAcceleration = 25f;
         [Tooltip("Degrees per second.")]
         public float turnSpeed = 720f;
+        [Tooltip("The mech always faces where the view looks, and so walks sideways and backwards without " +
+                 "turning. Otherwise it turns to face the way it moves.")]
+        public bool faceView;
 
         [Header("Jump and gravity")]
         public float jumpHeight = 2.2f;
@@ -62,6 +65,8 @@ namespace Mech
         public bool IsAscending { get; private set; }
         public bool IsGrounded { get; private set; }
         public bool IsThrusting => IsDashing || IsAscending;
+        /// <summary>Being carried along by <see cref="Lunge"/>, as in a melee dash.</summary>
+        public bool IsLunging => Time.time < _lungeUntil;
         public Vector3 Velocity => _horizontalVelocity + Vector3.up * _verticalVelocity + _impulse;
         public bool ControlLocked => Time.time < _controlLockedUntil;
 
@@ -133,7 +138,9 @@ namespace Mech
 
             UpdateFacing(dt, wish, hasWish);
 
-            if (boostEffect != null && boostEffect.activeSelf != IsThrusting) boostEffect.SetActive(IsThrusting);
+            // A melee dash burns the thrusters just like a boost dash does.
+            bool burning = IsThrusting || IsLunging;
+            if (boostEffect != null && boostEffect.activeSelf != burning) boostEffect.SetActive(burning);
             if (transform.position.y < killHeight) Teleport(_spawnPosition, _spawnRotation);
         }
 
@@ -190,6 +197,12 @@ namespace Mech
                 direction = _faceDirection;
                 speed = turnSpeed * 3f;
             }
+            else if (faceView && view != null)
+            {
+                // Level with the ground: looking up or down does not tip the mech.
+                direction = Vector3.ProjectOnPlane(view.forward, Vector3.up);
+                if (direction.sqrMagnitude < 0.0001f) return;
+            }
             else if (hasWish)
             {
                 direction = wish;
@@ -208,6 +221,7 @@ namespace Mech
             IsDashing = false;
             IsAscending = false;
             _impulse = Vector3.zero;
+            _lungeUntil = 0f;
             if (boostEffect != null) boostEffect.SetActive(false);
         }
 
@@ -258,6 +272,17 @@ namespace Mech
             if (duration <= 0f) return;
             _lungeVelocity = velocity;
             _lungeUntil = Time.time + duration;
+        }
+
+        /// <summary>
+        /// Ends a lunge on the spot. Also brings a mech to rest whose lunge has only just run out, which would
+        /// otherwise slide on.
+        /// </summary>
+        public void StopLunge()
+        {
+            _lungeUntil = 0f;
+            _horizontalVelocity = Vector3.zero;
+            _verticalVelocity = 0f;
         }
 
         public void Teleport(Vector3 position, Quaternion rotation)
