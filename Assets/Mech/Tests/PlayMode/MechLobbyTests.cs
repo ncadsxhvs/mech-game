@@ -1,0 +1,355 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using NUnit.Framework;
+using TMPro;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.SceneManagement;
+using UnityEngine.TestTools;
+using UnityEngine.UI;
+#if UNITY_EDITOR
+using UnityEditor.SceneManagement;
+#endif
+
+namespace Mech.Tests
+{
+    /// <summary>
+    /// The lobby from the pilot's side: what is on screen, what picking does to the mech on show, and what
+    /// arrives in the battle after launching.
+    /// </summary>
+    public sealed class MechLobbyTests
+    {
+        const string LobbyPath = "Assets/Scenes/MechLobby.unity";
+        const string TestSaveKey = "mech.loadout.tests";
+
+        MechLobby _lobby;
+
+        [UnitySetUp]
+        public IEnumerator SetUp()
+        {
+            MechSession.SaveKey = TestSaveKey;
+            PlayerPrefs.DeleteKey(TestSaveKey);
+            MechSession.Choice = null;
+            yield return LoadLobby();
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            PlayerPrefs.DeleteKey(TestSaveKey);
+            MechSession.SaveKey = MechSession.DefaultSaveKey;
+            MechSession.Choice = null;
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
+        }
+
+        IEnumerator LoadLobby()
+        {
+#if UNITY_EDITOR
+            yield return EditorSceneManager.LoadSceneAsyncInPlayMode(LobbyPath,
+                new LoadSceneParameters(LoadSceneMode.Single));
+#else
+            yield return SceneManager.LoadSceneAsync("MechLobby", LoadSceneMode.Single);
+#endif
+            _lobby = UnityEngine.Object.FindAnyObjectByType<MechLobby>();
+            Assert.IsNotNull(_lobby, "The lobby scene has no MechLobby");
+            yield return null;
+            yield return null;
+        }
+
+        static IEnumerator Until(Func<bool> condition, float timeout, string message)
+        {
+            float end = Time.time + timeout;
+            while (!condition())
+            {
+                if (Time.time > end) Assert.Fail(message);
+                yield return null;
+            }
+        }
+
+        /// <summary>Clicks where a button is on screen, through whatever is on top there.</summary>
+        static void Click(Button button)
+        {
+            Canvas.ForceUpdateCanvases();
+            EventSystem events = EventSystem.current;
+            Assert.IsNotNull(events, "There is no EventSystem to take clicks");
+            var pointer = new PointerEventData(events)
+            {
+                position = RectTransformUtility.WorldToScreenPoint(null, button.transform.position),
+                button = PointerEventData.InputButton.Left,
+            };
+            var hits = new List<RaycastResult>();
+            events.RaycastAll(pointer, hits);
+            Assert.IsNotEmpty(hits, $"Nothing on screen takes a click at {button.name}");
+            GameObject handler = ExecuteEvents.GetEventHandler<IPointerClickHandler>(hits[0].gameObject);
+            Assert.AreSame(button.gameObject, handler, $"{button.name} is covered by {hits[0].gameObject.name}");
+            ExecuteEvents.Execute(handler, pointer, ExecuteEvents.pointerClickHandler);
+        }
+
+        string[] SlotIds() => _lobby.weapons.slots.Select(slot => slot.id ?? string.Empty).ToArray();
+
+        [UnityTest]
+        public IEnumerator Lobby_OpensOnTheDefaultMech()
+        {
+            Assert.AreEqual(MechType.Shooter, _lobby.kit.Current);
+            Assert.AreEqual("skin.white", _lobby.skinner.Current);
+            Assert.AreEqual(SpecialMove.Barrage, _lobby.special.move);
+            CollectionAssert.AreEqual(
+                new[] { "gun.rifle", "sword.long", "sword.short", "gun.sniper", "gun.bazooka" }, SlotIds());
+
+            Assert.AreEqual(3, _lobby.typeButtons.Length);
+            Assert.AreEqual(4, _lobby.skinButtons.Length);
+            Assert.AreEqual(3, _lobby.specialButtons.Length);
+            CollectionAssert.AreEqual(new[] { "RIFLE", "LONG SWORD", "SHORT SWORD", "SNIPER", "BAZOOKA" },
+                _lobby.slotNames.Select(label => label.text).ToArray());
+            Assert.AreEqual("SHOOTER", _lobby.detailTitle.text);
+            StringAssert.Contains("Armor  200", _lobby.detailBody.text);
+            Assert.AreEqual(CursorLockMode.None, Cursor.lockState);
+            yield break;
+        }
+
+        [UnityTest]
+        public IEnumerator Lobby_NothingOnScreenSpillsOutOfItsBox()
+        {
+            Canvas.ForceUpdateCanvases();
+            foreach (TMP_Text label in _lobby.GetComponentsInChildren<TMP_Text>())
+            {
+                label.ForceMeshUpdate();
+                Assert.IsFalse(label.isTextOverflowing, $"{label.transform.parent.name}/{label.name} overflows: {label.text}");
+                Vector2 size = label.rectTransform.rect.size;
+                Assert.LessOrEqual(label.preferredHeight, size.y + 0.5f,
+                    $"{label.transform.parent.name}/{label.name} is too tall for its box: {label.text}");
+            }
+
+            // Every choice is long enough to read in the details box too.
+            foreach (Button button in _lobby.typeButtons.Concat(_lobby.skinButtons).Concat(_lobby.specialButtons)
+                         .Concat(_lobby.slotPlates))
+            {
+                Click(button);
+                _lobby.detailBody.ForceMeshUpdate();
+                _lobby.detailTitle.ForceMeshUpdate();
+                Assert.LessOrEqual(_lobby.detailBody.preferredHeight, _lobby.detailBody.rectTransform.rect.height + 0.5f,
+                    $"The details of {button.name} do not fit: {_lobby.detailBody.text}");
+                Assert.IsFalse(_lobby.detailTitle.isTextOverflowing, $"Title overflows: {_lobby.detailTitle.text}");
+            }
+
+            yield break;
+        }
+
+        [UnityTest]
+        public IEnumerator ClickingAType_ChangesTheMechOnShow()
+        {
+            Click(_lobby.typeButtons[0]);
+            yield return null;
+
+            Assert.AreEqual(MechType.Melee, _lobby.Choice.type);
+            Assert.AreEqual(MechType.Melee, _lobby.kit.Current);
+            Assert.AreEqual(240f, _lobby.kit.GetComponent<Damageable>().maxHealth);
+            Assert.AreEqual("MELEE", _lobby.detailTitle.text);
+            // The pilot's own weapons stay, whatever the type.
+            CollectionAssert.AreEqual(
+                new[] { "gun.rifle", "sword.long", "sword.short", "gun.sniper", "gun.bazooka" }, SlotIds());
+            Assert.AreEqual(_lobby.selectedColor, _lobby.typeButtons[0].image.color);
+            Assert.AreEqual(_lobby.idleColor, _lobby.typeButtons[1].image.color);
+        }
+
+        [UnityTest]
+        public IEnumerator ClickingASkin_RepaintsTheMech()
+        {
+            MechSkinEntry crimson = _lobby.skinner.Find("skin.crimson");
+            Click(_lobby.skinButtons[2]);
+            yield return null;
+
+            Assert.AreEqual("skin.crimson", _lobby.skinner.Current);
+            Assert.IsNotEmpty(_lobby.skinner.armorParts);
+            Assert.IsTrue(_lobby.skinner.armorParts.All(part => part.sharedMaterial == crimson.armor));
+            Assert.IsTrue(_lobby.skinner.trimParts.All(part => part.sharedMaterial == crimson.trim));
+            Assert.IsTrue(_lobby.skinner.accentParts.All(part => part.sharedMaterial == crimson.accent));
+            Assert.IsTrue(_lobby.skinner.visorParts.All(part => part.sharedMaterial == crimson.visor));
+            Assert.IsFalse(_lobby.skinner.crests[0].activeSelf, "The fin is still on a horned skin");
+            Assert.IsTrue(_lobby.skinner.crests[1].activeSelf);
+        }
+
+        [UnityTest]
+        public IEnumerator SlotArrows_OfferOnlyWeaponsNotCarriedElsewhere()
+        {
+            // Slot 4 holds the sniper. Everything else but the jammer is in another slot.
+            Click(_lobby.slotNext[3]);
+            yield return null;
+            Assert.AreEqual("gun.jammer", SlotIds()[3]);
+            Assert.AreEqual("JAMMER", _lobby.slotNames[3].text);
+            Assert.AreEqual(3, _lobby.weapons.SelectedIndex, "The mech does not hold the weapon just picked");
+            StringAssert.Contains("JAMMER", _lobby.detailTitle.text);
+
+            Click(_lobby.slotNext[3]);
+            yield return null;
+            Assert.AreEqual(string.Empty, SlotIds()[3]);
+            Assert.AreEqual("EMPTY", _lobby.slotNames[3].text);
+
+            Click(_lobby.slotNext[3]);
+            yield return null;
+            Assert.AreEqual("gun.sniper", SlotIds()[3]);
+
+            Click(_lobby.slotPrevious[3]);
+            yield return null;
+            Assert.AreEqual(string.Empty, SlotIds()[3]);
+
+            // Now the sniper is free, so slot 1 can take it.
+            for (int i = 0; i < 8 && _lobby.Choice.weapons[0] != "gun.sniper"; i++) Click(_lobby.slotNext[0]);
+            yield return null;
+            Assert.AreEqual("gun.sniper", SlotIds()[0]);
+            string[] carried = SlotIds().Where(id => id.Length > 0).ToArray();
+            Assert.AreEqual(carried.Length, carried.Distinct().Count(), "A weapon is carried twice");
+        }
+
+        [UnityTest]
+        public IEnumerator TheLastWeapon_CannotBeTakenOff()
+        {
+            // Empty every slot but the first.
+            for (int slot = 1; slot < MechWeapons.SlotCount; slot++)
+                for (int i = 0; i < 8 && _lobby.Choice.weapons[slot].Length > 0; i++)
+                    Click(_lobby.slotNext[slot]);
+            yield return null;
+            Assert.AreEqual(1, _lobby.Choice.weapons.Count(id => id.Length > 0));
+
+            for (int i = 0; i < 8; i++)
+            {
+                Click(_lobby.slotNext[0]);
+                Assert.IsNotEmpty(_lobby.Choice.weapons[0], "The mech was left without a weapon");
+            }
+
+            Assert.AreEqual(0, _lobby.weapons.SelectedIndex);
+        }
+
+        [UnityTest]
+        public IEnumerator ClickingAWeaponName_PutsItInTheMechsHand()
+        {
+            Click(_lobby.slotPlates[4]);
+            yield return null;
+            Assert.AreEqual(4, _lobby.weapons.SelectedIndex);
+            Assert.IsTrue(_lobby.weapons.Selected.carried.activeInHierarchy, "The bazooka is not in the hand");
+            Assert.AreEqual("SLOT 5  BAZOOKA", _lobby.detailTitle.text);
+            StringAssert.Contains("Damage  70", _lobby.detailBody.text);
+        }
+
+        [UnityTest]
+        public IEnumerator ClickingASpecial_SetsTheMechsMove()
+        {
+            Click(_lobby.specialButtons[2]);
+            yield return null;
+            Assert.AreEqual(SpecialMove.OverloadPulse, _lobby.special.move);
+            Assert.AreEqual("OVERLOAD PULSE", _lobby.detailTitle.text);
+            Assert.AreEqual(MechType.Shooter, _lobby.kit.Current, "Picking a special changed the type");
+        }
+
+        [UnityTest]
+        public IEnumerator TheMechOnShow_TurnsAndStaysPut()
+        {
+            Transform mech = _lobby.turntable;
+            float yaw = mech.eulerAngles.y;
+            Vector3 position = mech.position;
+            yield return new WaitForSeconds(1f);
+            Assert.Greater(Mathf.Abs(Mathf.DeltaAngle(yaw, mech.eulerAngles.y)), 8f, "The mech does not turn");
+            Assert.Less(Vector3.Distance(position, mech.position), 0.2f, "The mech wandered off the turntable");
+        }
+
+        [UnityTest]
+        public IEnumerator TheMechOnShow_StandsBetweenTheMenuAndTheDetails()
+        {
+            Canvas.ForceUpdateCanvases();
+            var corners = new Vector3[4];
+            ((RectTransform)_lobby.transform.Find("ChoicesBacking")).GetWorldCorners(corners);
+            float menuRight = corners[2].x;
+            ((RectTransform)_lobby.transform.Find("DetailsBacking")).GetWorldCorners(corners);
+            float detailsLeft = corners[0].x;
+
+            Camera view = Camera.main;
+            Vector3 chest = _lobby.turntable.position + Vector3.up;
+            float left = view.WorldToScreenPoint(chest - view.transform.right * 0.7f).x;
+            float right = view.WorldToScreenPoint(chest + view.transform.right * 0.7f).x;
+            Assert.Greater(left, menuRight, "The mech stands behind the menu");
+            Assert.Less(right, detailsLeft, "The mech stands behind the details");
+            yield break;
+        }
+
+        [UnityTest]
+        public IEnumerator Launch_BringsThePickedMechIntoTheBattle()
+        {
+            Click(_lobby.typeButtons[2]);          // support
+            Click(_lobby.skinButtons[3]);          // navy
+            Click(_lobby.specialButtons[0]);       // blade rush
+            Click(_lobby.slotNext[3]);             // sniper -> jammer
+            yield return null;
+            Click(_lobby.launchButton);
+
+            yield return Until(() => SceneManager.GetActiveScene().name == "MechPrototype", 10f,
+                "Launch did not load the battle");
+            yield return null;
+            yield return null;
+
+            GameObject player = GameObject.Find("PlayerMech");
+            Assert.IsNotNull(player);
+            player.GetComponent<MechInput>().readFromDevices = false;
+            Assert.AreEqual(MechType.Support, player.GetComponent<MechTypeKit>().Current);
+            Assert.AreEqual(170f, player.GetComponent<Damageable>().maxHealth);
+            Assert.AreEqual(170f, player.GetComponent<Damageable>().Health);
+            Assert.AreEqual("skin.navy", player.GetComponent<MechSkinner>().Current);
+            Assert.AreEqual(SpecialMove.BladeRush, player.GetComponent<MechSpecial>().move);
+            CollectionAssert.AreEqual(
+                new[] { "gun.rifle", "sword.long", "sword.short", "gun.jammer", "gun.bazooka" },
+                player.GetComponent<MechWeapons>().slots.Select(slot => slot.id ?? string.Empty).ToArray());
+
+            // The bot is not touched by the pilot's choice.
+            GameObject bot = GameObject.Find("BotMech");
+            Assert.AreEqual("skin.dark", bot.GetComponent<MechSkinner>().Current);
+            Assert.AreEqual(MechType.Shooter, bot.GetComponent<MechTypeKit>().Current);
+
+            // The HUD shows the loadout that was picked.
+            var hud = UnityEngine.Object.FindAnyObjectByType<MechHud>();
+            Assert.IsNotNull(hud);
+            yield return null;
+            StringAssert.Contains("SUPPORT", hud.typeText.text);
+        }
+
+        [UnityTest]
+        public IEnumerator TheLobby_RemembersTheLastChoice()
+        {
+            Click(_lobby.typeButtons[0]);
+            Click(_lobby.skinButtons[1]);
+            Click(_lobby.specialButtons[2]);
+            Click(_lobby.slotNext[4]);             // bazooka -> jammer
+            yield return null;
+
+            // A fresh start of the game: nothing in memory, only what was saved.
+            MechSession.Choice = null;
+            yield return LoadLobby();
+
+            Assert.AreEqual(MechType.Melee, _lobby.kit.Current);
+            Assert.AreEqual("skin.dark", _lobby.skinner.Current);
+            Assert.AreEqual(SpecialMove.OverloadPulse, _lobby.special.move);
+            Assert.AreEqual("gun.jammer", SlotIds()[4]);
+            Assert.AreEqual(_lobby.selectedColor, _lobby.skinButtons[1].image.color);
+        }
+
+        [UnityTest]
+        public IEnumerator ASaveThatNamesUnknownThings_FallsBackToDefaults()
+        {
+            PlayerPrefs.SetString(TestSaveKey, JsonUtility.ToJson(new MechLoadoutChoice
+            {
+                type = MechType.None,
+                skin = "skin.gone",
+                weapons = new[] { "gun.gone", "gun.rifle", "gun.rifle", "", "sword.short" },
+                special = (SpecialMove)42,
+            }));
+            yield return LoadLobby();
+
+            Assert.AreEqual(MechType.Shooter, _lobby.kit.Current);
+            Assert.AreEqual("skin.white", _lobby.skinner.Current);
+            Assert.AreEqual(SpecialMove.Barrage, _lobby.special.move);
+            CollectionAssert.AreEqual(new[] { "", "gun.rifle", "", "", "sword.short" }, SlotIds());
+            Assert.AreEqual(1, _lobby.weapons.SelectedIndex);
+        }
+    }
+}

@@ -145,8 +145,8 @@ namespace Mech
         void UseSpecial(float distance, bool visible)
         {
             if (special == null || !special.IsReady || !visible) return;
-            float reach = _self.type == MechType.Melee ? special.rushRange * 0.8f
-                : _self.type == MechType.Support ? special.pulseRadius * 0.8f
+            float reach = special.move == SpecialMove.BladeRush ? special.rushRange * 0.8f
+                : special.move == SpecialMove.OverloadPulse ? special.pulseRadius * 0.8f
                 : fireRange;
             if (distance <= reach) input.QueueSpecial();
         }

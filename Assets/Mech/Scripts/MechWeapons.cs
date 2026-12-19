@@ -17,7 +17,10 @@ namespace Mech
     [Serializable]
     public sealed class WeaponSlot
     {
+        [Tooltip("What menus and saved loadouts call the weapon, such as gun.rifle. Empty for an empty slot.")]
+        public string id;
         public string name;
+        [TextArea] public string description;
         public WeaponKind kind;
         [Tooltip("Identifies the weapon on the HUD.")]
         public Color color = Color.white;
@@ -111,6 +114,8 @@ namespace Mech
         [Tooltip("Half angle of the arc in front of the mech that a swing covers.")]
         public float meleeArcDegrees = 75f;
         public float lungeSpeed = 26f;
+        [Tooltip("Scales how far away a sword's dash to its target can start. The melee type reaches further.")]
+        public float lungeRangeScale = 1f;
 
         public bool IsSwinging { get; private set; }
         /// <summary>Index of the swing in progress or last finished, -1 when the combo is reset.</summary>
@@ -425,7 +430,7 @@ namespace Mech
                 Vector3 toTarget = target.AimPoint - (transform.position + Vector3.up * target.aimOffset.y);
                 float distance = toTarget.magnitude;
                 controller.Face(toTarget, hitDelay + followThrough + 0.2f);
-                if (distance > sword.lungeStopDistance && distance <= sword.lungeRange)
+                if (distance > sword.lungeStopDistance && distance <= sword.lungeRange * lungeRangeScale)
                 {
                     lungeTime = (distance - sword.lungeStopDistance) / lungeSpeed;
                     controller.Lunge(toTarget / distance * lungeSpeed, lungeTime);
