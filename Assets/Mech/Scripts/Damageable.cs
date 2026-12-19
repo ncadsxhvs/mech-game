@@ -20,6 +20,8 @@ namespace Mech
         public float knockback;
         /// <summary>Dealt by a blade or another close combat weapon. Counts towards a knockdown.</summary>
         public bool melee;
+        /// <summary>Knocks the victim down outright, without counting hits.</summary>
+        public bool knocksDown;
         /// <summary>Thruster gauge taken from a mech that is hit, on top of the damage.</summary>
         public float boostDrain;
         /// <summary>Dealt by a special move. Does not fill the attacker's SP gauge.</summary>
@@ -44,16 +46,29 @@ namespace Mech
         [Tooltip("Local position weapons and the lock-on reticle aim at.")]
         public Vector3 aimOffset = new Vector3(0f, 1f, 0f);
         public bool targetable = true;
+        [Tooltip("Hidden by optical camouflage: nothing can track or lock on to the unit. Hits still land.")]
+        public bool cloaked;
         [Tooltip("Hits do nothing while this is set, as during a special move.")]
         public bool invulnerable;
+
+        /// <summary>Hits do nothing right now, whether switched off outright or for a time.</summary>
+        public bool IsInvulnerable => invulnerable || Time.time < _invulnerableUntil;
+
+        float _invulnerableUntil;
+
+        /// <summary>Hits do nothing for this long from now, as after a knockdown. Never shortens a longer spell.</summary>
+        public void MakeInvulnerable(float seconds) =>
+            _invulnerableUntil = Mathf.Max(_invulnerableUntil, Time.time + seconds);
 
         public float Health { get; private set; }
         public float Health01 => maxHealth > 0f ? Health / maxHealth : 0f;
         public bool IsAlive => Health > 0f;
-        public bool CanBeTargeted => targetable && IsAlive && isActiveAndEnabled;
+        public bool CanBeTargeted => targetable && !cloaked && IsAlive && isActiveAndEnabled;
         public Vector3 AimPoint => transform.TransformPoint(aimOffset);
 
         public event Action<DamageInfo> Damaged;
+        /// <summary>A hit landed on any unit. The amount is what that unit actually lost.</summary>
+        public static event Action<Damageable, DamageInfo> AnyDamaged;
         public event Action<Damageable> Died;
         /// <summary>A hit from this unit landed on another one. The amount is what the victim actually lost.</summary>
         public event Action<DamageInfo> DamageDealt;
@@ -70,7 +85,7 @@ namespace Mech
         /// <returns>False when the hit did nothing: the unit is already destroyed, or it came from its own team.</returns>
         public bool ApplyDamage(DamageInfo info)
         {
-            if (!IsAlive || invulnerable || info.amount <= 0f) return false;
+            if (!IsAlive || IsInvulnerable || info.amount <= 0f) return false;
             Damageable attacker = null;
             if (info.source != null && info.source != gameObject &&
                 info.source.TryGetComponent(out attacker))
@@ -83,6 +98,7 @@ namespace Mech
             info.amount = Mathf.Min(info.amount, Health);
             Health -= info.amount;
             Damaged?.Invoke(info);
+            AnyDamaged?.Invoke(this, info);
             if (attacker != null) attacker.DamageDealt?.Invoke(info);
             if (Health <= 0f) Died?.Invoke(this);
             return true;

@@ -3,12 +3,15 @@ using UnityEngine;
 namespace Mech
 {
     /// <summary>
-    /// Sits on the player's mech and turns it into what the lobby chose: type, skin, weapons and special move.
+    /// Sits on the player's mech and turns it into what the lobby chose: type, body, skin, weapons, special
+    /// move and special item.
     /// </summary>
     public sealed class MechLoadoutApplier : MonoBehaviour
     {
         public MechTypeKit kit;
         public MechSkinner skinner;
+        public MechBody body;
+        public MechItems items;
 
         void Start()
         {
@@ -17,7 +20,9 @@ namespace Mech
 
         public void Apply(MechLoadoutChoice choice)
         {
+            if (body != null) body.Apply(choice.body);
             if (skinner != null) skinner.Apply(choice.skin);
+            if (items != null && (items.Item == null || items.Item.id != choice.item)) items.Equip(choice.item);
             if (kit == null) return;
             kit.SetCustomLoadout(choice.weapons, choice.special);
             kit.Apply(choice.type);

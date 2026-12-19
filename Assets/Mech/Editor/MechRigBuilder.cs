@@ -1,3 +1,4 @@
+using UnityEditor;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -25,12 +26,42 @@ namespace Mech.EditorTools
     }
 
     /// <summary>
-    /// Builds the mech body out of primitives: an original chibi-proportioned armoured robot with a big helmet,
-    /// heavy shoulders and shins, a backpack with thruster nozzles, its guns in the right hand and a shield on
-    /// the left arm. Joints are empty pivots so <see cref="MechRigAnimator"/> can pose it.
+    /// Puts the mech body together: an original chibi-proportioned armoured robot with a big helmet, heavy
+    /// shoulders and shins, a backpack with thruster nozzles and a shield on the left arm. The body is the
+    /// model made by Art/Mech/build_mech.py, one skinned mesh per paint colour on a skeleton whose joints
+    /// <see cref="MechRigAnimator"/> poses. The model holds several bodies on that one skeleton, of which a
+    /// mech wears one. The guns and the gear that marks the mech's type are still built here out of
+    /// primitives and hang off the joints.
     /// </summary>
     public static class MechRigBuilder
     {
+        /// <summary>One body in the model. The names of its meshes start with the prefix.</summary>
+        public readonly struct Body
+        {
+            public readonly string prefix, id, name, description;
+
+            public Body(string prefix, string id, string name, string description)
+            {
+                this.prefix = prefix;
+                this.id = id;
+                this.name = name;
+                this.description = description;
+            }
+        }
+
+        /// <summary>Every body in the model. The first is the standard one, whose meshes have no prefix.</summary>
+        public static readonly Body[] Bodies =
+        {
+            new Body(string.Empty, "body.vanguard", "Vanguard",
+                "The standard frame. A big rounded helmet, heavy shoulders, a backpack and a shield. It wears the crest of its skin."),
+            new Body("Nocturne_", "body.nocturne", "Nocturne",
+                "A night knight. A cowl with two tall ears, a scalloped cape and bladed gauntlets."),
+            new Body("Seraph_", "body.seraph", "Seraph",
+                "An angel. Two feathered wings, a halo behind the helmet and swept shoulders."),
+            new Body("Reaper_", "body.reaper", "Reaper",
+                "Death itself. A skull in a hood, bare ribs under a ragged cloak and a scythe across the back."),
+        };
+
         /// <param name="weaponHand">
         /// The right forearm. The guns are its children "Rifle", "Sniper", "Bazooka" and "Jammer", other carried
         /// weapons go here.
@@ -39,43 +70,120 @@ namespace Mech.EditorTools
         /// The chest carries one set of extra parts per mech type, "TypeMark_Melee", "TypeMark_Shooter" and
         /// "TypeMark_Support". Only the set of the mech's current type is meant to be shown.
         /// </remarks>
-        public static MechRigAnimator Build(GameObject mech, Transform visual, MechSkin skin, out Transform weaponHand)
+        /// <param name="bodies">
+        /// One holder per entry of <see cref="Bodies"/>, with that body's meshes in it. Only the first is
+        /// switched on. The first also holds the two helmet ornaments, "Crest_Fin" and "Crest_Horns", of which
+        /// a skin shows one.
+        /// </param>
+        public static MechRigAnimator Build(GameObject mech, Transform visual, MechSkin skin, out Transform weaponHand,
+            out GameObject[] bodies)
         {
             var animator = mech.AddComponent<MechRigAnimator>();
 
-            Transform rig = Pivot("Rig", visual, Vector3.zero);
-            Transform hips = Pivot("Hips", rig, new Vector3(0f, 0.66f, 0f));
-            Cube("WaistCore", hips, V(0f, 0f, 0f), V(0.36f, 0.18f, 0.26f), skin.frame);
-            Cube("SkirtFront", hips, V(0f, -0.04f, 0.16f), V(0.4f, 0.2f, 0.06f), skin.armor);
-            Cube("SkirtCrotch", hips, V(0f, -0.03f, 0.19f), V(0.12f, 0.24f, 0.06f), skin.accent);
-            Cube("SkirtBack", hips, V(0f, -0.04f, -0.16f), V(0.4f, 0.2f, 0.06f), skin.armor);
-            Cube("Skirt_L", hips, V(-0.24f, -0.03f, 0f), V(0.07f, 0.22f, 0.3f), skin.trim);
-            Cube("Skirt_R", hips, V(0.24f, -0.03f, 0f), V(0.07f, 0.22f, 0.3f), skin.trim);
+            var asset = AssetDatabase.LoadAssetAtPath<GameObject>(MechModelImport.ModelPath);
+            if (asset == null)
+                throw new System.IO.FileNotFoundException(
+                    "The mech model is missing. Make it by running Art/Mech/build_mech.py with Blender.",
+                    MechModelImport.ModelPath);
 
-            Transform legL = Leg("L", hips, -1f, skin, out Transform kneeL);
-            Transform legR = Leg("R", hips, 1f, skin, out Transform kneeR);
+            // A plain copy rather than a link to the model, so its parts can be regrouped below.
+            GameObject model = Object.Instantiate(asset, visual);
+            model.name = "Model";
+            model.transform.localPosition = Vector3.zero;
+            model.transform.localRotation = Quaternion.identity;
+            model.transform.localScale = Vector3.one;
 
-            Transform chest = Pivot("Chest", hips, new Vector3(0f, 0.1f, 0f));
-            Cube("Abdomen", chest, V(0f, 0.06f, 0f), V(0.3f, 0.14f, 0.24f), skin.frame);
-            Cube("Torso", chest, V(0f, 0.28f, 0f), V(0.56f, 0.32f, 0.38f), skin.trim);
-            Cube("ChestPlate", chest, V(0f, 0.31f, 0.2f), V(0.3f, 0.2f, 0.06f), skin.armor);
-            Cube("Cockpit", chest, V(0f, 0.19f, 0.2f), V(0.18f, 0.1f, 0.07f), skin.accent);
-            Cube("Vent_L", chest, V(-0.2f, 0.34f, 0.2f), V(0.1f, 0.1f, 0.05f), skin.accent);
-            Cube("Vent_R", chest, V(0.2f, 0.34f, 0.2f), V(0.1f, 0.1f, 0.05f), skin.accent);
-            Cube("Collar", chest, V(0f, 0.46f, 0f), V(0.3f, 0.06f, 0.3f), skin.armor);
-            Cube("Backpack", chest, V(0f, 0.3f, -0.27f), V(0.4f, 0.34f, 0.18f), skin.armor);
-            Cube("BackpackFin", chest, V(0f, 0.5f, -0.3f), V(0.06f, 0.2f, 0.1f), skin.accent);
-            Nozzle("Nozzle_L", chest, V(-0.11f, 0.2f, -0.38f), skin.frame);
-            Nozzle("Nozzle_R", chest, V(0.11f, 0.2f, -0.38f), skin.frame);
+            // The joints are posed from code, there is nothing for an Animator to play.
+            foreach (Animator unused in model.GetComponentsInChildren<Animator>(true)) Object.DestroyImmediate(unused);
 
-            Transform head = Head(chest, skin);
-            Transform armL = Arm("L", chest, -1f, skin, out Transform elbowL);
-            Transform armR = Arm("R", chest, 1f, skin, out Transform elbowR);
+            static bool Square(Quaternion rotation) => Quaternion.Angle(rotation, Quaternion.identity) < 0.01f;
 
-            // Shield on the outside of the left forearm.
-            Cube("Shield", elbowL, V(-0.14f, -0.1f, 0.02f), V(0.05f, 0.52f, 0.36f), skin.trim);
-            Cube("ShieldStripe", elbowL, V(-0.17f, -0.1f, 0.02f), V(0.02f, 0.38f, 0.1f), skin.accent);
-            Cube("ShieldTip", elbowL, V(-0.14f, -0.4f, 0.02f), V(0.05f, 0.12f, 0.2f), skin.armor);
+            Transform Joint(string name)
+            {
+                Transform joint = FindDeep(model.transform, name);
+                if (joint == null) throw new MissingReferenceException($"The mech model has no joint \"{name}\".");
+                // The animator sets joint rotations outright, which only works from a square rest pose.
+                if (!Square(joint.localRotation) || !Square(Quaternion.Inverse(visual.rotation) * joint.rotation))
+                    throw new System.InvalidOperationException($"The joint \"{name}\" of the mech model is not square.");
+                return joint;
+            }
+
+            // The file format stands the skeleton up with a quarter turn on its holder and the opposite turn
+            // on the first joint. The two cancel, so both are taken out.
+            Transform root = FindDeep(model.transform, "Rig");
+            if (root != null && root.parent != model.transform && Square(root.parent.localRotation * root.localRotation))
+            {
+                root.parent.localRotation = Quaternion.identity;
+                root.localRotation = Quaternion.identity;
+            }
+
+            Transform rig = Joint("Rig");
+            Transform hips = Joint("Hips");
+            Transform chest = Joint("Chest");
+            Transform head = Joint("Head");
+            Transform legL = Joint("Leg_L"), legR = Joint("Leg_R");
+            Transform kneeL = Joint("Knee_L"), kneeR = Joint("Knee_R");
+            Transform armL = Joint("Arm_L"), armR = Joint("Arm_R");
+            Transform elbowL = Joint("Elbow_L"), elbowR = Joint("Elbow_R");
+
+            // A model that came in mirrored or back to front would still pose, just wrongly.
+            if (visual.InverseTransformPoint(armL.position).x >= 0f || visual.InverseTransformPoint(armR.position).x <= 0f)
+                throw new System.InvalidOperationException("The mech model has its left and right swapped.");
+
+            // A holder per body. The meshes are moved by the skeleton, not by what they hang under, so they can
+            // be grouped freely.
+            var holders = new Transform[Bodies.Length];
+            for (int i = 0; i < Bodies.Length; i++) holders[i] = Pivot($"Body_{Bodies[i].name}", model.transform, Vector3.zero);
+
+            // Both ornaments are on the standard helmet, in the order of the Crest enum. A skin shows one of them.
+            Transform fin = Pivot("Crest_Fin", holders[0], Vector3.zero);
+            Transform horns = Pivot("Crest_Horns", holders[0], Vector3.zero);
+
+            // Every mesh is named Part_Colour and wears the one material of that colour.
+            SkinnedMeshRenderer[] parts = model.GetComponentsInChildren<SkinnedMeshRenderer>(true);
+            if (parts.Length == 0) throw new System.InvalidOperationException("The mech model has no skinned meshes.");
+            foreach (SkinnedMeshRenderer part in parts)
+            {
+                string name = part.name;
+                string colour = name.Substring(name.LastIndexOf('_') + 1);
+                Material material = colour switch
+                {
+                    "Armor" => skin.armor,
+                    "Trim" => skin.trim,
+                    "Accent" => skin.accent,
+                    "Frame" => skin.frame,
+                    "Visor" => skin.visor,
+                    _ => throw new System.InvalidOperationException($"The mesh \"{name}\" of the mech model has no known colour."),
+                };
+                part.sharedMaterial = material;
+                if (SignedVolume(part.sharedMesh) <= 0f)
+                    throw new System.InvalidOperationException($"The mesh \"{name}\" of the mech model is inside out.");
+                if (colour == "Visor" && visual.InverseTransformPoint(part.bounds.center).z <= 0f)
+                    throw new System.InvalidOperationException("The mech model faces backward.");
+                if (material.shader.name.EndsWith("/Unlit")) part.shadowCastingMode = ShadowCastingMode.Off;
+                // A posed limb reaches outside the box the mesh had at rest, and must not be culled for it.
+                part.updateWhenOffscreen = true;
+
+                // The standard body's meshes have no prefix, so it takes whatever no other body claims.
+                int body = 0;
+                for (int i = 1; i < Bodies.Length; i++)
+                    if (name.StartsWith(Bodies[i].prefix)) body = i;
+
+                if (name.StartsWith("Crest_Fin_")) part.transform.SetParent(fin, true);
+                else if (name.StartsWith("Crest_Horns_")) part.transform.SetParent(horns, true);
+                else part.transform.SetParent(holders[body], true);
+            }
+
+            bodies = new GameObject[Bodies.Length];
+            for (int i = 0; i < Bodies.Length; i++)
+            {
+                if (holders[i].GetComponentsInChildren<SkinnedMeshRenderer>(true).Length == 0)
+                    throw new System.InvalidOperationException($"The mech model has no \"{Bodies[i].name}\" body.");
+                bodies[i] = holders[i].gameObject;
+                bodies[i].SetActive(i == 0);
+            }
+            fin.gameObject.SetActive(skin.crest == MechSkin.Crest.Fin);
+            horns.gameObject.SetActive(skin.crest == MechSkin.Crest.Horns);
 
             // Rifle lies along the right forearm, so raising the arm points it forward.
             Transform rifle = Pivot("Rifle", elbowR, Vector3.zero);
@@ -170,56 +278,27 @@ namespace Mech.EditorTools
             melee.gameObject.SetActive(false);
         }
 
-        static Transform Leg(string side, Transform hips, float sign, MechSkin skin, out Transform knee)
+        /// <summary>Positive for a closed mesh whose faces look outward, negative when they look inward.</summary>
+        static float SignedVolume(Mesh mesh)
         {
-            Transform leg = Pivot($"Leg_{side}", hips, new Vector3(0.15f * sign, -0.08f, 0f));
-            Cube("Thigh", leg, V(0f, -0.13f, 0f), V(0.17f, 0.26f, 0.2f), skin.frame);
-
-            knee = Pivot($"Knee_{side}", leg, new Vector3(0f, -0.26f, 0f));
-            Cube("KneeCap", knee, V(0f, 0.01f, 0.12f), V(0.16f, 0.14f, 0.08f), skin.trim);
-            Cube("Shin", knee, V(0f, -0.15f, 0f), V(0.23f, 0.28f, 0.27f), skin.armor);
-            Cube("Ankle", knee, V(0f, -0.2f, 0.14f), V(0.14f, 0.1f, 0.06f), skin.accent);
-            Cube("Foot", knee, V(0f, -0.29f, 0.07f), V(0.25f, 0.1f, 0.44f), skin.trim);
-            return leg;
+            Vector3[] vertices = mesh.vertices;
+            int[] triangles = mesh.triangles;
+            float sum = 0f;
+            for (int i = 0; i < triangles.Length; i += 3)
+                sum += Vector3.Dot(vertices[triangles[i]],
+                    Vector3.Cross(vertices[triangles[i + 1]], vertices[triangles[i + 2]]));
+            return sum / 6f;
         }
 
-        static Transform Arm(string side, Transform chest, float sign, MechSkin skin, out Transform elbow)
+        static Transform FindDeep(Transform root, string name)
         {
-            Transform arm = Pivot($"Arm_{side}", chest, new Vector3(0.36f * sign, 0.36f, 0f));
-            Cube("ShoulderArmor", arm, V(0.08f * sign, 0.02f, 0f), V(0.3f, 0.26f, 0.34f), skin.armor);
-            Cube("ShoulderStripe", arm, V(0.08f * sign, 0.16f, 0f), V(0.2f, 0.04f, 0.36f), skin.trim);
-            Cube("UpperArm", arm, V(0.06f * sign, -0.2f, 0f), V(0.14f, 0.2f, 0.16f), skin.frame);
-
-            elbow = Pivot($"Elbow_{side}", arm, new Vector3(0.06f * sign, -0.3f, 0f));
-            Cube("Forearm", elbow, V(0f, -0.12f, 0f), V(0.18f, 0.24f, 0.2f), skin.armor);
-            Cube("Fist", elbow, V(0f, -0.28f, 0f), V(0.14f, 0.1f, 0.16f), skin.frame);
-            return arm;
-        }
-
-        static Transform Head(Transform chest, MechSkin skin)
-        {
-            Transform head = Pivot("Head", chest, new Vector3(0f, 0.5f, 0f));
-            Cube("Helmet", head, V(0f, 0.2f, 0f), V(0.46f, 0.38f, 0.44f), skin.armor);
-            Cube("Face", head, V(0f, 0.15f, 0.2f), V(0.32f, 0.22f, 0.08f), skin.frame);
-            Cube("Visor", head, V(0f, 0.2f, 0.235f), V(0.3f, 0.07f, 0.04f), skin.visor);
-            Cube("Chin", head, V(0f, 0.04f, 0.2f), V(0.14f, 0.08f, 0.1f), skin.accent);
-            Cube("Ear_L", head, V(-0.25f, 0.2f, 0f), V(0.06f, 0.16f, 0.18f), skin.trim);
-            Cube("Ear_R", head, V(0.25f, 0.2f, 0f), V(0.06f, 0.16f, 0.18f), skin.trim);
-            Cube("Brow", head, V(0f, 0.33f, 0.21f), V(0.34f, 0.06f, 0.08f), skin.trim);
-
-            // Both ornaments are on every helmet, in the order of the Crest enum. A skin shows one of them.
-            Transform fin = Pivot("Crest_Fin", head, Vector3.zero);
-            Cube("Crest", fin, V(0f, 0.47f, -0.04f), V(0.05f, 0.2f, 0.34f), skin.accent,
-                Quaternion.Euler(-18f, 0f, 0f));
-            Transform horns = Pivot("Crest_Horns", head, Vector3.zero);
-            Cube("Horn_L", horns, V(-0.17f, 0.47f, 0.04f), V(0.06f, 0.28f, 0.07f), skin.accent,
-                Quaternion.Euler(-14f, 0f, 24f));
-            Cube("Horn_R", horns, V(0.17f, 0.47f, 0.04f), V(0.06f, 0.28f, 0.07f), skin.accent,
-                Quaternion.Euler(-14f, 0f, -24f));
-            fin.gameObject.SetActive(skin.crest == MechSkin.Crest.Fin);
-            horns.gameObject.SetActive(skin.crest == MechSkin.Crest.Horns);
-
-            return head;
+            if (root.name == name) return root;
+            foreach (Transform child in root)
+            {
+                Transform found = FindDeep(child, name);
+                if (found != null) return found;
+            }
+            return null;
         }
 
         static Vector3 V(float x, float y, float z) => new Vector3(x, y, z);
@@ -236,13 +315,6 @@ namespace Mech.EditorTools
             Quaternion? rotation = null)
         {
             Part(PrimitiveType.Cube, name, parent, position, size, material, rotation ?? Quaternion.identity);
-        }
-
-        static void Nozzle(string name, Transform parent, Vector3 position, Material material)
-        {
-            // Cylinders are two units tall along Y, lay it down so it points backward.
-            Part(PrimitiveType.Cylinder, name, parent, position, new Vector3(0.13f, 0.05f, 0.13f), material,
-                Quaternion.Euler(90f, 0f, 0f));
         }
 
         /// <summary>A cylinder standing along the parent's Y axis.</summary>
