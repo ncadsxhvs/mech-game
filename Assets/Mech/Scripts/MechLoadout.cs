@@ -29,6 +29,87 @@ namespace Mech
         };
     }
 
+    /// <summary>A place to fight in: what the lobby calls it, and the scene that holds it.</summary>
+    public sealed class MechMap
+    {
+        public string id;
+        public string name;
+        public string description;
+        public string scene;
+    }
+
+    /// <summary>Every map the game has. The first is the one fought on unless the pilot picks another.</summary>
+    public static class MechMaps
+    {
+        public static readonly MechMap[] All =
+        {
+            new MechMap
+            {
+                id = "map.city",
+                name = "Neon City",
+                description = "Night streets between lit towers.",
+                scene = "MechPrototype",
+            },
+            new MechMap
+            {
+                id = "map.desert",
+                name = "Dune Sea",
+                description = "Open sand, mesas and old ruins under the sun.",
+                scene = "MechDesert",
+            },
+        };
+
+        public static MechMap Default => All[0];
+
+        /// <summary>The map with an id, or the default one when there is none.</summary>
+        public static MechMap Find(string id)
+        {
+            foreach (MechMap map in All)
+                if (map.id == id) return map;
+            return Default;
+        }
+    }
+
+    /// <summary>
+    /// Who fights and where: three seats a side. The pilot always has the first blue seat, every other seat is either
+    /// empty or flown by a bot.
+    /// </summary>
+    [Serializable]
+    public sealed class MechTeams
+    {
+        public const int SeatsPerTeam = 3;
+
+        [Tooltip("The two blue seats beside the pilot. True puts a bot in the seat.")]
+        public bool[] blueBots = { false, false };
+        [Tooltip("The three red seats. True puts a bot in the seat.")]
+        public bool[] redBots = { true, false, false };
+        [Tooltip("Id of the map the fight is on.")]
+        public string map = "map.city";
+
+        /// <summary>Mechs on the pilot's side, the pilot included.</summary>
+        public int BlueCount => 1 + Count(blueBots);
+        public int RedCount => Count(redBots);
+
+        /// <summary>Both lists have the length the seats call for. A save from another version may not.</summary>
+        public bool IsValid => blueBots != null && blueBots.Length == SeatsPerTeam - 1 &&
+                               redBots != null && redBots.Length == SeatsPerTeam;
+
+        public MechTeams Clone() => new MechTeams
+        {
+            blueBots = (bool[])blueBots.Clone(),
+            redBots = (bool[])redBots.Clone(),
+            map = map,
+        };
+
+        static int Count(bool[] seats)
+        {
+            int count = 0;
+            foreach (bool taken in seats)
+                if (taken) count++;
+            return count;
+        }
+    }
+
     /// <summary>
     /// Carries the lobby's choice into the battle, and remembers it between runs of the game. A battle scene
     /// that is started on its own, without the lobby, has no choice and uses each mech as it was built.
@@ -43,11 +124,17 @@ namespace Mech
         /// <summary>The choice the lobby launched with. Null when the battle was not started from the lobby.</summary>
         public static MechLoadoutChoice Choice { get; set; }
 
+        /// <summary>The teams the lobby launched with. Null when the battle was not started from the lobby.</summary>
+        public static MechTeams Teams { get; set; }
+
+        static string TeamsSaveKey => SaveKey + ".teams";
+
         // The editor can keep statics alive from one play session to the next.
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void Reset()
         {
             Choice = null;
+            Teams = null;
             SaveKey = DefaultSaveKey;
         }
 
@@ -75,6 +162,35 @@ namespace Mech
             PlayerPrefs.Save();
         }
 
+        /// <summary>The teams saved by an earlier run, or null when there are none that can be read.</summary>
+        public static MechTeams LoadSavedTeams()
+        {
+            string json = PlayerPrefs.GetString(TeamsSaveKey, string.Empty);
+            if (string.IsNullOrEmpty(json)) return null;
+            try
+            {
+                var teams = JsonUtility.FromJson<MechTeams>(json);
+                return teams != null && teams.IsValid ? teams : null;
+            }
+            catch (ArgumentException)
+            {
+                return null;
+            }
+        }
+
+        public static void SaveTeams(MechTeams teams)
+        {
+            PlayerPrefs.SetString(TeamsSaveKey, JsonUtility.ToJson(teams));
+            PlayerPrefs.Save();
+        }
+
+        /// <summary>Forgets everything saved under the current key.</summary>
+        public static void DeleteSaved()
+        {
+            PlayerPrefs.DeleteKey(SaveKey);
+            PlayerPrefs.DeleteKey(TeamsSaveKey);
+        }
+
         /// <summary>Whether one of the game's scenes exists to be loaded.</summary>
         public static bool CanLoadScene(string sceneName)
         {
@@ -100,6 +216,7 @@ namespace Mech
         }
 
         public const string LobbyScene = "MechLobby";
+        /// <summary>The scene of the default map.</summary>
         public const string BattleScene = "MechPrototype";
     }
 }

@@ -8,6 +8,9 @@ namespace Mech
         public float lifetime = 0.18f;
         public float startScale = 0.3f;
         public float endScale = 1.4f;
+        [Tooltip("Heard where the burst appears. Optional.")]
+        public AudioClip sound;
+        [Range(0f, 1f)] public float volume = 0.7f;
 
         float _age;
 
@@ -15,6 +18,7 @@ namespace Mech
         {
             _age = 0f;
             transform.localScale = Vector3.one * startScale;
+            MechAudio.PlayAt(sound, transform.position, volume);
         }
 
         void Update()

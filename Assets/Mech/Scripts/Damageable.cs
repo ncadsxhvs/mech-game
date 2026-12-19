@@ -46,6 +46,8 @@ namespace Mech
         [Tooltip("Local position weapons and the lock-on reticle aim at.")]
         public Vector3 aimOffset = new Vector3(0f, 1f, 0f);
         public bool targetable = true;
+        [Tooltip("A practice target. Bots leave it alone, and destroying it scores nothing.")]
+        public bool practice;
         [Tooltip("Hidden by optical camouflage: nothing can track or lock on to the unit. Hits still land.")]
         public bool cloaked;
         [Tooltip("Hits do nothing while this is set, as during a special move.")]

@@ -27,6 +27,11 @@ namespace Mech
         public float debrisSpeed = 12f;
         public float debrisGravity = 14f;
 
+        [Header("Sound")]
+        [Tooltip("Heard where the explosion goes off. It outlasts the effect itself.")]
+        public AudioClip sound;
+        [Range(0f, 1f)] public float volume = 1f;
+
         [Header("Camera shake")]
         public float shake = 0.5f;
         [Tooltip("The shake fades to nothing at this distance from the camera.")]
@@ -87,6 +92,7 @@ namespace Mech
             _age = 0f;
             Pose(0f);
             ShakeCamera();
+            MechAudio.PlayAt(sound, transform.position, volume);
         }
 
         void Update()

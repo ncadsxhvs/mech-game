@@ -49,6 +49,8 @@ namespace Mech
         public float boostDrain;
         [Tooltip("How hard firing kicks the camera of the mech that fires.")]
         public float recoilShake;
+        [Tooltip("Heard every time the gun fires.")]
+        public AudioClip fireSound;
 
         [Header("Sword")]
         [Tooltip("How far from the middle of the mech the blade connects.")]
@@ -132,6 +134,8 @@ namespace Mech
         /// <summary>The mech was handed a different set of weapons.</summary>
         public event Action LoadoutChanged;
         public event Action ShotFired;
+        /// <summary>A sword swing began. The number is its place in the combo, from zero.</summary>
+        public event Action<int> SwingStarted;
         public event Action<int> MeleeConnected;
 
         float _swingStartedAt;
@@ -427,6 +431,7 @@ namespace Mech
         {
             ComboIndex = index;
             IsSwinging = true;
+            SwingStarted?.Invoke(index);
             _swingHitDone = false;
             _nextSwingQueued = false;
             _swingStartedAt = Time.time;

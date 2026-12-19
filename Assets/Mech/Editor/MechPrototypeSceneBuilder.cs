@@ -19,11 +19,40 @@ namespace Mech.EditorTools
     public static class MechPrototypeSceneBuilder
     {
         public const string ScenePath = "Assets/Scenes/MechPrototype.unity";
+        public const string DesertScenePath = "Assets/Scenes/MechDesert.unity";
 
         const string MaterialFolder = "Assets/Mech/Materials";
         const string PrefabFolder = "Assets/Mech/Prefabs";
 
         const string SfxFolder = "Assets/SourceFiles/TimmyRobot/Sfx";
+        const string AudioFolder = "Assets/Mech/Audio";
+        const string MusicFolder = "Assets/SourceFiles/SoundFX";
+
+        /// <summary>One of the combat sounds made by Art/Mech/build_audio.py.</summary>
+        internal static AudioClip Sound(string name)
+        {
+            var clip = AssetDatabase.LoadAssetAtPath<AudioClip>($"{AudioFolder}/{name}.wav");
+            if (clip == null)
+                throw new FileNotFoundException(
+                    "A combat sound is missing. Make them by running Art/Mech/build_audio.py.", $"{AudioFolder}/{name}.wav");
+            return clip;
+        }
+
+        /// <summary>Background music that starts with the scene and loops.</summary>
+        internal static AudioSource BuildMusic(string track, float volume)
+        {
+            var clip = AssetDatabase.LoadAssetAtPath<AudioClip>($"{MusicFolder}/{track}.ogg");
+            if (clip == null) throw new FileNotFoundException("The music is missing.", $"{MusicFolder}/{track}.ogg");
+            var music = new GameObject("Music").AddComponent<AudioSource>();
+            music.clip = clip;
+            music.loop = true;
+            music.playOnAwake = true;
+            music.spatialBlend = 0f;
+            music.volume = volume;
+            // Quieter than anything that matters in the fight.
+            music.priority = 200;
+            return music;
+        }
 
         const string LitShader = "Universal Render Pipeline/Lit";
         const string UnlitShader = "Universal Render Pipeline/Unlit";
@@ -49,19 +78,19 @@ namespace Mech.EditorTools
             Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
 
             var materials = new Materials();
-            GameObject impactPrefab = BuildImpactPrefab("Impact", materials.impact);
+            GameObject impactPrefab = BuildImpactPrefab("Impact", materials.impact, sound: Sound("Hit_Shot"), volume: 0.45f);
             var heavy = new HeavyShots
             {
                 // The sniper's blast is tight and sharp, the bazooka's is the biggest thing on the map.
                 sniper = BuildSniperShotPrefab(materials,
-                    BuildExplosionPrefab("ExplosionSniper", materials, 2f, 0.8f, 10, 0.35f)),
+                    BuildExplosionPrefab("ExplosionSniper", materials, 2f, 0.8f, 10, 0.35f, Sound("Explosion_Small"))),
                 rocket = BuildRocketPrefab(materials,
-                    BuildExplosionPrefab("ExplosionBazooka", materials, 3.6f, 1.3f, 18, 0.7f)),
+                    BuildExplosionPrefab("ExplosionBazooka", materials, 3.6f, 1.3f, 18, 0.7f, Sound("Explosion_Big"))),
                 jammer = BuildProjectilePrefab("JamShot", materials.jamShot,
-                    BuildImpactPrefab("JamImpact", materials.jamShot)),
+                    BuildImpactPrefab("JamImpact", materials.jamShot, sound: Sound("Hit_Shot"), volume: 0.45f)),
                 // Special moves: a flash on the mech as one starts, and the support type's pulse, which grows to
                 // the 14 metre radius it reaches.
-                specialFlash = BuildImpactPrefab("SpFlash", materials.spFlash, 1f, 3.4f, 0.22f),
+                specialFlash = BuildImpactPrefab("SpFlash", materials.spFlash, 1f, 3.4f, 0.22f, Sound("Special"), 0.9f),
                 specialPulse = BuildPulsePrefab(materials.spPulse, 14f),
                 flashGrenade = BuildFlashGrenadePrefab(materials),
                 // A green glow around a mech being repaired, small enough not to cover the screen.
@@ -69,23 +98,62 @@ namespace Mech.EditorTools
                 camouflage = materials.camouflage,
             };
             MechSkinEntry[] skins = BuildSkins();
-            GameObject playerPrefab = BuildMechPrefab(PlayerLook(materials, impactPrefab, skins), heavy, materials);
+            MechLook playerLook = PlayerLook(materials, impactPrefab, skins);
+            GameObject playerPrefab = BuildMechPrefab(playerLook, heavy, materials);
             GameObject botPrefab = BuildMechPrefab(BotLook(materials, impactPrefab, skins), heavy, materials);
+            GameObject allyPrefab = BuildMechPrefab(AllyLook(materials, playerLook.projectile, skins), heavy, materials);
 
-            MechCityBuilder.Build();
+            // One battle scene per map, all with the same mechs, targets and HUD.
+            BuildBattle(scene, ScenePath, false, playerPrefab, botPrefab, allyPrefab, materials);
+            BuildBattle(EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single), DesertScenePath,
+                true, playerPrefab, botPrefab, allyPrefab, materials);
+
+            MechLobbySceneBuilder.Build(playerPrefab);
+            AddToBuildSettings();
+            AssetDatabase.SaveAssets();
+            Debug.Log($"Mech prototype scenes built at {ScenePath} and {DesertScenePath}");
+        }
+
+        /// <summary>
+        /// Builds one battle into an empty scene and saves it: the map, the mechs of both teams, the practice
+        /// targets and the HUD. Both maps have a flat strip down the middle, so the mechs and most targets
+        /// stand on the same spots in each.
+        /// </summary>
+        static void BuildBattle(Scene scene, string path, bool desert, GameObject playerPrefab, GameObject botPrefab,
+            GameObject allyPrefab, Materials materials)
+        {
+            if (desert) MechDesertBuilder.Build();
+            else MechCityBuilder.Build();
+            BuildMusic("Music_Exciting", 0.22f);
 
             GameObject player = PlaceMech(playerPrefab, new Vector3(0f, 0.05f, -25f), 0f);
             MechCamera cameraRig = BuildCamera(player);
             WirePlayer(player, cameraRig);
-            PlaceMech(botPrefab, new Vector3(0f, 0.05f, 34f), 180f);
-            BuildDummies(materials);
-            BuildHud(player, cameraRig);
+            // The team fight, three seats a side. The pilot has the first blue seat. Every other seat is a bot
+            // that stands ready in the scene: only the first red one is in the fight unless the lobby asks for
+            // more. Each bot has its own type, looks and dice, so no two fight alike.
+            MechMatch match = new GameObject("Match").AddComponent<MechMatch>();
+            match.player = player.GetComponent<Damageable>();
+            match.redBots = new[]
+            {
+                PlaceBot(botPrefab, "BotMech", new Vector3(0f, 0.05f, 34f), 180f, MechType.Shooter,
+                    "skin.dark", "body.vanguard", 12345, true),
+                PlaceBot(botPrefab, "BotMech_2", new Vector3(-5f, 0.05f, 31f), 180f, MechType.Melee,
+                    "skin.crimson", "body.reaper", 2222, false),
+                PlaceBot(botPrefab, "BotMech_3", new Vector3(5f, 0.05f, 31f), 180f, MechType.Support,
+                    "skin.dark", "body.nocturne", 3333, false),
+            };
+            match.blueBots = new[]
+            {
+                PlaceBot(allyPrefab, "AllyMech_1", new Vector3(-5f, 0.05f, -28f), 0f, MechType.Melee,
+                    "skin.navy", "body.vanguard", 4444, false),
+                PlaceBot(allyPrefab, "AllyMech_2", new Vector3(5f, 0.05f, -28f), 0f, MechType.Support,
+                    "skin.navy", "body.seraph", 5555, false),
+            };
+            BuildDummies(materials, desert);
+            BuildHud(player, cameraRig, match);
 
-            EditorSceneManager.SaveScene(scene, ScenePath);
-            MechLobbySceneBuilder.Build(playerPrefab);
-            AddToBuildSettings();
-            AssetDatabase.SaveAssets();
-            Debug.Log($"Mech prototype scene built at {ScenePath}");
+            EditorSceneManager.SaveScene(scene, path);
         }
 
         // ---- Assets ----
@@ -209,13 +277,15 @@ namespace Mech.EditorTools
         /// not cover the screen.
         /// </summary>
         static GameObject BuildImpactPrefab(string name, Material material, float startScale = 0.15f,
-            float endScale = 0.6f, float lifetime = 0.18f)
+            float endScale = 0.6f, float lifetime = 0.18f, AudioClip sound = null, float volume = 0.7f)
         {
             GameObject root = Visual(PrimitiveType.Sphere, name, null, material);
             var effect = root.AddComponent<ImpactEffect>();
             effect.startScale = startScale;
             effect.endScale = endScale;
             effect.lifetime = lifetime;
+            effect.sound = sound;
+            effect.volume = volume;
             return SaveAsPrefab(root, name);
         }
 
@@ -256,7 +326,7 @@ namespace Mech.EditorTools
             trail.receiveShadows = false;
 
             var grenade = root.AddComponent<FlashGrenade>();
-            grenade.burstEffect = BuildImpactPrefab("FlashBurst", materials.flashBurst, 1f, 9f, 0.3f);
+            grenade.burstEffect = BuildImpactPrefab("FlashBurst", materials.flashBurst, 1f, 9f, 0.3f, Sound("Flashbang"), 1f);
             return SaveAsPrefab(root, root.name).GetComponent<FlashGrenade>();
         }
 
@@ -345,10 +415,11 @@ namespace Mech.EditorTools
         /// <param name="radius">How far the fireball reaches.</param>
         /// <param name="shake">Camera shake for a viewer standing right at the blast.</param>
         static GameObject BuildExplosionPrefab(string name, Materials materials, float radius, float lifetime,
-            int debrisCount, float shake)
+            int debrisCount, float shake, AudioClip sound)
         {
             var root = new GameObject(name);
             var effect = root.AddComponent<ExplosionEffect>();
+            effect.sound = sound;
             effect.radius = radius;
             effect.lifetime = lifetime;
             effect.shake = shake;
@@ -490,13 +561,29 @@ namespace Mech.EditorTools
             projectile = BuildProjectilePrefab("BotProjectile", materials.botShot, impactPrefab),
         };
 
+        /// <summary>A bot on the pilot's side: navy armour, and the pilot's own colours of thruster and shot.</summary>
+        static MechLook AllyLook(Materials materials, Projectile projectile, MechSkinEntry[] skins) => new MechLook
+        {
+            name = "AllyMech",
+            bot = true,
+            team = Team.Blue,
+            skins = skins,
+            startingSkin = skins[3],
+            skin = RigSkin(skins[3]),
+            swordBlue = materials.swordBlue,
+            swordRed = materials.swordRed,
+            thruster = materials.thruster,
+            thrusterGlow = new Color(0.4f, 0.8f, 1f),
+            projectile = projectile,
+        };
+
         /// <summary>
         /// A sword slot with its two models: the full blade that is swept from the blade pivot during a swing,
         /// reaching exactly as far as the sword hits, and the hilt with a short glowing stub carried in the hand.
         /// </summary>
         static WeaponSlot Sword(string name, Color hudColor, Material bladeMaterial, float reach,
             float lungeStopDistance, float bladeStart, float stubLength, Transform bladePivot, Transform hand,
-            Material hiltMaterial)
+            Transform hilt)
         {
             string id = name.Replace(" ", string.Empty);
 
@@ -507,12 +594,11 @@ namespace Mech.EditorTools
 
             var carried = new GameObject("Held_" + id);
             carried.transform.SetParent(hand, false);
-            GameObject hilt = Visual(PrimitiveType.Cube, "Hilt", carried.transform, hiltMaterial);
-            hilt.transform.localPosition = new Vector3(0f, -0.36f, 0.07f);
-            hilt.transform.localScale = new Vector3(0.07f, 0.24f, 0.07f);
-            GameObject stub = Visual(PrimitiveType.Cube, "Stub", carried.transform, bladeMaterial);
-            stub.transform.localPosition = new Vector3(0f, -0.48f - stubLength * 0.5f, 0.07f);
-            stub.transform.localScale = new Vector3(0.05f, stubLength, 0.05f);
+            // The modelled hilt in the fist, and the beam coming out of its emitter.
+            hilt.SetParent(carried.transform, false);
+            GameObject stub = Visual(PrimitiveType.Cylinder, "Stub", carried.transform, bladeMaterial);
+            stub.transform.localPosition = new Vector3(0f, -0.465f - stubLength * 0.5f, 0f);
+            stub.transform.localScale = new Vector3(0.05f, stubLength * 0.5f, 0.05f);
 
             return new WeaponSlot
             {
@@ -603,15 +689,16 @@ namespace Mech.EditorTools
                 color = new Color(1f, 0.85f, 0.3f),
                 carried = weaponHand.Find("Rifle").gameObject,
                 projectilePrefab = look.projectile,
+                fireSound = Sound("Shot_Rifle"),
                 shotDamage = look.bot ? damage * 0.75f : damage,
                 shotHomingTurnRate = look.bot ? 15f : 40f,
                 aimSpreadDegrees = look.bot ? 1.5f : 0f,
             };
 
             WeaponSlot longSword = Sword("Long sword", new Color(0.3f, 0.6f, 1f), look.swordBlue, LongReach,
-                1.8f, 0.4f, 0.5f, bladePivot, weaponHand, look.skin.frame);
+                1.8f, 0.4f, 0.5f, bladePivot, weaponHand, weaponHand.Find("Hilt_Long"));
             WeaponSlot shortSword = Sword("Short sword", new Color(1f, 0.3f, 0.25f), look.swordRed,
-                LongReach * 0.25f, 0.95f, 0.45f, 0.2f, bladePivot, weaponHand, look.skin.frame);
+                LongReach * 0.25f, 0.95f, 0.45f, 0.2f, bladePivot, weaponHand, weaponHand.Find("Hilt_Short"));
             longSword.id = "sword.long";
             longSword.description = "Long beam sword. Wide sweeps that reach four metres.";
             shortSword.id = "sword.short";
@@ -630,6 +717,7 @@ namespace Mech.EditorTools
                 color = new Color(0.4f, 1f, 0.9f),
                 carried = weaponHand.Find("Sniper").gameObject,
                 projectilePrefab = heavy.sniper,
+                fireSound = Sound("Shot_Sniper"),
                 automatic = false,
                 fireInterval = 1.1f,
                 magazineSize = 4,
@@ -651,6 +739,7 @@ namespace Mech.EditorTools
                 color = new Color(0.8f, 0.45f, 1f),
                 carried = weaponHand.Find("Bazooka").gameObject,
                 projectilePrefab = heavy.rocket,
+                fireSound = Sound("Shot_Bazooka"),
                 automatic = false,
                 fireInterval = 1.4f,
                 magazineSize = 2,
@@ -674,6 +763,7 @@ namespace Mech.EditorTools
                 color = MechTypes.Colour(MechType.Support),
                 carried = weaponHand.Find("Jammer").gameObject,
                 projectilePrefab = heavy.jammer,
+                fireSound = Sound("Shot_Jammer"),
                 automatic = false,
                 fireInterval = 0.8f,
                 magazineSize = 3,
@@ -847,6 +937,24 @@ namespace Mech.EditorTools
                 disabledWhileDown.Add(brain);
             }
 
+            // What the mech sounds like in a fight. It keeps running while the mech is destroyed, which is when
+            // the loudest of its sounds plays.
+            var sound = mech.AddComponent<MechAudio>();
+            sound.source = rig.audioSource;
+            sound.weapons = weapons;
+            sound.controller = controller;
+            sound.targeting = targeting;
+            sound.items = items;
+            sound.knockdown = knockdown;
+            sound.swings = new[] { Sound("Swing_1"), Sound("Swing_2") };
+            sound.bladeHit = Sound("Hit_Blade");
+            sound.destroyed = Sound("Destroyed");
+            sound.boost = Sound("Boost");
+            sound.lockOn = look.bot ? null : Sound("Lock");
+            sound.reload = Sound("Reload");
+            sound.itemUsed = Sound("Item");
+            sound.knockedDown = Sound("Knockdown");
+
             respawn.disabledWhileDown = disabledWhileDown.ToArray();
 
             // The player changes type with the type keys. The bot comes back as the next type every time it is
@@ -909,6 +1017,29 @@ namespace Mech.EditorTools
             var mech = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
             mech.transform.SetPositionAndRotation(position, Quaternion.Euler(0f, yaw, 0f));
             return mech;
+        }
+
+        /// <summary>
+        /// Puts a bot in the scene for one seat of the team fight, as the type it starts as, in a skin and a
+        /// body of its own, and with its own seed. A bot that is not present waits switched off.
+        /// </summary>
+        static Damageable PlaceBot(GameObject prefab, string name, Vector3 position, float yaw, MechType type,
+            string skin, string body, int seed, bool present)
+        {
+            GameObject bot = PlaceMech(prefab, position, yaw);
+            bot.name = name;
+            bot.GetComponent<MechTypeKit>().startingType = type;
+            bot.GetComponent<MechBotBrain>().seed = seed;
+
+            var skinner = bot.GetComponent<MechSkinner>();
+            if (!skinner.Apply(skin)) throw new InvalidOperationException($"{name}: there is no skin {skin}");
+            skinner.startingSkin = skin;
+            var worn = bot.GetComponent<MechBody>();
+            if (!worn.Apply(body)) throw new InvalidOperationException($"{name}: there is no body {body}");
+            worn.startingBody = body;
+
+            bot.SetActive(present);
+            return bot.GetComponent<Damageable>();
         }
 
         static void AddVoice(MechRigAnimator rig, GameObject mech, MechLook look)
@@ -995,16 +1126,22 @@ namespace Mech.EditorTools
             player.GetComponent<MechItems>().view = view;
         }
 
-        static void BuildDummies(Materials materials)
+        static void BuildDummies(Materials materials, bool desert)
         {
             Transform parent = new GameObject("Targets").transform;
             // On the scramble crossing, along the avenue, on the railway deck and down a side street.
             Dummy("TargetDummy_Center", parent, new Vector3(0f, 0f, 0f), Vector3.zero, materials);
             Dummy("TargetDummy_Right", parent, new Vector3(5f, 0f, 14f), Vector3.zero, materials);
             Dummy("TargetDummy_Patrol", parent, new Vector3(-6f, 0f, 22f), new Vector3(12f, 0f, 0f), materials);
-            Dummy("TargetDummy_Railway", parent, new Vector3(18f, 6.3f, 38f), Vector3.zero, materials);
+            // One up high: on the railway deck in the city, on top of a mesa in the desert.
+            if (desert)
+                Dummy("TargetDummy_Mesa", parent, MechDesertBuilder.HighTarget, Vector3.zero, materials);
+            else
+                Dummy("TargetDummy_Railway", parent, new Vector3(18f, 6.3f, 38f), Vector3.zero, materials);
             Dummy("TargetDummy_Flying", parent, new Vector3(-4f, 9f, 28f), new Vector3(10f, 4f, 0f), materials);
-            Dummy("TargetDummy_SideStreet", parent, new Vector3(-38f, 0f, 16f), Vector3.zero, materials);
+            // One off to the side: down a side street, or out on the dunes where the ground is not level.
+            Dummy("TargetDummy_SideStreet", parent,
+                new Vector3(-38f, desert ? MechDesertBuilder.Height(-38f, 16f) : 0f, 16f), Vector3.zero, materials);
             // A group for the heavy guns. A and B stand half a metre apart, so a hit on one also strikes the
             // other. C stands more than a metre from B and is only caught by a hit on itself. They are far enough
             // off to the side that the dummy straight ahead of the spawn point is still the first one locked.
@@ -1031,8 +1168,9 @@ namespace Mech.EditorTools
             root.transform.SetPositionAndRotation(position, Quaternion.Euler(0f, 180f, 0f));
 
             var damageable = root.AddComponent<Damageable>();
-            // Same team as the bot, so the bot ignores them and only the player can hurt them.
+            // Practice targets for the pilot. Bots of either team leave them alone.
             damageable.team = Team.Red;
+            damageable.practice = true;
             damageable.type = type;
             damageable.maxHealth = 100f;
             damageable.aimOffset = new Vector3(0f, 1f, 0f);
@@ -1073,7 +1211,7 @@ namespace Mech.EditorTools
 
         // ---- HUD ----
 
-        static void BuildHud(GameObject player, MechCamera cameraRig)
+        static void BuildHud(GameObject player, MechCamera cameraRig, MechMatch match)
         {
             var canvasObject = new GameObject("HUD", typeof(RectTransform));
             var canvas = canvasObject.AddComponent<Canvas>();
@@ -1114,6 +1252,51 @@ namespace Mech.EditorTools
             numbers.canvasRect = hud.canvasRect;
             numbers.player = player.GetComponent<Damageable>();
             numbers.template = numberTemplate;
+
+            // A tag over each ally: its side in blue and its armour underneath. Under the rest of the HUD too.
+            var teamHud = canvasObject.AddComponent<TeamHud>();
+            teamHud.match = match;
+            teamHud.worldCamera = hud.worldCamera;
+            teamHud.canvasRect = hud.canvasRect;
+            var teamBlue = new Color(0.45f, 0.75f, 1f);
+            var teamRed = new Color(1f, 0.4f, 0.35f);
+            RectTransform tagsRoot = Rect("AllyTags", root, centre, Vector2.zero, Vector2.zero);
+            teamHud.allyTags = new RectTransform[match.blueBots.Length];
+            teamHud.allyHealthFills = new RectTransform[match.blueBots.Length];
+            for (int i = 0; i < match.blueBots.Length; i++)
+            {
+                RectTransform allyTag = Rect($"AllyTag{i + 1}", tagsRoot, centre, Vector2.zero, new Vector2(84f, 40f));
+                // On a dark plate, so it reads in front of lit windows.
+                Panel("Backing", allyTag, centre, Vector2.zero, new Vector2(84f, 40f), new Color(0f, 0f, 0f, 0.65f));
+                TMP_Text allyName = Label("Name", allyTag, centre, new Vector2(0f, 6f), new Vector2(80f, 24f),
+                    "ALLY", 19f, TextAlignmentOptions.Center);
+                allyName.fontStyle = FontStyles.Bold;
+                allyName.color = teamBlue;
+                allyName.textWrappingMode = TextWrappingModes.NoWrap;
+                teamHud.allyHealthFills[i] = Bar("Armour", allyTag, centre, new Vector2(0f, -11f),
+                    new Vector2(68f, 6f), new Color(1f, 1f, 1f, 0.2f), teamBlue, out _);
+                allyTag.gameObject.SetActive(false);
+                teamHud.allyTags[i] = allyTag;
+            }
+
+            // The score, top centre: mechs destroyed by each team, and how many fight on each side.
+            var top = new Vector2(0.5f, 1f);
+            Panel("ScoreBacking", root, top, new Vector2(0f, -46f), new Vector2(300f, 60f), new Color(0f, 0f, 0f, 0.8f));
+            Panel("ScoreBlueEdge", root, top, new Vector2(-147f, -46f), new Vector2(6f, 60f), teamBlue);
+            Panel("ScoreRedEdge", root, top, new Vector2(147f, -46f), new Vector2(6f, 60f), teamRed);
+            teamHud.blueScore = Label("ScoreBlue", root, top, new Vector2(-96f, -44f), new Vector2(80f, 52f),
+                "0", 42f, TextAlignmentOptions.Center);
+            teamHud.blueScore.fontStyle = FontStyles.Bold;
+            teamHud.blueScore.color = teamBlue;
+            teamHud.redScore = Label("ScoreRed", root, top, new Vector2(96f, -44f), new Vector2(80f, 52f),
+                "0", 42f, TextAlignmentOptions.Center);
+            teamHud.redScore.fontStyle = FontStyles.Bold;
+            teamHud.redScore.color = teamRed;
+            teamHud.sizes = Label("TeamSizes", root, top, new Vector2(0f, -44f), new Vector2(110f, 30f),
+                "1 VS 1", 20f, TextAlignmentOptions.Center);
+            teamHud.sizes.fontStyle = FontStyles.Bold;
+            teamHud.sizes.color = new Color(1f, 1f, 1f, 0.7f);
+            teamHud.sizes.textWrappingMode = TextWrappingModes.NoWrap;
 
             // Aim point: four ticks around a centre dot, each on a dark backing so it reads against lit windows.
             RectTransform crosshair = Rect("Crosshair", root, centre, Vector2.zero, new Vector2(64f, 64f));
@@ -1371,7 +1554,7 @@ namespace Mech.EditorTools
         /// <summary>The game starts in the lobby, so that scene comes first in the build, then the battle.</summary>
         static void AddToBuildSettings()
         {
-            string[] ours = { MechLobbySceneBuilder.ScenePath, ScenePath };
+            string[] ours = { MechLobbySceneBuilder.ScenePath, ScenePath, DesertScenePath };
             List<EditorBuildSettingsScene> scenes = EditorBuildSettings.scenes
                 .Where(scene => !ours.Contains(scene.path))
                 .ToList();

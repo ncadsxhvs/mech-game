@@ -10,10 +10,11 @@ using UnityEngine.UI;
 namespace Mech
 {
     /// <summary>
-    /// The lobby: the pilot picks a mech type, a body, a skin, a weapon for each of the five slots, a special
-    /// move and the one special item to carry,
-    /// sees the mech change as they do, and launches into the battle with it. The mech on show is the real
-    /// player mech, so everything the lobby offers and every number it quotes comes from that mech itself.
+    /// The lobby, in two pages. In the hangar the pilot picks a mech type, a body, a skin, a weapon for each
+    /// of the five slots, a special move and the one special item to carry, and sees the mech change as they
+    /// do. On the teams page they fill the seats of the two teams with bots, up to three a side, and launch
+    /// into the battle. The mech on show is the real player mech, so everything the lobby offers and every
+    /// number it quotes comes from that mech itself.
     /// </summary>
     public sealed class MechLobby : MonoBehaviour
     {
@@ -53,7 +54,35 @@ namespace Mech
         public TMP_Text detailTitle;
         public TMP_Text detailBody;
 
+        [Header("Pages")]
+        public TMP_Text title;
+        public TMP_Text subtitle;
+        [Tooltip("Everything that is only on the hangar page.")]
+        public GameObject hangarPage;
+        [Tooltip("Everything that is only on the teams page.")]
+        public GameObject teamsPage;
+        [Tooltip("On the hangar page: goes on to the teams.")]
+        public Button teamsButton;
+        [Tooltip("On the teams page: goes back to the hangar.")]
+        public Button backButton;
+        [Tooltip("On the teams page: starts the battle.")]
         public Button launchButton;
+
+        [Header("Teams")]
+        [Tooltip("The pilot's own seat. Shows the type that was picked.")]
+        public TMP_Text pilotSeat;
+        [Tooltip("The two blue seats beside the pilot. Clicking one puts a bot in it or takes the bot out.")]
+        public Button[] blueSeats = Array.Empty<Button>();
+        [Tooltip("The three red seats.")]
+        public Button[] redSeats = Array.Empty<Button>();
+        [Tooltip("One button per map, in the order of MechMaps.All.")]
+        public Button[] mapButtons = Array.Empty<Button>();
+
+        [Header("Sound")]
+        public AudioSource uiAudio;
+        [Tooltip("Heard on every button.")]
+        public AudioClip clickSound;
+
         public Color idleColor = new Color(1f, 1f, 1f, 0.12f);
         public Color selectedColor = new Color(1f, 1f, 1f, 0.92f);
         public Color idleTextColor = Color.white;
@@ -65,6 +94,12 @@ namespace Mech
         /// <summary>The slot whose weapon the mech is holding.</summary>
         public int ShownSlot { get; private set; }
 
+        /// <summary>Which seats of the two teams have a bot in them right now.</summary>
+        public MechTeams Teams { get; private set; }
+
+        /// <summary>The teams page is up instead of the hangar.</summary>
+        public bool ShowingTeams { get; private set; }
+
         void Awake()
         {
             // A battle leaves the pointer captured.
@@ -74,6 +109,9 @@ namespace Mech
             // Back from a battle the lobby shows what was flown, otherwise what was picked last time.
             MechLoadoutChoice start = MechSession.Choice ?? MechSession.LoadSaved() ?? new MechLoadoutChoice();
             Choice = Sanitised(start.Clone());
+            Teams = (MechSession.Teams ?? MechSession.LoadSavedTeams() ?? new MechTeams()).Clone();
+            // A save can name a map that is gone.
+            Teams.map = MechMaps.Find(Teams.map).id;
 
             for (int i = 0; i < typeButtons.Length && i < MechTypes.Playable.Length; i++)
             {
@@ -113,6 +151,30 @@ namespace Mech
                 if (i < slotPlates.Length) slotPlates[i].onClick.AddListener(() => ShowSlot(slot));
             }
 
+            for (int i = 0; i < blueSeats.Length && i < Teams.blueBots.Length; i++)
+            {
+                int seat = i;
+                blueSeats[i].onClick.AddListener(() => ToggleSeat(Team.Blue, seat));
+            }
+
+            for (int i = 0; i < redSeats.Length && i < Teams.redBots.Length; i++)
+            {
+                int seat = i;
+                redSeats[i].onClick.AddListener(() => ToggleSeat(Team.Red, seat));
+            }
+
+            for (int i = 0; i < mapButtons.Length && i < MechMaps.All.Length; i++)
+            {
+                string id = MechMaps.All[i].id;
+                mapButtons[i].onClick.AddListener(() => SelectMap(id));
+            }
+
+            // Every button clicks, on both pages.
+            foreach (Button button in GetComponentsInChildren<Button>(true))
+                button.onClick.AddListener(PlayClick);
+
+            if (teamsButton != null) teamsButton.onClick.AddListener(ShowTeams);
+            if (backButton != null) backButton.onClick.AddListener(ShowHangar);
             if (launchButton != null) launchButton.onClick.AddListener(Launch);
 
             // A module that was added from code has no actions to listen to until it is given the defaults.
@@ -124,13 +186,114 @@ namespace Mech
         {
             ShownSlot = FirstFilledSlot();
             Changed();
-            ShowTypeDetails(Choice.type);
+            ShowHangar();
         }
 
         void Update()
         {
             if (turntable != null) turntable.Rotate(0f, turnDegreesPerSecond * Time.deltaTime, 0f, Space.World);
-            if (Keyboard.current != null && Keyboard.current.enterKey.wasPressedThisFrame) Launch();
+            if (Keyboard.current == null) return;
+            // Enter goes forward: from the hangar to the teams, from the teams into the battle.
+            if (Keyboard.current.enterKey.wasPressedThisFrame)
+            {
+                if (ShowingTeams) Launch();
+                else ShowTeams();
+            }
+            else if (ShowingTeams && Keyboard.current.escapeKey.wasPressedThisFrame)
+            {
+                ShowHangar();
+            }
+        }
+
+        void PlayClick()
+        {
+            if (uiAudio != null && clickSound != null) uiAudio.PlayOneShot(clickSound);
+        }
+
+        // ---- Pages ----
+
+        /// <summary>Shows the page on which the mech is built.</summary>
+        public void ShowHangar()
+        {
+            ShowingTeams = false;
+            ShowPage();
+            ShowTypeDetails(Choice.type);
+        }
+
+        /// <summary>Shows the page on which the seats of the two teams are filled.</summary>
+        public void ShowTeams()
+        {
+            ShowingTeams = true;
+            ShowPage();
+            RefreshTeams();
+        }
+
+        void ShowPage()
+        {
+            if (hangarPage != null) hangarPage.SetActive(!ShowingTeams);
+            if (teamsPage != null) teamsPage.SetActive(ShowingTeams);
+            if (title != null) title.text = ShowingTeams ? "TEAMS" : "HANGAR";
+            if (subtitle != null)
+                subtitle.text = ShowingTeams
+                    ? "Up to three against three. Fill the seats with bots, then launch."
+                    : "Build your mech, then pick the teams.";
+        }
+
+        /// <summary>Puts a bot in an empty seat, or takes the bot out of a taken one.</summary>
+        public void ToggleSeat(Team team, int seat)
+        {
+            bool[] seats = team == Team.Blue ? Teams.blueBots : Teams.redBots;
+            if (seat < 0 || seat >= seats.Length) return;
+            seats[seat] = !seats[seat];
+            MechSession.SaveTeams(Teams);
+            RefreshTeams();
+        }
+
+        /// <summary>Picks the map the fight is on.</summary>
+        public void SelectMap(string id)
+        {
+            Teams.map = MechMaps.Find(id).id;
+            MechSession.SaveTeams(Teams);
+            RefreshTeams();
+        }
+
+        void RefreshTeams()
+        {
+            for (int i = 0; i < mapButtons.Length && i < MechMaps.All.Length; i++)
+                Mark(mapButtons[i], MechMaps.All[i].id == Teams.map);
+
+            if (pilotSeat != null) pilotSeat.text = $"YOU  -  {MechTypes.Label(Choice.type)}";
+            MarkSeats(blueSeats, Teams.blueBots);
+            MarkSeats(redSeats, Teams.redBots);
+
+            int allies = Teams.BlueCount - 1, enemies = Teams.RedCount;
+            MechMap map = MechMaps.Find(Teams.map);
+            var text = new StringBuilder();
+            text.AppendLine($"Map: {map.name}. {map.description}");
+            text.AppendLine();
+            text.AppendLine(allies == 0 ? "Blue: you, on your own."
+                : allies == 1 ? "Blue: you and 1 bot."
+                : $"Blue: you and {allies} bots.");
+            text.AppendLine(enemies == 0 ? "Red: nobody. Only the practice targets are out there."
+                : enemies == 1 ? "Red: 1 bot."
+                : $"Red: {enemies} bots.");
+            text.AppendLine();
+            text.AppendLine("Click a seat to put a bot in it, or to take the bot out.");
+            text.AppendLine();
+            text.AppendLine("A team scores every time it destroys a mech of the other team. Destroyed mechs come back.");
+            text.Append("Bots on your side wear navy and carry an ALLY tag.");
+            Show($"{Teams.BlueCount} VS {enemies}", text.ToString());
+        }
+
+        void MarkSeats(Button[] buttons, bool[] taken)
+        {
+            for (int i = 0; i < buttons.Length && i < taken.Length; i++)
+            {
+                if (buttons[i] == null) continue;
+                var label = buttons[i].GetComponentInChildren<TMP_Text>();
+                if (label != null) label.text = taken[i] ? "BOT  -  CLICK TO TAKE IT OUT" : "EMPTY  -  CLICK TO ADD A BOT";
+                Mark(buttons[i], taken[i]);
+            }
         }
 
         // ---- Picking ----
@@ -224,8 +387,10 @@ namespace Mech
         public void Launch()
         {
             MechSession.Choice = Choice.Clone();
+            MechSession.Teams = Teams.Clone();
             MechSession.Save(Choice);
-            MechSession.LoadScene(MechSession.BattleScene);
+            MechSession.SaveTeams(Teams);
+            MechSession.LoadScene(MechMaps.Find(Teams.map).scene);
         }
 
         // ---- Keeping the mech, the save and the screen in step ----

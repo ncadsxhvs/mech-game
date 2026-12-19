@@ -7,6 +7,10 @@ Run it with Blender, from the project folder:
 It writes Art/Mech/SdMech.blend and Assets/Mech/Models/SdMech.fbx. With --preview it also renders a few
 pictures of each body into DIR.
 
+Besides the bodies the file holds the gear every body shares: the four guns and the two sword hilts, which
+ride on the right forearm, and the three sets of type gear, which ride on the chest. The game shows the
+ones in use.
+
 The file holds every body a mech can wear, all on the one skeleton: the standard Vanguard and the themed
 Nocturne, Seraph and Reaper. Each body comes out as one mesh per paint colour, named Part_Colour
 ("Body_Armor", "Shield_Trim"), because the game repaints a mech by swapping the one material of each mesh.
@@ -40,6 +44,10 @@ MATERIALS = {
     "Accent": ((1.0, 0.42, 0.06), 0.1, 0.45, 0.0),
     "Frame": ((0.11, 0.12, 0.15), 0.6, 0.5, 0.0),
     "Visor": ((0.15, 0.95, 0.85), 0.0, 0.3, 2.0),
+    # The glowing colour of each mech type, on its chest gem and its gear.
+    "MarkMelee": ((1.0, 0.3, 0.2), 0.0, 0.3, 2.0),
+    "MarkShooter": ((0.3, 0.65, 1.0), 0.0, 0.3, 2.0),
+    "MarkSupport": ((0.35, 1.0, 0.45), 0.0, 0.3, 2.0),
 }
 
 # ---- Skeleton: name -> (parent, joint position). The names are the ones the game looks for. ----
@@ -722,6 +730,114 @@ BODIES = (
 
 # ---- Turning the parts into Blender objects ----
 
+# ---- Gear: guns, sword hilts and type gear. Shared by every body. ----
+
+GEAR = ("Rifle", "Sniper", "Bazooka", "Jammer", "HiltLong", "HiltShort", "MarkMelee", "MarkShooter", "MarkSupport")
+
+
+def build_gear(m):
+    """The guns lie along the right forearm with the grip in the fist, so raising the arm points them
+    forward: down the forearm is the gun's front, the front of the forearm is the gun's top."""
+    E = "Elbow_R"
+
+    def g(along, up, side=0.0):
+        """A point by the right forearm: along it from the elbow (negative is toward the muzzle), and up
+        from it."""
+        return (0.42 + side, 0.82 + along, up)
+
+    def grip(obj):
+        m.box(obj, E, "Frame", g(-0.31, 0.105), (0.05, 0.075, 0.1), bevel=0.012)
+
+    # Rifle: a boxy receiver with a stock, a magazine, a shrouded barrel and a sight rail.
+    grip("Rifle")
+    m.box("Rifle", E, "Frame", g(-0.36, 0.19), (0.08, 0.38, 0.1), bevel=0.018)
+    m.box("Rifle", E, "Trim", g(-0.12, 0.185), (0.06, 0.13, 0.085), bevel=0.016, top=(0.8, 0.8))
+    m.box("Rifle", E, "Armor", g(-0.6, 0.185), (0.092, 0.15, 0.112), bevel=0.02)
+    m.cyl("Rifle", E, "Frame", g(-0.75, 0.19), 0.02, 0.2, axis="y")
+    m.cyl("Rifle", E, "Accent", g(-0.86, 0.19), 0.03, 0.05, axis="y")
+    m.box("Rifle", E, "Trim", g(-0.46, 0.115), (0.05, 0.1, 0.075), bevel=0.012)
+    m.box("Rifle", E, "Accent", g(-0.33, 0.252), (0.035, 0.18, 0.03), bevel=0.008)
+    m.box("Rifle", E, "Frame", g(-0.27, 0.275), (0.02, 0.03, 0.03), bevel=0.004)
+    m.box("Rifle", E, "Frame", g(-0.4, 0.275), (0.02, 0.02, 0.03), bevel=0.004)
+
+    # Sniper: slim, with a long barrel, a muzzle brake and a scope.
+    grip("Sniper")
+    m.box("Sniper", E, "Frame", g(-0.34, 0.19), (0.07, 0.4, 0.09), bevel=0.016)
+    m.box("Sniper", E, "Trim", g(-0.07, 0.18), (0.055, 0.17, 0.11), bevel=0.018, top=(0.8, 0.7))
+    m.box("Sniper", E, "Armor", g(-0.6, 0.19), (0.06, 0.14, 0.07), bevel=0.014)
+    m.cyl("Sniper", E, "Frame", g(-0.9, 0.19), 0.016, 0.5, axis="y")
+    m.box("Sniper", E, "Accent", g(-1.17, 0.19), (0.065, 0.08, 0.045), bevel=0.01)
+    m.cyl("Sniper", E, "Trim", g(-0.36, 0.275), 0.03, 0.26, axis="y")
+    m.cyl("Sniper", E, "Trim", g(-0.5, 0.275), 0.038, 0.04, axis="y")
+    m.cyl("Sniper", E, "Visor", g(-0.525, 0.275), 0.03, 0.012, axis="y", bevel=0.0)
+    for along in (-0.28, -0.44):
+        m.box("Sniper", E, "Frame", g(along, 0.24), (0.03, 0.03, 0.03), bevel=0.006)
+
+    # Bazooka: a fat tube that reaches back past the elbow, with a flared mouth and the warhead showing.
+    grip("Bazooka")
+    m.box("Bazooka", E, "Frame", g(-0.31, 0.15), (0.06, 0.1, 0.06), bevel=0.012)
+    m.cyl("Bazooka", E, "Armor", g(-0.3, 0.24), 0.085, 0.9, axis="y", segments=24)
+    m.cyl("Bazooka", E, "Accent", g(-0.76, 0.24), 0.112, 0.08, axis="y", radius2=0.09, segments=24)
+    m.cyl("Bazooka", E, "Frame", g(0.15, 0.24), 0.09, 0.07, axis="y", radius2=0.108, segments=24)
+    for along in (-0.2, -0.52):
+        m.cyl("Bazooka", E, "Trim", g(along, 0.24), 0.093, 0.05, axis="y", segments=24)
+    m.cyl("Bazooka", E, "Trim", g(-0.84, 0.24), 0.012, 0.1, axis="y", radius2=0.06, segments=16, bevel=0.0)
+    m.box("Bazooka", E, "Trim", g(-0.42, 0.345), (0.04, 0.12, 0.05), bevel=0.01)
+    m.box("Bazooka", E, "Visor", g(-0.42, 0.375), (0.03, 0.06, 0.02), bevel=0.004)
+
+    # Jammer: a stubby emitter with two prongs around a glowing core.
+    grip("Jammer")
+    m.box("Jammer", E, "Frame", g(-0.34, 0.19), (0.1, 0.3, 0.12), bevel=0.022)
+    m.box("Jammer", E, "Armor", g(-0.3, 0.262), (0.07, 0.16, 0.03), bevel=0.01)
+    m.ring("Jammer", E, "Accent", g(-0.51, 0.19), 0.075, 0.016)
+    for side in (-0.045, 0.045):
+        m.box("Jammer", E, "Trim", g(-0.64, 0.19, side), (0.03, 0.28, 0.05), bevel=0.008, bot=(0.5, 0.5))
+    m.cyl("Jammer", E, "MarkSupport", g(-0.6, 0.19), 0.02, 0.16, axis="y", segments=12)
+    m.ball("Jammer", E, "MarkSupport", g(-0.5, 0.19), 0.034)
+
+    # Sword hilts, gripped in the fist. The beam itself is lit up by the game.
+    for obj, guard in (("HiltLong", 0.06), ("HiltShort", 0.045)):
+        m.cyl(obj, E, "Frame", g(-0.3, 0.0), 0.028, 0.2, axis="y", segments=12)
+        m.ball(obj, E, "Accent", g(-0.19, 0.0), 0.036)
+        m.cyl(obj, E, "Trim", g(-0.405, 0.0), guard, 0.03, axis="y", segments=16)
+        m.cyl(obj, E, "Accent", g(-0.44, 0.0), 0.03, 0.05, axis="y", radius2=0.04, segments=16)
+    m.box("HiltLong", E, "Trim", g(-0.405, 0.0), (0.05, 0.022, 0.19), bevel=0.008)
+
+    # Type gear. Every type has a gem in its colour on the chest plate and its own gear on the backpack:
+    # crossed blade racks for melee, sensor pods and a range finder for the shooter, a radar dish for support.
+    C = "Chest"
+
+    def c(x, y, z):
+        return (x, 0.76 + y, z)
+
+    for obj in ("MarkMelee", "MarkShooter", "MarkSupport"):
+        m.box(obj, C, obj, c(0, 0.31, 0.236), (0.1, 0.1, 0.03), bevel=0.012, rot=(0, 0, 45))
+        m.box(obj, C, "Frame", c(0, 0.31, 0.226), (0.135, 0.135, 0.02), bevel=0.008, rot=(0, 0, 45))
+
+    for s, _ in SIDES:
+        lean = (0, 0, -26 * s)
+        m.box("MarkMelee", C, "Frame", c(0.2 * s, 0.44, -0.4), (0.085, 0.62, 0.07), bevel=0.016, rot=lean,
+              top=(0.6, 1.0))
+        m.box("MarkMelee", C, "MarkMelee", c(0.2 * s, 0.44, -0.445), (0.05, 0.54, 0.03), bevel=0.008, rot=lean)
+        m.box("MarkMelee", C, "Trim", c(0.2 * s, 0.44, -0.4), (0.11, 0.07, 0.09), bevel=0.012, rot=lean)
+
+        m.box("MarkShooter", C, "Trim", c(0.29 * s, 0.36, -0.3), (0.14, 0.3, 0.2), bevel=0.03, seg=3)
+        m.box("MarkShooter", C, "Frame", c(0.29 * s, 0.3, -0.3), (0.15, 0.05, 0.21), bevel=0.01)
+        m.cyl("MarkShooter", C, "MarkShooter", c(0.29 * s, 0.52, -0.3), 0.05, 0.03, axis="y")
+    m.cyl("MarkShooter", C, "Frame", c(0.13, 0.66, -0.3), 0.016, 0.36, axis="y", segments=10)
+    m.ball("MarkShooter", C, "MarkShooter", c(0.13, 0.86, -0.3), 0.034)
+
+    # The dish stands off the back of the pack, clear of the big head.
+    tilt = (-34, 0, 0)
+    m.cyl("MarkSupport", C, "Frame", c(0, 0.5, -0.47), 0.02, 0.3, axis="y", segments=10)
+    m.box("MarkSupport", C, "Trim", c(0, 0.36, -0.44), (0.1, 0.08, 0.1), bevel=0.016)
+    m.cyl("MarkSupport", C, "Armor", c(0, 0.68, -0.5), 0.08, 0.06, axis="y", radius2=0.2, segments=24,
+          bevel=0.004, rot=tilt)
+    m.ring("MarkSupport", C, "MarkSupport", c(0, 0.706, -0.518), 0.185, 0.012, rot=tilt)
+    m.cyl("MarkSupport", C, "Frame", c(0, 0.738, -0.539), 0.01, 0.12, axis="y", segments=8, bevel=0.0, rot=tilt)
+    m.ball("MarkSupport", C, "MarkSupport", c(0, 0.783, -0.57), 0.022)
+
+
 def make_materials():
     made = {}
     for name, (colour, metallic, roughness, glow) in MATERIALS.items():
@@ -910,6 +1026,38 @@ def render_previews(folder, bodies, hidden):
         obj.hide_render = False
 
 
+def render_gear_previews(folder, body, gear, hidden):
+    """One picture per piece of gear, worn by the standard body. Uses the lights render_previews set up."""
+    scene = bpy.context.scene
+    camera = scene.camera
+
+    def shot(name, position, look_at, lens):
+        camera.data.lens = lens
+        camera.location = position
+        direction = Vector(look_at) - Vector(position)
+        camera.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler()
+        scene.render.filepath = os.path.join(folder, name)
+        bpy.ops.render.render(write_still=True)
+
+    for obj in bpy.data.objects:
+        if obj.type == "MESH":
+            obj.hide_render = obj not in body or obj in hidden
+    for kind in GEAR:
+        mine = [o for o in gear if o.name.startswith(kind + "_")]
+        for o in gear:
+            o.hide_render = o not in mine
+        if kind.startswith("Mark"):
+            shot(f"Gear_{kind}_back.png", (-2.2, -3.4, 2.2), (0, 0, 1.25), 95)
+            shot(f"Gear_{kind}_front.png", (1.2, 3.6, 1.6), (0, 0, 1.1), 110)
+        else:
+            # Seen from the mech's right, and from the front right: the guns hang down the forearm at rest.
+            shot(f"Gear_{kind}_side.png", (4.2, 0.6, 0.6), (0.42, 0.1, 0.42), 130)
+            shot(f"Gear_{kind}_front.png", (2.6, 3.2, 0.9), (0.42, 0.1, 0.42), 130)
+    for obj in bpy.data.objects:
+        if obj.type == "MESH":
+            obj.hide_render = False
+
+
 def main():
     args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     preview = args[args.index("--preview") + 1] if "--preview" in args else None
@@ -930,6 +1078,18 @@ def main():
         bodies[name] = made
         objects += made
 
+    # The gear every body shares.
+    gear_model = Model()
+    build_gear(gear_model)
+    gear_collection = bpy.data.collections.new("Gear")
+    bpy.context.scene.collection.children.link(gear_collection)
+    gear = [make_object(part, pieces, materials, rig, gear_collection) for part, pieces in gear_model.parts.items()]
+    for kind in GEAR:
+        assert any(o.name.startswith(kind + "_") for o in gear), f"There is no {kind} in the gear"
+    triangles = sum(len(p.vertices) - 2 for o in gear for p in o.data.polygons)
+    print(f"SDMECH Gear objects={[o.name for o in gear]} triangles={triangles}")
+    objects += gear
+
     export_fbx([rig] + objects)
     # No SdMech.blend1 backup next to the file.
     bpy.context.preferences.filepaths.save_version = 0
@@ -938,7 +1098,8 @@ def main():
 
     if preview:
         horns = [o for o in objects if o.name.startswith("Crest_Horns")]
-        render_previews(preview, bodies, horns)
+        render_previews(preview, bodies, horns + gear)
+        render_gear_previews(preview, bodies["Vanguard"], gear, horns)
 
 
 main()

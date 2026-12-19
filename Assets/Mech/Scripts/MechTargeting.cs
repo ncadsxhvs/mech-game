@@ -43,6 +43,12 @@ namespace Mech
         /// </summary>
         public Damageable Focus => _focused ? Candidate : null;
 
+        /// <summary>
+        /// When set, nothing else is tracked or locked. A bot sets it to the enemy it has decided to fight, so
+        /// its lock does not wander to whatever else stands near its line of fire.
+        /// </summary>
+        public Damageable Only { get; set; }
+
         /// <summary>0 when tracking starts, 1 once the lock is complete.</summary>
         public float LockProgress01 => Candidate != null ? _progress : 0f;
 
@@ -74,7 +80,7 @@ namespace Mech
                 return;
             }
 
-            if (Candidate != null && !IsStillValid(Candidate)) Track(null);
+            if (Candidate != null && (!IsStillValid(Candidate) || (Only != null && Candidate != Only))) Track(null);
             if (input != null && input.LockReleasePressed) _focused = false;
 
             if (input != null && input.AutoLockPressed)
@@ -233,6 +239,7 @@ namespace Mech
         {
             if (candidate == _self || !candidate.CanBeTargeted) return -1f;
             if (_self != null && candidate.team == _self.team) return -1f;
+            if (Only != null && candidate != Only) return -1f;
 
             Vector3 eye = Eye;
             Vector3 aim = candidate.AimPoint;
@@ -246,6 +253,7 @@ namespace Mech
         {
             if (candidate == _self || !candidate.CanBeTargeted) return -1f;
             if (_self != null && candidate.team == _self.team) return -1f;
+            if (Only != null && candidate != Only) return -1f;
 
             Vector3 eye = Eye;
             Vector3 aim = candidate.AimPoint;

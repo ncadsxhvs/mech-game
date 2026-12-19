@@ -12,7 +12,7 @@ namespace Mech.EditorTools
 {
     /// <summary>
     /// Builds the lobby scene: the player's mech on a turntable in a dark hangar, and the screen on which the
-    /// pilot picks its type, skin, weapons and special move before launching. Rebuilt together with the
+    /// pilot picks its type, skin, weapons and special move, and then the two teams, before launching. Rebuilt together with the
     /// prototype scene, from the same mech prefab.
     /// </summary>
     public static class MechLobbySceneBuilder
@@ -128,6 +128,10 @@ namespace Mech.EditorTools
             lobby.special = mech.GetComponent<MechSpecial>();
             lobby.items = mech.GetComponent<MechItems>();
 
+            // Music for the hangar, and a click for every button, through the same speaker.
+            lobby.uiAudio = BuildMusic("Music_Suspenseful", 0.3f);
+            lobby.clickSound = Sound("Ui_Click");
+
             Transform root = canvasObject.transform;
             var topLeft = new Vector2(0f, 1f);
             var topRight = new Vector2(1f, 1f);
@@ -135,17 +139,34 @@ namespace Mech.EditorTools
             var backing = new Color(0.02f, 0.025f, 0.045f, 0.82f);
             var muted = new Color(1f, 1f, 1f, 0.6f);
 
-            TMP_Text title = Label("Title", root, topLeft, new Vector2(340f, -66f), new Vector2(560f, 70f),
+            lobby.title = Label("Title", root, topLeft, new Vector2(340f, -66f), new Vector2(560f, 70f),
                 "HANGAR", 56f, TextAlignmentOptions.Left);
-            title.fontStyle = FontStyles.Bold;
-            Label("Subtitle", root, topLeft, new Vector2(340f, -112f), new Vector2(560f, 30f),
-                "Build your mech, then launch.", 20f, TextAlignmentOptions.Left).color = muted;
+            lobby.title.fontStyle = FontStyles.Bold;
+            lobby.subtitle = Label("Subtitle", root, topLeft, new Vector2(400f, -112f), new Vector2(680f, 30f),
+                "Build your mech, then pick the teams.", 20f, TextAlignmentOptions.Left);
+            lobby.subtitle.color = muted;
 
-            Panel("ChoicesBacking", root, topLeft, new Vector2(400f, -583f), new Vector2(720f, 866f), backing);
+            // The two pages. Each fills the screen, so what is on it is placed as if it sat on the screen itself.
+            RectTransform Page(string name)
+            {
+                var page = (RectTransform)new GameObject(name, typeof(RectTransform)).transform;
+                page.SetParent(root, false);
+                page.anchorMin = Vector2.zero;
+                page.anchorMax = Vector2.one;
+                page.offsetMin = page.offsetMax = Vector2.zero;
+                return page;
+            }
+
+            Transform hangar = Page("Hangar");
+            Transform teams = Page("Teams");
+            lobby.hangarPage = hangar.gameObject;
+            lobby.teamsPage = teams.gameObject;
+
+            Panel("ChoicesBacking", hangar, topLeft, new Vector2(400f, -583f), new Vector2(720f, 866f), backing);
 
             void Section(string name, string text, float y)
             {
-                TMP_Text label = Label(name, root, topLeft, new Vector2(380f, y), new Vector2(600f, 28f), text, 20f,
+                TMP_Text label = Label(name, hangar, topLeft, new Vector2(380f, y), new Vector2(600f, 28f), text, 20f,
                     TextAlignmentOptions.Left);
                 label.fontStyle = FontStyles.Bold;
                 label.color = muted;
@@ -157,7 +178,7 @@ namespace Mech.EditorTools
             for (int i = 0; i < MechTypes.Playable.Length; i++)
             {
                 MechType type = MechTypes.Playable[i];
-                lobby.typeButtons[i] = Choice($"Type_{type}", root, topLeft, new Vector2(184f + i * 220f, -226f),
+                lobby.typeButtons[i] = Choice($"Type_{type}", hangar, topLeft, new Vector2(184f + i * 220f, -226f),
                     new Vector2(208f, 52f), MechTypes.Label(type), 24f, MechTypes.Colour(type), lobby.idleColor);
             }
 
@@ -168,7 +189,7 @@ namespace Mech.EditorTools
             float bodyWidth = (648f - (bodies.Length - 1) * 12f) / bodies.Length;
             for (int i = 0; i < bodies.Length; i++)
             {
-                lobby.bodyButtons[i] = Choice($"Body_{bodies[i].name}", root, topLeft,
+                lobby.bodyButtons[i] = Choice($"Body_{bodies[i].name}", hangar, topLeft,
                     new Vector2(80f + bodyWidth * 0.5f + i * (bodyWidth + 12f), -330f), new Vector2(bodyWidth, 52f),
                     bodies[i].name.ToUpperInvariant(), 19f, Color.clear, lobby.idleColor);
             }
@@ -179,7 +200,7 @@ namespace Mech.EditorTools
             lobby.skinButtons = new Button[skins.Length];
             for (int i = 0; i < skins.Length; i++)
             {
-                lobby.skinButtons[i] = Choice($"Skin_{skins[i].name}", root, topLeft,
+                lobby.skinButtons[i] = Choice($"Skin_{skins[i].name}", hangar, topLeft,
                     new Vector2(156.5f + i * 165f, -434f), new Vector2(153f, 52f), skins[i].name.ToUpperInvariant(),
                     19f, skins[i].swatch, lobby.idleColor);
             }
@@ -195,13 +216,13 @@ namespace Mech.EditorTools
             for (int i = 0; i < slots; i++)
             {
                 float y = -536f - i * 56f;
-                Label($"Slot{i + 1}_Key", root, topLeft, new Vector2(104f, y), new Vector2(48f, 48f),
+                Label($"Slot{i + 1}_Key", hangar, topLeft, new Vector2(104f, y), new Vector2(48f, 48f),
                     (i + 1).ToString(), 26f, TextAlignmentOptions.Center).color = muted;
-                lobby.slotPrevious[i] = Choice($"Slot{i + 1}_Previous", root, topLeft, new Vector2(168f, y),
+                lobby.slotPrevious[i] = Choice($"Slot{i + 1}_Previous", hangar, topLeft, new Vector2(168f, y),
                     new Vector2(56f, 48f), "<", 28f, Color.clear, lobby.idleColor);
-                lobby.slotPlates[i] = Choice($"Slot{i + 1}_Plate", root, topLeft, new Vector2(428f, y),
+                lobby.slotPlates[i] = Choice($"Slot{i + 1}_Plate", hangar, topLeft, new Vector2(428f, y),
                     new Vector2(440f, 48f), "EMPTY", 24f, Color.white, lobby.idleColor);
-                lobby.slotNext[i] = Choice($"Slot{i + 1}_Next", root, topLeft, new Vector2(692f, y),
+                lobby.slotNext[i] = Choice($"Slot{i + 1}_Next", hangar, topLeft, new Vector2(692f, y),
                     new Vector2(56f, 48f), ">", 28f, Color.clear, lobby.idleColor);
                 lobby.slotNames[i] = lobby.slotPlates[i].GetComponentInChildren<TMP_Text>();
                 lobby.slotColours[i] = lobby.slotPlates[i].transform.Find("Colour").GetComponent<Image>();
@@ -213,7 +234,7 @@ namespace Mech.EditorTools
             for (int i = 0; i < SpecialMoves.All.Length; i++)
             {
                 SpecialMove move = SpecialMoves.All[i];
-                lobby.specialButtons[i] = Choice($"Special_{move}", root, topLeft, new Vector2(184f + i * 220f, -862f),
+                lobby.specialButtons[i] = Choice($"Special_{move}", hangar, topLeft, new Vector2(184f + i * 220f, -862f),
                     new Vector2(208f, 52f), SpecialMoves.Label(move), 19f, new Color(1f, 0.8f, 0.25f), lobby.idleColor);
             }
 
@@ -224,7 +245,7 @@ namespace Mech.EditorTools
             float itemWidth = (648f - (items.Length - 1) * 12f) / items.Length;
             for (int i = 0; i < items.Length; i++)
             {
-                lobby.itemButtons[i] = Choice($"Item_{items[i].name}", root, topLeft,
+                lobby.itemButtons[i] = Choice($"Item_{items[i].name}", hangar, topLeft,
                     new Vector2(80f + itemWidth * 0.5f + i * (itemWidth + 12f), -966f), new Vector2(itemWidth, 52f),
                     items[i].name.ToUpperInvariant(), 19f, items[i].color, lobby.idleColor);
             }
@@ -241,12 +262,74 @@ namespace Mech.EditorTools
             lobby.detailBody = Label("DetailsBody", root, topRight, new Vector2(-260f, -356f), new Vector2(400f, 340f),
                 string.Empty, 19f, TextAlignmentOptions.TopLeft);
 
-            // Launch.
-            lobby.launchButton = Choice("Launch", root, bottomRight, new Vector2(-260f, 120f), new Vector2(440f, 96f),
-                "LAUNCH", 44f, Color.clear, new Color(1f, 0.8f, 0.25f));
-            lobby.launchButton.GetComponentInChildren<TMP_Text>().color = Color.black;
-            Label("LaunchHint", root, bottomRight, new Vector2(-260f, 52f), new Vector2(440f, 26f),
-                "or press Enter", 18f, TextAlignmentOptions.Center).color = muted;
+            // The way forward sits in the same place on both pages: on to the teams, then into the battle.
+            var gold = new Color(1f, 0.8f, 0.25f);
+            Button Forward(string name, Transform page, string text)
+            {
+                Button button = Choice(name, page, bottomRight, new Vector2(-260f, 120f), new Vector2(440f, 96f),
+                    text, 44f, Color.clear, gold);
+                button.GetComponentInChildren<TMP_Text>().color = Color.black;
+                Label(name + "Hint", page, bottomRight, new Vector2(-260f, 52f), new Vector2(440f, 26f),
+                    "or press Enter", 18f, TextAlignmentOptions.Center).color = muted;
+                return button;
+            }
+
+            lobby.teamsButton = Forward("ToTeams", hangar, "TEAMS  >");
+            lobby.launchButton = Forward("Launch", teams, "LAUNCH");
+
+            // The teams page: three seats a side. The pilot's own seat is taken, the others take a bot each.
+            var teamBlue = new Color(0.45f, 0.75f, 1f);
+            var teamRed = new Color(1f, 0.4f, 0.35f);
+            Panel("TeamsBacking", teams, topLeft, new Vector2(400f, -458f), new Vector2(720f, 616f), backing);
+
+            void TeamHeading(string name, string text, float y)
+            {
+                TMP_Text label = Label(name, teams, topLeft, new Vector2(380f, y), new Vector2(600f, 28f), text, 20f,
+                    TextAlignmentOptions.Left);
+                label.fontStyle = FontStyles.Bold;
+                label.color = muted;
+            }
+
+            Button Seat(string name, float y, Color strip) => Choice(name, teams, topLeft, new Vector2(404f, y),
+                new Vector2(648f, 56f), "EMPTY  -  CLICK TO ADD A BOT", 22f, strip, lobby.idleColor);
+
+            TeamHeading("BlueLabel", "BLUE TEAM  -  YOUR SIDE", -178f);
+            // The pilot's seat looks like a taken seat, and cannot be clicked.
+            Image pilot = Panel("BlueSeat1", teams, topLeft, new Vector2(404f, -230f), new Vector2(648f, 56f),
+                lobby.selectedColor);
+            lobby.pilotSeat = Label("Label", pilot.transform, new Vector2(0.5f, 0.5f), new Vector2(0f, 2f),
+                new Vector2(636f, 48f), "YOU", 22f, TextAlignmentOptions.Center);
+            lobby.pilotSeat.fontStyle = FontStyles.Bold;
+            lobby.pilotSeat.color = lobby.selectedTextColor;
+            lobby.pilotSeat.textWrappingMode = TextWrappingModes.NoWrap;
+            Panel("Colour", pilot.transform, new Vector2(0.5f, 0f), new Vector2(0f, 4f), new Vector2(632f, 4f), teamBlue);
+            lobby.blueSeats = new Button[MechTeams.SeatsPerTeam - 1];
+            for (int i = 0; i < lobby.blueSeats.Length; i++)
+                lobby.blueSeats[i] = Seat($"BlueSeat{i + 2}", -294f - i * 64f, teamBlue);
+
+            TeamHeading("RedLabel", "RED TEAM  -  THE ENEMY", -424f);
+            lobby.redSeats = new Button[MechTeams.SeatsPerTeam];
+            for (int i = 0; i < lobby.redSeats.Length; i++)
+                lobby.redSeats[i] = Seat($"RedSeat{i + 1}", -476f - i * 64f, teamRed);
+
+            // Where the fight is: one button per map.
+            TeamHeading("MapLabel", "MAP", -670f);
+            lobby.mapButtons = new Button[MechMaps.All.Length];
+            float mapWidth = (648f - (MechMaps.All.Length - 1) * 12f) / MechMaps.All.Length;
+            for (int i = 0; i < MechMaps.All.Length; i++)
+            {
+                lobby.mapButtons[i] = Choice($"Map_{MechMaps.All[i].name}", teams, topLeft,
+                    new Vector2(80f + mapWidth * 0.5f + i * (mapWidth + 12f), -722f), new Vector2(mapWidth, 52f),
+                    MechMaps.All[i].name.ToUpperInvariant(), 22f, Color.clear, lobby.idleColor);
+            }
+
+            lobby.backButton = Choice("Back", teams, topLeft, new Vector2(196f, -818f), new Vector2(232f, 52f),
+                "<  HANGAR", 22f, Color.clear, lobby.idleColor);
+            Label("BackHint", teams, topLeft, new Vector2(426f, -818f), new Vector2(200f, 26f),
+                "or press Esc", 18f, TextAlignmentOptions.Left).color = muted;
+
+            // The lobby opens in the hangar.
+            teams.gameObject.SetActive(false);
 
             return lobby;
         }

@@ -142,7 +142,7 @@ namespace Mech.EditorTools
             return p;
         }
 
-        static Material Lit(string name, Color color, float smoothness) => Create.Create(name, LitShader, color, m =>
+        internal static Material Lit(string name, Color color, float smoothness) => Create.Create(name, LitShader, color, m =>
         {
             m.SetFloat("_Smoothness", smoothness);
             m.SetFloat("_Metallic", 0f);
@@ -191,7 +191,7 @@ namespace Mech.EditorTools
             });
         }
 
-        static Texture2D SaveTexture(string name, Color[] pixels, int width, int height)
+        internal static Texture2D SaveTexture(string name, Color[] pixels, int width, int height)
         {
             string path = $"{TextureFolder}/{name}.png";
             var texture = new Texture2D(width, height, TextureFormat.RGBA32, false);
@@ -627,7 +627,7 @@ namespace Mech.EditorTools
             return mesh;
         }
 
-        static Transform Group(string name, Transform parent)
+        internal static Transform Group(string name, Transform parent)
         {
             Transform group = new GameObject(name).transform;
             group.SetParent(parent, false);
@@ -635,7 +635,7 @@ namespace Mech.EditorTools
         }
 
         /// <summary>Level geometry the mechs collide with.</summary>
-        static GameObject Solid(string name, Transform parent, Vector3 position, Vector3 size, Material material)
+        internal static GameObject Solid(string name, Transform parent, Vector3 position, Vector3 size, Material material)
         {
             GameObject box = GameObject.CreatePrimitive(PrimitiveType.Cube);
             box.name = name;
@@ -648,7 +648,7 @@ namespace Mech.EditorTools
         }
 
         /// <summary>Scenery without collision.</summary>
-        static GameObject Decor(string name, Transform parent, Vector3 position, Vector3 size, Material material)
+        internal static GameObject Decor(string name, Transform parent, Vector3 position, Vector3 size, Material material)
         {
             GameObject box = Solid(name, parent, position, size, material);
             Object.DestroyImmediate(box.GetComponent<Collider>());
@@ -657,7 +657,7 @@ namespace Mech.EditorTools
             return box;
         }
 
-        static void InvisibleWall(string name, Transform parent, Vector3 position, Vector3 size)
+        internal static void InvisibleWall(string name, Transform parent, Vector3 position, Vector3 size)
         {
             var wall = new GameObject(name);
             wall.transform.SetParent(parent, false);

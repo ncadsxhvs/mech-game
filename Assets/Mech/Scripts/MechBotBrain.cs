@@ -110,13 +110,19 @@ namespace Mech
             _avoidSign = 0f;
         }
 
-        void OnDisable() => ReleaseControls();
+        void OnDisable()
+        {
+            ReleaseControls();
+            if (targeting != null) targeting.Only = null;
+        }
 
         void Update()
         {
             if (input == null || controller == null || aim == null) return;
 
             Enemy = FindEnemy();
+            // The lock follows the enemy the bot picked, not whatever else is closer to its line of fire.
+            if (targeting != null) targeting.Only = Enemy;
             if (Enemy == null)
             {
                 ReleaseControls();
@@ -166,6 +172,8 @@ namespace Mech
             {
                 Damageable candidate = all[i];
                 if (candidate == _self || candidate.team == _self.team || !candidate.CanBeTargeted) continue;
+                // Bots fight mechs. The practice targets are there for the pilot.
+                if (candidate.practice) continue;
                 float sqr = (candidate.transform.position - transform.position).sqrMagnitude;
                 if (sqr >= nearestSqr) continue;
                 nearest = candidate;

@@ -182,7 +182,8 @@ namespace Mech.Tests
             stealth.duration = 1.2f;
             yield return FaceOff(16f);
 
-            var body = _items.camouflaged[0].GetComponentInChildren<MeshRenderer>();
+            var body = _items.camouflaged[0].GetComponentInChildren<Renderer>();
+            Assert.IsNotNull(body, "The mech has nothing to camouflage");
             Material worn = body.sharedMaterial;
             Assert.AreNotSame(_items.camouflageMaterial, worn);
             Assert.AreEqual("x2", _hud.itemCount.text);
