@@ -255,11 +255,11 @@ namespace Mech
         {
             if (hangarPage != null) hangarPage.SetActive(!ShowingTeams);
             if (teamsPage != null) teamsPage.SetActive(ShowingTeams);
-            if (title != null) title.text = ShowingTeams ? "TEAMS" : "HANGAR";
+            if (title != null) title.text = MechText.T(ShowingTeams ? "TEAMS" : "HANGAR");
             if (subtitle != null)
-                subtitle.text = ShowingTeams
+                subtitle.text = MechText.T(ShowingTeams
                     ? "Up to three against three. Fill the seats with bots, then launch."
-                    : "Build your mech, then pick the teams.";
+                    : "Build your mech, then pick the teams.");
         }
 
         /// <summary>Puts a bot in an empty seat, or takes the bot out of a taken one.</summary>
@@ -295,30 +295,30 @@ namespace Mech
             for (int i = 0; i < mapButtons.Length && i < MechMaps.All.Length; i++)
                 Mark(mapButtons[i], MechMaps.All[i].id == Teams.map);
 
-            if (pilotSeat != null) pilotSeat.text = $"YOU  -  {MechTypes.Label(Choice.type)}";
+            if (pilotSeat != null) pilotSeat.text = MechText.F("YOU  -  {0}", MechTypes.Label(Choice.type));
             MarkSeats(blueSeats, Teams.blueBots);
             MarkSeats(redSeats, Teams.redBots);
 
             int allies = Teams.BlueCount - 1, enemies = Teams.RedCount;
             MechMap map = MechMaps.Find(Teams.map);
             var text = new StringBuilder();
-            text.AppendLine($"Map: {map.name}. {map.description}");
+            text.AppendLine(MechText.F("Map: {0}. {1}", MechText.T(map.name), MechText.T(map.description)));
             text.AppendLine();
-            text.AppendLine(allies == 0 ? "Blue: you, on your own."
-                : allies == 1 ? "Blue: you and 1 bot."
-                : $"Blue: you and {allies} bots.");
-            text.AppendLine(enemies == 0 ? "Red: nobody. Only the practice targets are out there."
-                : enemies == 1 ? "Red: 1 bot."
-                : $"Red: {enemies} bots.");
+            text.AppendLine(allies == 0 ? MechText.T("Blue: you, on your own.")
+                : allies == 1 ? MechText.T("Blue: you and 1 bot.")
+                : MechText.F("Blue: you and {0} bots.", allies));
+            text.AppendLine(enemies == 0 ? MechText.T("Red: nobody. Only the practice targets are out there.")
+                : enemies == 1 ? MechText.T("Red: 1 bot.")
+                : MechText.F("Red: {0} bots.", enemies));
             text.AppendLine();
-            text.AppendLine("Click a seat to put a bot in it, or to take the bot out.");
+            text.AppendLine(MechText.T("Click a seat to put a bot in it, or to take the bot out."));
             text.AppendLine();
             MechMatchLength length = MechMatchLengths.Find(Teams.length);
-            text.AppendLine("A team scores every time it destroys a mech of the other team. Destroyed mechs come back.");
+            text.AppendLine(MechText.T("A team scores every time it destroys a mech of the other team. Destroyed mechs come back."));
             text.Append(enemies == 0
-                ? "Practice has no clock and no winner."
-                : $"First to {length.scoreLimit} wins, or whoever leads after {length.Clock}.");
-            Show($"{Teams.BlueCount} VS {enemies}", text.ToString());
+                ? MechText.T("Practice has no clock and no winner.")
+                : MechText.F("First to {0} wins, or whoever leads after {1}.", length.scoreLimit, length.Clock));
+            Show(MechText.F("{0} VS {1}", Teams.BlueCount, enemies), text.ToString());
         }
 
         void MarkSeats(Button[] buttons, bool[] taken)
@@ -327,7 +327,7 @@ namespace Mech
             {
                 if (buttons[i] == null) continue;
                 var label = buttons[i].GetComponentInChildren<TMP_Text>();
-                if (label != null) label.text = taken[i] ? "BOT  -  CLICK TO TAKE IT OUT" : "EMPTY  -  CLICK TO ADD A BOT";
+                if (label != null) label.text = MechText.T(taken[i] ? "BOT  -  CLICK TO TAKE IT OUT" : "EMPTY  -  CLICK TO ADD A BOT");
                 Mark(buttons[i], taken[i]);
             }
         }
@@ -349,8 +349,8 @@ namespace Mech
             if (entry == null) return;
             Choice.body = id;
             Changed();
-            Show(entry.name.ToUpperInvariant(),
-                entry.description + "\n\nA body changes the look only. Every body takes any skin and fights the same.");
+            Show(MechText.T(entry.name).ToUpperInvariant(), MechText.T(entry.description) + "\n\n" +
+                MechText.T("A body changes the look only. Every body takes any skin and fights the same."));
         }
 
         public void SelectSkin(string id)
@@ -359,7 +359,7 @@ namespace Mech
             if (skin == null) return;
             Choice.skin = id;
             Changed();
-            Show(skin.name.ToUpperInvariant(), skin.description);
+            Show(MechText.T(skin.name).ToUpperInvariant(), MechText.T(skin.description));
         }
 
         public void SelectSpecial(SpecialMove move)
@@ -495,7 +495,7 @@ namespace Mech
             {
                 WeaponSlot weapon = kit.FindWeapon(Choice.weapons[i]);
                 if (i < slotNames.Length && slotNames[i] != null)
-                    slotNames[i].text = weapon != null ? weapon.name.ToUpperInvariant() : "EMPTY";
+                    slotNames[i].text = MechText.T(weapon != null ? weapon.name : "EMPTY").ToUpperInvariant();
                 if (i < slotColours.Length && slotColours[i] != null)
                 {
                     slotColours[i].enabled = weapon != null;
@@ -535,78 +535,86 @@ namespace Mech
             var text = new StringBuilder();
             text.AppendLine(MechTypes.Description(type));
             text.AppendLine();
-            text.AppendLine($"Armor  {profile.maxHealth:0}");
-            text.AppendLine($"Walk  {profile.walkSpeed:0.#} m/s    Dash  {profile.dashSpeed:0.#} m/s");
-            text.AppendLine($"Boost  {profile.boostCapacity:0}, refills {profile.boostRegenPerSecond:0} a second");
-            text.AppendLine($"Sword combo  {string.Join(" / ", Array.ConvertAll(profile.comboDamage, d => d.ToString("0")))}");
+            text.AppendLine(MechText.F("Armor  {0:0}", profile.maxHealth));
+            text.AppendLine(MechText.F("Walk  {0:0.#} m/s    Dash  {1:0.#} m/s", profile.walkSpeed, profile.dashSpeed));
+            text.AppendLine(MechText.F("Boost  {0:0}, refills {1:0} a second", profile.boostCapacity,
+                profile.boostRegenPerSecond));
+            text.AppendLine(MechText.F("Sword combo  {0}", Combo(profile)));
             text.AppendLine();
-            text.AppendLine($"Strong against {MechTypes.Label(beats)}  +{(MechTypes.AdvantageMultiplier - 1f) * 100f:0}% damage");
-            text.Append($"Weak against {MechTypes.Label(losesTo)}  {(MechTypes.DisadvantageMultiplier - 1f) * 100f:0}% damage");
+            text.AppendLine(MechText.F("Strong against {0}  +{1:0}% damage", MechTypes.Label(beats),
+                (MechTypes.AdvantageMultiplier - 1f) * 100f));
+            text.Append(MechText.F("Weak against {0}  {1:0}% damage", MechTypes.Label(losesTo),
+                (MechTypes.DisadvantageMultiplier - 1f) * 100f));
             Show(MechTypes.Label(type), text.ToString());
         }
+
+        static string Combo(MechTypeProfile profile) =>
+            string.Join(" / ", Array.ConvertAll(profile.comboDamage, damage => damage.ToString("0")));
 
         void ShowWeaponDetails(int slot)
         {
             WeaponSlot weapon = kit.FindWeapon(Choice.weapons[slot]);
             if (weapon == null)
             {
-                Show($"SLOT {slot + 1}", "Empty. Use the arrows to put a weapon here.");
+                Show(MechText.F("SLOT {0}", slot + 1), MechText.T("Empty. Use the arrows to put a weapon here."));
                 return;
             }
 
             var text = new StringBuilder();
-            text.AppendLine(weapon.description);
+            text.AppendLine(MechText.T(weapon.description));
             text.AppendLine();
             if (weapon.IsGun)
             {
-                text.AppendLine($"Damage  {weapon.shotDamage:0} a shot");
-                text.AppendLine($"Magazine  {weapon.magazineSize}    Reload  {weapon.reloadTime:0.#} s");
+                text.AppendLine(MechText.F("Damage  {0:0} a shot", weapon.shotDamage));
+                text.AppendLine(MechText.F("Magazine  {0}    Reload  {1:0.#} s", weapon.magazineSize, weapon.reloadTime));
                 text.AppendLine(weapon.automatic
-                    ? $"Automatic, a shot every {weapon.fireInterval:0.##} s"
-                    : $"One shot per click, {weapon.fireInterval:0.#} s apart");
-                text.AppendLine($"Range  {weapon.shotRange:0} m    Shot speed  {weapon.projectileSpeed:0} m/s");
+                    ? MechText.F("Automatic, a shot every {0:0.##} s", weapon.fireInterval)
+                    : MechText.F("One shot per click, {0:0.#} s apart", weapon.fireInterval));
+                text.AppendLine(MechText.F("Range  {0:0} m    Shot speed  {1:0} m/s", weapon.shotRange,
+                    weapon.projectileSpeed));
                 text.Append(weapon.shotHomingTurnRate > 0f
-                    ? $"Homes in on a locked target, {weapon.shotHomingTurnRate:0} degrees a second"
-                    : "Flies straight, no homing");
+                    ? MechText.F("Homes in on a locked target, {0:0} degrees a second", weapon.shotHomingTurnRate)
+                    : MechText.T("Flies straight, no homing"));
                 if (weapon.splashRadius > 0f)
-                    text.Append($"\nAlso hits everything within {weapon.splashRadius:0.#} m of the target");
+                    text.Append("\n" + MechText.F("Also hits everything within {0:0.#} m of the target", weapon.splashRadius));
                 if (weapon.boostDrain > 0f)
-                    text.Append($"\nTakes {weapon.boostDrain:0} boost from the mech it hits");
+                    text.Append("\n" + MechText.F("Takes {0:0} boost from the mech it hits", weapon.boostDrain));
             }
             else
             {
                 MechTypeProfile profile = kit.FindProfile(Choice.type);
-                text.AppendLine($"Reach  {weapon.reach:0.#} m");
-                text.AppendLine($"A swing dashes to the locked target for up to {profile.meleeDashSeconds:0.#} s");
-                text.Append($"Three hit combo  {string.Join(" / ", Array.ConvertAll(profile.comboDamage, d => d.ToString("0")))}" +
-                            $"\nThe damage comes from the mech type, {MechTypes.Label(Choice.type)}");
+                text.AppendLine(MechText.F("Reach  {0:0.#} m", weapon.reach));
+                text.AppendLine(MechText.F("A swing dashes to the locked target for up to {0:0.#} s",
+                    profile.meleeDashSeconds));
+                text.AppendLine(MechText.F("Three hit combo  {0}", Combo(profile)));
+                text.Append(MechText.F("The damage comes from the mech type, {0}", MechTypes.Label(Choice.type)));
             }
 
-            Show($"SLOT {slot + 1}  {weapon.name.ToUpperInvariant()}", text.ToString());
+            Show(MechText.F("SLOT {0}", slot + 1) + "  " + MechText.T(weapon.name).ToUpperInvariant(), text.ToString());
         }
 
         void ShowItemDetails(ItemSlot item)
         {
             var text = new StringBuilder();
-            text.AppendLine(item.description);
+            text.AppendLine(MechText.T(item.description));
             text.AppendLine();
-            text.AppendLine($"Carried  {item.carryLimit} each launch");
-            text.AppendLine($"Cooldown  {item.cooldown:0.#} s between uses");
+            text.AppendLine(MechText.F("Carried  {0} each launch", item.carryLimit));
+            text.AppendLine(MechText.F("Cooldown  {0:0.#} s between uses", item.cooldown));
             switch (item.kind)
             {
                 case ItemKind.Stealth:
-                    text.AppendLine($"Hidden for {item.duration:0.#} s, or until you attack");
+                    text.AppendLine(MechText.F("Hidden for {0:0.#} s, or until you attack", item.duration));
                     break;
                 case ItemKind.Flashbang:
-                    text.AppendLine($"Blinds for {item.duration:0.#} s within {item.radius:0} m of the flash");
+                    text.AppendLine(MechText.F("Blinds for {0:0.#} s within {1:0} m of the flash", item.duration, item.radius));
                     break;
                 case ItemKind.Regenerator:
-                    text.AppendLine($"Repairs {item.repairFraction * 100f:0}% of your full armor at once");
+                    text.AppendLine(MechText.F("Repairs {0:0}% of your full armor at once", item.repairFraction * 100f));
                     break;
             }
 
-            text.Append("Only one kind of item can be carried. Use it with Z.");
-            Show(item.name.ToUpperInvariant(), text.ToString());
+            text.Append(MechText.F("Only one kind of item can be carried. Use it with {0}.", MechKeys.Label(MechKey.Item)));
+            Show(MechText.T(item.name).ToUpperInvariant(), text.ToString());
         }
 
         void ShowSpecialDetails(SpecialMove move)
@@ -619,24 +627,27 @@ namespace Mech
                 switch (move)
                 {
                     case SpecialMove.BladeRush:
-                        text.AppendLine($"Damage  {special.slashCount} cuts of {special.slashDamage:0}, finisher of {special.finisherDamage:0}");
-                        text.AppendLine($"Rushes a target within {special.rushRange:0} m");
-                        text.AppendLine($"Cuts everything within {special.slashReach:0.#} m");
+                        text.AppendLine(MechText.F("Damage  {0} cuts of {1:0}, finisher of {2:0}", special.slashCount,
+                            special.slashDamage, special.finisherDamage));
+                        text.AppendLine(MechText.F("Rushes a target within {0:0} m", special.rushRange));
+                        text.AppendLine(MechText.F("Cuts everything within {0:0.#} m", special.slashReach));
                         break;
                     case SpecialMove.OverloadPulse:
-                        text.AppendLine($"Damage  {special.pulseDamage:0} to every enemy within {special.pulseRadius:0} m");
-                        text.AppendLine("Empties and overheats their thrusters");
-                        text.AppendLine($"Repairs {special.pulseRepairFraction * 100f:0}% of your armor");
+                        text.AppendLine(MechText.F("Damage  {0:0} to every enemy within {1:0} m", special.pulseDamage,
+                            special.pulseRadius));
+                        text.AppendLine(MechText.T("Empties and overheats their thrusters"));
+                        text.AppendLine(MechText.F("Repairs {0:0}% of your armor", special.pulseRepairFraction * 100f));
                         break;
                     default:
-                        text.AppendLine($"Damage  {special.barrageShots} rockets of {special.barrageDamage:0}");
-                        text.AppendLine($"Range  {special.barrageRange:0} m");
-                        text.AppendLine($"Each rocket also hits everything within {special.barrageSplashRadius:0.#} m");
+                        text.AppendLine(MechText.F("Damage  {0} rockets of {1:0}", special.barrageShots, special.barrageDamage));
+                        text.AppendLine(MechText.F("Range  {0:0} m", special.barrageRange));
+                        text.AppendLine(MechText.F("Each rocket also hits everything within {0:0.#} m",
+                            special.barrageSplashRadius));
                         break;
                 }
             }
 
-            text.Append("Needs a full SP gauge. Nothing can hurt the mech during the move.");
+            text.Append(MechText.T("Needs a full SP gauge. Nothing can hurt the mech during the move."));
             Show(SpecialMoves.Label(move), text.ToString());
         }
     }

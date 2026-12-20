@@ -45,9 +45,9 @@ namespace Mech
         {
             switch (move)
             {
-                case SpecialMove.BladeRush: return "BLADE RUSH";
-                case SpecialMove.OverloadPulse: return "OVERLOAD PULSE";
-                default: return "BARRAGE";
+                case SpecialMove.BladeRush: return MechText.T("BLADE RUSH");
+                case SpecialMove.OverloadPulse: return MechText.T("OVERLOAD PULSE");
+                default: return MechText.T("BARRAGE");
             }
         }
 
@@ -56,11 +56,11 @@ namespace Mech
             switch (move)
             {
                 case SpecialMove.BladeRush:
-                    return "Dashes to the target and spins the blade through everything around the mech.";
+                    return MechText.T("Dashes to the target and spins the blade through everything around the mech.");
                 case SpecialMove.OverloadPulse:
-                    return "A pulse that empties the thrusters of every enemy nearby and repairs your own armor.";
+                    return MechText.T("A pulse that empties the thrusters of every enemy nearby and repairs your own armor.");
                 default:
-                    return "Stands and fires a volley of homing rockets that explode on impact.";
+                    return MechText.T("Stands and fires a volley of homing rockets that explode on impact.");
             }
         }
     }
@@ -111,9 +111,9 @@ namespace Mech
         {
             switch (type)
             {
-                case MechType.Melee: return "Tough and fast. Lives by its swords and closes in from far away.";
-                case MechType.Shooter: return "The all-rounder. Balanced armor and speed.";
-                case MechType.Support: return "Light armor, the biggest thruster gauge and the fastest refill.";
+                case MechType.Melee: return MechText.T("Tough and fast. Lives by its swords and closes in from far away.");
+                case MechType.Shooter: return MechText.T("The all-rounder. Balanced armor and speed.");
+                case MechType.Support: return MechText.T("Light armor, the biggest thruster gauge and the fastest refill.");
                 default: return string.Empty;
             }
         }
@@ -123,9 +123,9 @@ namespace Mech
         {
             switch (type)
             {
-                case MechType.Melee: return "MELEE";
-                case MechType.Shooter: return "SHOOTER";
-                case MechType.Support: return "SUPPORT";
+                case MechType.Melee: return MechText.T("MELEE");
+                case MechType.Shooter: return MechText.T("SHOOTER");
+                case MechType.Support: return MechText.T("SUPPORT");
                 default: return string.Empty;
             }
         }

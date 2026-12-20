@@ -29,9 +29,10 @@ Details, numbers and known gaps are in `plan.md`.
 | 2026-12-19 | Settings | Graphics (quality, full screen, resolution, vsync), audio (three volumes) and controls (sensitivity, invert, 18 rebindable keys). | `eb66c26`, PR #6 |
 | 2026-12-19 | Pause | Esc or gamepad Start stops the fight and offers resume, settings, lobby and main menu. | `eb66c26`, PR #6 |
 | 2026-12-19 | Match end | First to the score limit or the lead on time wins; Quick, Standard and Long lengths; a result screen with play again. | `eb66c26`, PR #6 |
+| 2026-12-19 | Chinese language | English and Simplified Chinese for every screen, switched by a button in the settings and saved; Noto Sans SC as the fallback font. | `e69a17b`, PR #7 |
 
 ## Verification
 
-- 105 PlayMode tests pass, run from the command line on a copy of the project.
+- 109 PlayMode tests pass, run from the command line on a copy of the project.
 - A macOS build compiles but has not been launched.
 - Nobody has play-tested the game or listened to the audio; all gameplay numbers are first estimates.

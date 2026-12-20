@@ -72,6 +72,8 @@ namespace Mech
         /// <summary>A hit landed on any unit. The amount is what that unit actually lost.</summary>
         public static event Action<Damageable, DamageInfo> AnyDamaged;
         public event Action<Damageable> Died;
+        /// <summary>A unit was destroyed, by the hit that comes with it. Its source is whoever dealt it.</summary>
+        public static event Action<Damageable, DamageInfo> AnyDestroyed;
         /// <summary>A hit from this unit landed on another one. The amount is what the victim actually lost.</summary>
         public event Action<DamageInfo> DamageDealt;
 
@@ -102,7 +104,12 @@ namespace Mech
             Damaged?.Invoke(info);
             AnyDamaged?.Invoke(this, info);
             if (attacker != null) attacker.DamageDealt?.Invoke(info);
-            if (Health <= 0f) Died?.Invoke(this);
+            if (Health <= 0f)
+            {
+                Died?.Invoke(this);
+                AnyDestroyed?.Invoke(this, info);
+            }
+
             return true;
         }
 

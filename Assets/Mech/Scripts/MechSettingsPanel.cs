@@ -49,6 +49,8 @@ namespace Mech
         public Button resetKeysButton;
 
         public Button closeButton;
+        [Tooltip("Steps to the next language. It names the language in force, in that language.")]
+        public Button languageButton;
 
         public Color idleColor = new Color(1f, 1f, 1f, 0.12f);
         public Color selectedColor = new Color(1f, 1f, 1f, 0.92f);
@@ -115,6 +117,7 @@ namespace Mech
                 Refresh();
             });
             closeButton.onClick.AddListener(Close);
+            languageButton.onClick.AddListener(() => Set(data => data.language = MechText.Next()));
 
             // The display's own size first, then every size it offers that is big enough to play on.
             _resolutions.Add(Vector2Int.zero);
@@ -283,9 +286,10 @@ namespace Mech
 
             string[] names = QualitySettings.names;
             int level = QualitySettings.GetQualityLevel();
-            qualityLabel.text = level >= 0 && level < names.Length ? names[level].ToUpperInvariant() : "-";
+            languageButton.GetComponentInChildren<TMP_Text>().text = MechText.OwnName(data.language);
+            qualityLabel.text = level >= 0 && level < names.Length ? MechText.T(names[level]).ToUpperInvariant() : "-";
             Toggle(fullscreenButton, data.fullscreen, "FULL SCREEN", "WINDOW");
-            resolutionLabel.text = data.width > 0 ? $"{data.width} x {data.height}" : "SAME AS THE DISPLAY";
+            resolutionLabel.text = data.width > 0 ? $"{data.width} x {data.height}" : MechText.T("SAME AS THE DISPLAY");
             Toggle(vsyncButton, data.vsync, "ON", "OFF");
 
             _refreshing = true;
@@ -302,7 +306,7 @@ namespace Mech
                 var key = (MechKey)i;
                 bool waiting = Waiting == key;
                 var label = keyButtons[i].GetComponentInChildren<TMP_Text>();
-                label.text = waiting ? WaitingText : MechKeys.Label(key).ToUpperInvariant();
+                label.text = waiting ? MechText.T(WaitingText) : MechKeys.Label(key).ToUpperInvariant();
                 label.color = waiting ? selectedTextColor : idleTextColor;
                 keyButtons[i].image.color = waiting ? waitingColor : idleColor;
             }
@@ -321,7 +325,7 @@ namespace Mech
 
         void Toggle(Button button, bool on, string onText, string offText)
         {
-            button.GetComponentInChildren<TMP_Text>().text = on ? onText : offText;
+            button.GetComponentInChildren<TMP_Text>().text = MechText.T(on ? onText : offText);
             Mark(button, on);
         }
 

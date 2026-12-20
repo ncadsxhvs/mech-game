@@ -25,6 +25,9 @@ namespace Mech
         public float sensitivity = 1f;
         public bool invertY;
 
+        [Tooltip("The language of everything on screen: one of MechText.Languages.")]
+        public string language = MechText.English;
+
         [Tooltip("One control path per MechKey, in the order of the enum.")]
         public string[] keys = MechKeys.Defaults();
     }
@@ -121,6 +124,7 @@ namespace Mech
             data.master = Mathf.Clamp01(data.master);
             data.music = Mathf.Clamp01(data.music);
             data.effects = Mathf.Clamp01(data.effects);
+            if (Array.IndexOf(MechText.Languages, data.language) < 0) data.language = MechText.English;
             data.sensitivity = data.sensitivity <= 0f ? 1f : Mathf.Clamp(data.sensitivity, MinSensitivity, MaxSensitivity);
             if (data.keys == null || data.keys.Length != MechKeys.Count)
             {
@@ -214,11 +218,11 @@ namespace Mech
         {
             switch (path)
             {
-                case "<Mouse>/leftButton": return "LMB";
-                case "<Mouse>/rightButton": return "RMB";
-                case "<Mouse>/middleButton": return "MMB";
-                case "<Mouse>/forwardButton": return "Mouse 5";
-                case "<Mouse>/backButton": return "Mouse 4";
+                case "<Mouse>/leftButton": return MechText.T("LMB");
+                case "<Mouse>/rightButton": return MechText.T("RMB");
+                case "<Mouse>/middleButton": return MechText.T("MMB");
+                case "<Mouse>/forwardButton": return MechText.T("Mouse 5");
+                case "<Mouse>/backButton": return MechText.T("Mouse 4");
             }
 
             string label = InputControlPath.ToHumanReadableString(path, InputControlPath.HumanReadableStringOptions.OmitDevice);
@@ -254,21 +258,22 @@ namespace Mech
         public static string Legend()
         {
             string weapons = Path(MechKey.Weapon1) == Default(MechKey.Weapon1) && Path(MechKey.Weapon5) == Default(MechKey.Weapon5)
-                ? "1 to 5"
+                ? MechText.T("1 to 5")
                 : $"{Label(MechKey.Weapon1)} {Label(MechKey.Weapon2)} {Label(MechKey.Weapon3)} {Label(MechKey.Weapon4)} {Label(MechKey.Weapon5)}";
             var text = new StringBuilder();
-            text.AppendLine($"{Label(MechKey.Forward)} {Label(MechKey.Left)} {Label(MechKey.Back)} {Label(MechKey.Right)} move   Mouse look");
-            text.AppendLine($"{Label(MechKey.Jump)} jump, hold in the air to ascend");
-            text.AppendLine($"{Label(MechKey.Boost)} + direction boost dash");
-            text.AppendLine($"{Label(MechKey.Fire)} attack with the selected weapon");
-            text.AppendLine($"{weapons} switch weapon, see bottom right");
-            text.AppendLine("Heavy guns fire one shot per click");
-            text.AppendLine("F1 melee   F2 shooter   F3 support");
-            text.AppendLine($"Hold {Label(MechKey.AutoLock)} lock on at once, nearest the aim");
-            text.AppendLine($"{Label(MechKey.Lock)} aim at nearest target, again for the next");
-            text.AppendLine($"{Label(MechKey.Special)} special move, once the SP gauge is full");
-            text.AppendLine($"{Label(MechKey.Item)} use the special item, see bottom right");
-            text.Append($"{Label(MechKey.FreeAim)} free the aim   Esc pause and settings");
+            text.AppendLine(MechText.F("{0} {1} {2} {3} move   Mouse look", Label(MechKey.Forward), Label(MechKey.Left),
+                Label(MechKey.Back), Label(MechKey.Right)));
+            text.AppendLine(MechText.F("{0} jump, hold in the air to ascend", Label(MechKey.Jump)));
+            text.AppendLine(MechText.F("{0} + direction boost dash", Label(MechKey.Boost)));
+            text.AppendLine(MechText.F("{0} attack with the selected weapon", Label(MechKey.Fire)));
+            text.AppendLine(MechText.F("{0} switch weapon, see bottom right", weapons));
+            text.AppendLine(MechText.T("Heavy guns fire one shot per click"));
+            text.AppendLine(MechText.T("F1 melee   F2 shooter   F3 support"));
+            text.AppendLine(MechText.F("Hold {0} lock on at once, nearest the aim", Label(MechKey.AutoLock)));
+            text.AppendLine(MechText.F("{0} aim at nearest target, again for the next", Label(MechKey.Lock)));
+            text.AppendLine(MechText.F("{0} special move, once the SP gauge is full", Label(MechKey.Special)));
+            text.AppendLine(MechText.F("{0} use the special item, see bottom right", Label(MechKey.Item)));
+            text.Append(MechText.F("{0} free the aim   Esc pause and settings", Label(MechKey.FreeAim)));
             return text.ToString();
         }
     }

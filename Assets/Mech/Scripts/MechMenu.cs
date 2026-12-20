@@ -38,7 +38,13 @@ namespace Mech
             quitButton.gameObject.SetActive(MechSession.CanQuit);
             settings.Closed += OnSettingsClosed;
             settings.gameObject.SetActive(false);
-            if (version != null) version.text = $"v{Application.version}  prototype";
+            MechSettings.Changed += ShowVersion;
+            ShowVersion();
+        }
+
+        void ShowVersion()
+        {
+            if (version != null) version.text = MechText.F("v{0}  prototype", Application.version);
         }
 
         void Start()
@@ -49,6 +55,7 @@ namespace Mech
 
         void OnDestroy()
         {
+            MechSettings.Changed -= ShowVersion;
             if (settings != null) settings.Closed -= OnSettingsClosed;
         }
 

@@ -110,6 +110,7 @@ namespace Mech
         MechType _shownTargetType;
         int _shownMatchup = int.MinValue;
         bool _loadoutChanged = true;
+        bool _stale = true;
         bool _shownSpecialReady;
         ItemSlot _shownItem;
         int _shownItemCount = int.MinValue;
@@ -138,6 +139,12 @@ namespace Mech
         {
             if (controls != null) controls.text = MechKeys.Legend();
             if (itemKey != null) itemKey.text = MechKeys.Label(MechKey.Item);
+            // The language may be what changed, so everything in words is written again.
+            _stale = true;
+            _shownAmmo = _shownWeapon = _shownDistance = _shownCountdown = _shownMatchup = int.MinValue;
+            _shownItemState = int.MinValue;
+            _shownType = MechType.None;
+            _loadoutChanged = true;
         }
 
         void OnLoadoutChanged() => _loadoutChanged = true;
@@ -160,6 +167,7 @@ namespace Mech
             UpdateItems();
             UpdateLock();
             UpdateFlash();
+            _stale = false;
         }
 
         /// <summary>The item box: what is carried, how many are left, the cooldown draining off it, and whether it is in effect.</summary>
@@ -183,7 +191,7 @@ namespace Mech
             if (itemKey != null) itemKey.color = ink;
             if (itemName != null)
             {
-                itemName.text = empty ? "NO ITEM" : item.name.ToUpperInvariant();
+                itemName.text = MechText.T(empty ? "NO ITEM" : item.name).ToUpperInvariant();
                 itemName.color = ink;
             }
             if (itemCount != null)
@@ -235,7 +243,7 @@ namespace Mech
             int seconds = Mathf.CeilToInt(playerRespawn.RespawnCountdown);
             if (seconds == _shownCountdown) return;
             _shownCountdown = seconds;
-            destroyedText.text = $"DESTROYED\n<size=50%>Relaunching in {seconds}</size>";
+            destroyedText.text = MechText.F("DESTROYED\n<size=50%>Relaunching in {0}</size>", seconds);
         }
 
         void UpdateType()
@@ -252,10 +260,10 @@ namespace Mech
             SetFill(boostFill, controller.Boost01);
             if (boostFillImage != null) boostFillImage.color = controller.Overheated ? overheatColor : boostColor;
 
-            if (boostLabel != null && _shownOverheat != controller.Overheated)
+            if (boostLabel != null && (_stale || _shownOverheat != controller.Overheated))
             {
                 _shownOverheat = controller.Overheated;
-                boostLabel.text = _shownOverheat ? "OVERHEAT" : "BOOST";
+                boostLabel.text = MechText.T(_shownOverheat ? "OVERHEAT" : "BOOST");
                 boostLabel.color = _shownOverheat ? overheatColor : Color.white;
             }
         }
@@ -270,9 +278,9 @@ namespace Mech
                     ? Color.Lerp(specialColor, specialReadyColor, Mathf.PingPong(Time.unscaledTime * 2.5f, 1f))
                     : specialColor;
 
-            if (specialLabel == null || ready == _shownSpecialReady) return;
+            if (specialLabel == null || (!_stale && ready == _shownSpecialReady)) return;
             _shownSpecialReady = ready;
-            specialLabel.text = ready ? "SP READY - R" : "SP";
+            specialLabel.text = ready ? MechText.F("SP READY - {0}", MechKeys.Label(MechKey.Special)) : "SP";
             specialLabel.color = ready ? specialColor : Color.white;
         }
 
@@ -299,13 +307,13 @@ namespace Mech
                 return;
             if (!gun)
             {
-                ammoText.text = weapon != null ? weapon.name.ToUpperInvariant() : string.Empty;
+                ammoText.text = weapon != null ? MechText.T(weapon.name).ToUpperInvariant() : string.Empty;
                 return;
             }
 
             _shownAmmo = weapon.Ammo;
             _shownReloading = weapon.IsReloading;
-            ammoText.text = _shownReloading ? "RELOAD" : $"{_shownAmmo} / {weapon.magazineSize}";
+            ammoText.text = _shownReloading ? MechText.T("RELOAD") : $"{_shownAmmo} / {weapon.magazineSize}";
         }
 
         /// <summary>Highlights the box of the selected weapon and dims the empty slots.</summary>
@@ -387,7 +395,7 @@ namespace Mech
             if (targetDistanceText != null && metres != _shownDistance)
             {
                 _shownDistance = metres;
-                targetDistanceText.text = $"{metres} m";
+                targetDistanceText.text = MechText.F("{0} m", metres);
             }
 
             ShowTargetType(target);
@@ -415,8 +423,8 @@ namespace Mech
             }
 
             float percent = (MechTypes.DamageMultiplier(own, target.type) - 1f) * 100f;
-            string effect = matchup > 0 ? $"\nSTRONG +{percent:0}%"
-                : matchup < 0 ? $"\nWEAK {percent:0}%"
+            string effect = matchup > 0 ? MechText.F("\nSTRONG +{0:0}%", percent)
+                : matchup < 0 ? MechText.F("\nWEAK {0:0}%", percent)
                 : string.Empty;
             targetTypeText.text = MechTypes.Label(target.type) + effect;
             targetTypeText.color = matchup > 0 ? advantageColor : matchup < 0 ? disadvantageColor : Color.white;
