@@ -1,0 +1,275 @@
+using System;
+using System.Text;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace Mech
+{
+    /// <summary>What the pilot set in the settings screen. Kept between runs of the game.</summary>
+    [Serializable]
+    public sealed class MechSettingsData
+    {
+        [Tooltip("Index of the quality level. -1 leaves the level the game was built with.")]
+        public int quality = -1;
+        public bool fullscreen = true;
+        [Tooltip("Size of the picture in pixels. 0 uses the size of the display.")]
+        public int width;
+        public int height;
+        public bool vsync = true;
+
+        [Range(0f, 1f)] public float master = 1f;
+        [Range(0f, 1f)] public float music = 1f;
+        [Range(0f, 1f)] public float effects = 1f;
+
+        [Tooltip("Multiplies how far the view turns for a movement of the mouse or stick.")]
+        public float sensitivity = 1f;
+        public bool invertY;
+
+        [Tooltip("One control path per MechKey, in the order of the enum.")]
+        public string[] keys = MechKeys.Defaults();
+    }
+
+    /// <summary>
+    /// The settings in force, how they are kept and how they take hold. Graphics and the master volume are
+    /// applied here; whoever plays music or sounds, reads the mouse or shows a key listens to
+    /// <see cref="Changed"/>.
+    /// </summary>
+    public static class MechSettings
+    {
+        public const string DefaultSaveKey = "mech.settings";
+        public const float MinSensitivity = 0.2f;
+        public const float MaxSensitivity = 3f;
+
+        static string _saveKey = DefaultSaveKey;
+        static MechSettingsData _data;
+
+        /// <summary>Where the settings are kept. Tests point it somewhere else so they leave the pilot's alone.</summary>
+        public static string SaveKey
+        {
+            get => _saveKey;
+            set
+            {
+                if (_saveKey == value) return;
+                _saveKey = value;
+                Reload();
+            }
+        }
+
+        /// <summary>The settings in force. Change them, then call <see cref="Save"/> or <see cref="Preview"/>.</summary>
+        public static MechSettingsData Data => _data ??= Load();
+
+        /// <summary>Something was set differently and is in force now.</summary>
+        public static event Action Changed;
+
+        /// <summary>Puts what is in <see cref="Data"/> in force without writing it down, as while a slider is dragged.</summary>
+        public static void Preview()
+        {
+            Sanitise(Data);
+            Apply();
+            Changed?.Invoke();
+        }
+
+        /// <summary>Puts what is in <see cref="Data"/> in force and keeps it for the next run.</summary>
+        public static void Save()
+        {
+            Preview();
+            PlayerPrefs.SetString(_saveKey, JsonUtility.ToJson(Data));
+            PlayerPrefs.Save();
+        }
+
+        /// <summary>Forgets what is in force and reads the saved settings again.</summary>
+        public static void Reload()
+        {
+            _data = null;
+            Apply();
+            Changed?.Invoke();
+        }
+
+        /// <summary>Forgets what was saved under the current key and goes back to the defaults.</summary>
+        public static void DeleteSaved()
+        {
+            PlayerPrefs.DeleteKey(_saveKey);
+            Reload();
+        }
+
+        static MechSettingsData Load()
+        {
+            MechSettingsData data = null;
+            string json = PlayerPrefs.GetString(_saveKey, string.Empty);
+            if (!string.IsNullOrEmpty(json))
+            {
+                try
+                {
+                    data = JsonUtility.FromJson<MechSettingsData>(json);
+                }
+                catch (ArgumentException)
+                {
+                    // A save that cannot be read is as good as none.
+                }
+            }
+
+            data ??= new MechSettingsData();
+            Sanitise(data);
+            return data;
+        }
+
+        /// <summary>A save from another version, or one edited by hand, can hold anything.</summary>
+        static void Sanitise(MechSettingsData data)
+        {
+            if (data.quality >= QualitySettings.names.Length) data.quality = -1;
+            if (data.width <= 0 || data.height <= 0) data.width = data.height = 0;
+            data.master = Mathf.Clamp01(data.master);
+            data.music = Mathf.Clamp01(data.music);
+            data.effects = Mathf.Clamp01(data.effects);
+            data.sensitivity = data.sensitivity <= 0f ? 1f : Mathf.Clamp(data.sensitivity, MinSensitivity, MaxSensitivity);
+            if (data.keys == null || data.keys.Length != MechKeys.Count)
+            {
+                data.keys = MechKeys.Defaults();
+                return;
+            }
+
+            for (int i = 0; i < data.keys.Length; i++)
+                if (string.IsNullOrEmpty(data.keys[i])) data.keys[i] = MechKeys.Default((MechKey)i);
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        static void ApplyOnStart() => Apply();
+
+        static void Apply()
+        {
+            MechSettingsData data = Data;
+            if (data.quality >= 0 && QualitySettings.GetQualityLevel() != data.quality)
+                QualitySettings.SetQualityLevel(data.quality, true);
+            // After the level, which brings its own.
+            QualitySettings.vSyncCount = data.vsync ? 1 : 0;
+            AudioListener.volume = data.master;
+
+#if !UNITY_EDITOR && !UNITY_WEBGL
+            // The size of a window that was never given one.
+            int width = data.width > 0 ? data.width : data.fullscreen ? Display.main.systemWidth : 1280;
+            int height = data.height > 0 ? data.height : data.fullscreen ? Display.main.systemHeight : 720;
+            FullScreenMode mode = data.fullscreen ? FullScreenMode.FullScreenWindow : FullScreenMode.Windowed;
+            if (Screen.width != width || Screen.height != height || Screen.fullScreenMode != mode)
+                Screen.SetResolution(width, height, mode);
+#endif
+        }
+    }
+
+    /// <summary>The controls of the mech that the pilot can put on another key or mouse button.</summary>
+    public enum MechKey
+    {
+        Forward,
+        Back,
+        Left,
+        Right,
+        Jump,
+        Boost,
+        Fire,
+        Melee,
+        AutoLock,
+        Lock,
+        FreeAim,
+        Special,
+        Item,
+        Weapon1,
+        Weapon2,
+        Weapon3,
+        Weapon4,
+        Weapon5,
+    }
+
+    /// <summary>Which key or mouse button each control of the mech is on, and what to call it on screen.</summary>
+    public static class MechKeys
+    {
+        static readonly string[] Names =
+        {
+            "Forward", "Back", "Left", "Right", "Jump / ascend", "Boost dash", "Attack", "Sword swing",
+            "Lock on (hold)", "Aim at nearest", "Free the aim", "Special move", "Special item",
+            "Weapon 1", "Weapon 2", "Weapon 3", "Weapon 4", "Weapon 5",
+        };
+
+        static readonly string[] DefaultPaths =
+        {
+            "<Keyboard>/w", "<Keyboard>/s", "<Keyboard>/a", "<Keyboard>/d", "<Keyboard>/space",
+            "<Keyboard>/leftShift", "<Mouse>/leftButton", "<Keyboard>/f", "<Mouse>/rightButton", "<Keyboard>/tab",
+            "<Keyboard>/q", "<Keyboard>/r", "<Keyboard>/z",
+            "<Keyboard>/1", "<Keyboard>/2", "<Keyboard>/3", "<Keyboard>/4", "<Keyboard>/5",
+        };
+
+        public static int Count => DefaultPaths.Length;
+
+        /// <summary>What the control does, as the settings screen names it.</summary>
+        public static string Name(MechKey key) => Names[(int)key];
+
+        public static string Default(MechKey key) => DefaultPaths[(int)key];
+        public static string[] Defaults() => (string[])DefaultPaths.Clone();
+
+        /// <summary>The control path the key is on right now, as the Input System writes it.</summary>
+        public static string Path(MechKey key) => MechSettings.Data.keys[(int)key];
+
+        /// <summary>The key the control is on, as it is shown on screen.</summary>
+        public static string Label(MechKey key) => Label(Path(key));
+
+        public static string Label(string path)
+        {
+            switch (path)
+            {
+                case "<Mouse>/leftButton": return "LMB";
+                case "<Mouse>/rightButton": return "RMB";
+                case "<Mouse>/middleButton": return "MMB";
+                case "<Mouse>/forwardButton": return "Mouse 5";
+                case "<Mouse>/backButton": return "Mouse 4";
+            }
+
+            string label = InputControlPath.ToHumanReadableString(path, InputControlPath.HumanReadableStringOptions.OmitDevice);
+            if (string.IsNullOrEmpty(label)) return "?";
+            // The letter keys read better as capitals. Longer names, such as Left Shift, are left as they come.
+            return label.Length == 1 ? label.ToUpperInvariant() : label;
+        }
+
+        /// <summary>
+        /// Puts a control on another key. If something else was on that key, it takes the key this control had,
+        /// so no two controls ever share one.
+        /// </summary>
+        public static void Rebind(MechKey key, string path)
+        {
+            if (string.IsNullOrEmpty(path)) return;
+            string[] keys = MechSettings.Data.keys;
+            string old = keys[(int)key];
+            if (old == path) return;
+            for (int i = 0; i < keys.Length; i++)
+                if (keys[i] == path) keys[i] = old;
+            keys[(int)key] = path;
+            MechSettings.Save();
+        }
+
+        /// <summary>Puts every control back on the key it shipped on.</summary>
+        public static void ResetAll()
+        {
+            MechSettings.Data.keys = Defaults();
+            MechSettings.Save();
+        }
+
+        /// <summary>The controls legend of the battle HUD, with the keys as they are set now.</summary>
+        public static string Legend()
+        {
+            string weapons = Path(MechKey.Weapon1) == Default(MechKey.Weapon1) && Path(MechKey.Weapon5) == Default(MechKey.Weapon5)
+                ? "1 to 5"
+                : $"{Label(MechKey.Weapon1)} {Label(MechKey.Weapon2)} {Label(MechKey.Weapon3)} {Label(MechKey.Weapon4)} {Label(MechKey.Weapon5)}";
+            var text = new StringBuilder();
+            text.AppendLine($"{Label(MechKey.Forward)} {Label(MechKey.Left)} {Label(MechKey.Back)} {Label(MechKey.Right)} move   Mouse look");
+            text.AppendLine($"{Label(MechKey.Jump)} jump, hold in the air to ascend");
+            text.AppendLine($"{Label(MechKey.Boost)} + direction boost dash");
+            text.AppendLine($"{Label(MechKey.Fire)} attack with the selected weapon");
+            text.AppendLine($"{weapons} switch weapon, see bottom right");
+            text.AppendLine("Heavy guns fire one shot per click");
+            text.AppendLine("F1 melee   F2 shooter   F3 support");
+            text.AppendLine($"Hold {Label(MechKey.AutoLock)} lock on at once, nearest the aim");
+            text.AppendLine($"{Label(MechKey.Lock)} aim at nearest target, again for the next");
+            text.AppendLine($"{Label(MechKey.Special)} special move, once the SP gauge is full");
+            text.AppendLine($"{Label(MechKey.Item)} use the special item, see bottom right");
+            text.Append($"{Label(MechKey.FreeAim)} free the aim   Esc pause and settings");
+            return text.ToString();
+        }
+    }
+}

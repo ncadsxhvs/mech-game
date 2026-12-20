@@ -6,11 +6,27 @@ namespace Mech
     /// <summary>
     /// The team fight: up to three mechs a side. The pilot flies the first blue mech, the other seats are bots
     /// that stand ready in the scene and are switched on or off to match what the lobby asked for. Keeps the
-    /// score: a team scores each time a mech of the other team is destroyed.
+    /// score: a team scores each time a mech of the other team is destroyed. The match is won by the first team
+    /// to reach the score limit, or by the team in front when the time runs out. With nobody on the red side
+    /// there is nothing to win: that is practice, and it goes on for as long as the pilot likes.
     /// </summary>
     [DefaultExecutionOrder(-200)]
     public sealed class MechMatch : MonoBehaviour
     {
+        /// <summary>How a match came out.</summary>
+        public enum Outcome
+        {
+            Undecided,
+            BlueWins,
+            RedWins,
+            Draw,
+        }
+
+        [Tooltip("Mechs a team has to destroy to win. 0 for no limit.")]
+        public int scoreLimit = 10;
+        [Tooltip("Seconds after which the team in front wins. 0 for no limit.")]
+        public float timeLimit = 300f;
+
         [Tooltip("The pilot's mech. Always in the fight.")]
         public Damageable player;
         [Tooltip("The bots that can fly beside the pilot, one per blue seat after the pilot's.")]
@@ -25,6 +41,22 @@ namespace Mech
 
         public event Action ScoreChanged;
 
+        /// <summary>There is somebody to fight, so there is a match to win.</summary>
+        public bool IsContest => RedCount > 0;
+
+        /// <summary>Seconds left on the clock. Zero without a time limit.</summary>
+        public float TimeLeft => timeLimit > 0f ? Mathf.Max(0f, timeLimit - _elapsed) : 0f;
+
+        public bool IsOver => Result != Outcome.Undecided;
+        public Outcome Result { get; private set; }
+        /// <summary>The clock ended the match, not the score.</summary>
+        public bool EndedOnTime { get; private set; }
+
+        /// <summary>The match was decided. Nothing scores after this.</summary>
+        public event Action Ended;
+
+        float _elapsed;
+
         /// <summary>Mechs in the fight on the pilot's side, the pilot included.</summary>
         public int BlueCount => (player != null ? 1 : 0) + CountPresent(blueBots);
         public int RedCount => CountPresent(redBots);
@@ -33,6 +65,21 @@ namespace Mech
         {
             // Started without the lobby, the scene is fought as it was built.
             if (MechSession.Teams != null) Apply(MechSession.Teams);
+        }
+
+        void Update()
+        {
+            if (IsOver || timeLimit <= 0f || !IsContest) return;
+            _elapsed += Time.deltaTime;
+            if (_elapsed < timeLimit) return;
+            EndedOnTime = true;
+            End(BlueScore > RedScore ? Outcome.BlueWins : RedScore > BlueScore ? Outcome.RedWins : Outcome.Draw);
+        }
+
+        void End(Outcome outcome)
+        {
+            Result = outcome;
+            Ended?.Invoke();
         }
 
         void OnEnable()
@@ -59,6 +106,9 @@ namespace Mech
             if (teams == null || !teams.IsValid) return;
             Seat(blueBots, teams.blueBots);
             Seat(redBots, teams.redBots);
+            MechMatchLength length = MechMatchLengths.Find(teams.length);
+            scoreLimit = length.scoreLimit;
+            timeLimit = length.timeLimit;
         }
 
         static void Seat(Damageable[] bots, bool[] taken)
@@ -81,9 +131,13 @@ namespace Mech
 
         void OnDied(Damageable mech)
         {
+            if (IsOver) return;
             if (mech.team == Team.Red) BlueScore++;
             else RedScore++;
             ScoreChanged?.Invoke();
+            if (scoreLimit <= 0 || !IsContest) return;
+            if (BlueScore >= scoreLimit) End(Outcome.BlueWins);
+            else if (RedScore >= scoreLimit) End(Outcome.RedWins);
         }
     }
 }

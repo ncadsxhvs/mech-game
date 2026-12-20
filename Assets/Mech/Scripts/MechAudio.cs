@@ -44,7 +44,8 @@ namespace Mech
         /// <summary>Plays a clip at a place in the world, on its own, so it outlives whatever asked for it.</summary>
         public static void PlayAt(AudioClip clip, Vector3 position, float volume)
         {
-            if (clip != null && Application.isPlaying) AudioSource.PlayClipAtPoint(clip, position, volume);
+            if (clip != null && Application.isPlaying)
+                AudioSource.PlayClipAtPoint(clip, position, volume * MechVolume.Of(VolumeChannel.Effects));
         }
 
         void Awake() => _self = GetComponent<Damageable>();

@@ -18,6 +18,11 @@ namespace Mech
         public TMP_Text redScore;
         [Tooltip("How many mechs each side has, as in 3 VS 2.")]
         public TMP_Text sizes;
+        [Tooltip("The time left in the match, and under it what wins it.")]
+        public TMP_Text clock;
+        public TMP_Text goal;
+        [Tooltip("The clock turns this colour in the last half minute.")]
+        public Color lastSecondsColor = new Color(1f, 0.45f, 0.35f);
 
         [Header("Allies")]
         [Tooltip("One tag per blue bot, in the order of the match's blue bots.")]
@@ -31,11 +36,22 @@ namespace Mech
         int _shownBlue = int.MinValue;
         int _shownRed = int.MinValue;
         int _shownSizes = int.MinValue;
+        int _shownSeconds = int.MinValue;
+        int _shownGoal = int.MinValue;
+        Color _clockColor;
+        Vector2 _goalHome;
+        bool _goalPlaced;
+
+        void Awake()
+        {
+            if (clock != null) _clockColor = clock.color;
+        }
 
         void LateUpdate()
         {
             if (match == null) return;
             ShowScore();
+            ShowClock();
             for (int i = 0; i < allyTags.Length; i++)
                 Place(i, i < match.blueBots.Length ? match.blueBots[i] : null);
         }
@@ -59,6 +75,32 @@ namespace Mech
             if (key == _shownSizes) return;
             _shownSizes = key;
             if (sizes != null) sizes.text = $"{blue} VS {red}";
+        }
+
+        void ShowClock()
+        {
+            // Practice has no clock and nothing to reach.
+            bool contest = match.IsContest;
+            int seconds = contest && match.timeLimit > 0f ? Mathf.CeilToInt(match.TimeLeft) : -1;
+            if (seconds != _shownSeconds)
+            {
+                _shownSeconds = seconds;
+                if (clock != null)
+                {
+                    clock.text = seconds < 0 ? string.Empty : $"{seconds / 60}:{seconds % 60:00}";
+                    clock.color = seconds >= 0 && seconds <= 30 ? lastSecondsColor : _clockColor;
+                }
+            }
+
+            int limit = contest ? match.scoreLimit : -1;
+            if (limit == _shownGoal) return;
+            _shownGoal = limit;
+            if (goal == null) return;
+            goal.text = limit < 0 ? "PRACTICE" : limit == 0 ? string.Empty : $"FIRST TO {limit}";
+            // With no clock beside it, the word sits in the middle of the strip.
+            if (!_goalPlaced) _goalHome = goal.rectTransform.anchoredPosition;
+            _goalPlaced = true;
+            goal.rectTransform.anchoredPosition = seconds < 0 ? new Vector2(0f, _goalHome.y) : _goalHome;
         }
 
         void Place(int index, Damageable ally)

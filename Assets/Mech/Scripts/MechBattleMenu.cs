@@ -1,0 +1,185 @@
+using TMPro;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.SceneManagement;
+using UnityEngine.UI;
+
+namespace Mech
+{
+    /// <summary>
+    /// What stops a battle: the pause screen, on Esc, and the result screen, when the match is decided. Either
+    /// way time stands still, the mech takes no orders and the pointer is free for the buttons.
+    /// </summary>
+    public sealed class MechBattleMenu : MonoBehaviour
+    {
+        public MechMatch match;
+        [Tooltip("The pilot's controls. Suspended while a screen is up.")]
+        public MechInput input;
+
+        [Header("Pause")]
+        public GameObject pausePanel;
+        public Button resumeButton;
+        public Button settingsButton;
+        public Button lobbyButton;
+        public Button menuButton;
+        public MechSettingsPanel settings;
+
+        [Header("Result")]
+        public GameObject resultPanel;
+        public TMP_Text resultTitle;
+        public TMP_Text resultScore;
+        public TMP_Text resultDetail;
+        public Button rematchButton;
+        public Button resultLobbyButton;
+        public Button resultMenuButton;
+        public Color winColor = new Color(1f, 0.8f, 0.25f);
+        public Color loseColor = new Color(1f, 0.4f, 0.35f);
+        public Color drawColor = Color.white;
+
+        /// <summary>The pause screen, or the settings behind it, is up.</summary>
+        public bool IsPaused { get; private set; }
+
+        /// <summary>The result screen is up.</summary>
+        public bool ShowingResult => resultPanel != null && resultPanel.activeSelf;
+
+        void Awake()
+        {
+            Time.timeScale = 1f;
+            AudioListener.pause = false;
+
+            resumeButton.onClick.AddListener(Resume);
+            settingsButton.onClick.AddListener(OpenSettings);
+            lobbyButton.onClick.AddListener(() => Leave(MechSession.LobbyScene));
+            menuButton.onClick.AddListener(() => Leave(MechSession.MenuScene));
+            rematchButton.onClick.AddListener(Rematch);
+            resultLobbyButton.onClick.AddListener(() => Leave(MechSession.LobbyScene));
+            resultMenuButton.onClick.AddListener(() => Leave(MechSession.MenuScene));
+            settings.Closed += OnSettingsClosed;
+
+            pausePanel.SetActive(false);
+            resultPanel.SetActive(false);
+            settings.gameObject.SetActive(false);
+        }
+
+        void OnEnable()
+        {
+            if (match != null) match.Ended += ShowResult;
+        }
+
+        void OnDisable()
+        {
+            if (match != null) match.Ended -= ShowResult;
+        }
+
+        void OnDestroy()
+        {
+            if (settings != null) settings.Closed -= OnSettingsClosed;
+            // Whatever comes next starts with time running.
+            Time.timeScale = 1f;
+            AudioListener.pause = false;
+        }
+
+        void Update()
+        {
+            Keyboard keyboard = Keyboard.current;
+            if (ShowingResult)
+            {
+                if (keyboard != null && keyboard.enterKey.wasPressedThisFrame) Rematch();
+                return;
+            }
+
+            // The settings screen answers Esc itself, and the Esc that closed it must not also resume.
+            if (settings.IsOpen || settings.ClosedFrame == Time.frameCount) return;
+            bool pressed = keyboard != null && keyboard.escapeKey.wasPressedThisFrame;
+            Gamepad pad = Gamepad.current;
+            if (pad != null && pad.startButton.wasPressedThisFrame) pressed = true;
+            if (!pressed) return;
+            if (IsPaused) Resume();
+            else Pause();
+        }
+
+        // ---- Pause ----
+
+        public void Pause()
+        {
+            if (IsPaused || ShowingResult) return;
+            IsPaused = true;
+            Stop(true);
+            pausePanel.SetActive(true);
+        }
+
+        public void Resume()
+        {
+            if (!IsPaused) return;
+            IsPaused = false;
+            if (settings.IsOpen) settings.Close();
+            pausePanel.SetActive(false);
+            Time.timeScale = 1f;
+            AudioListener.pause = false;
+            if (input != null) input.Suspended = false;
+        }
+
+        public void OpenSettings()
+        {
+            if (!IsPaused) return;
+            pausePanel.SetActive(false);
+            settings.Open();
+        }
+
+        void OnSettingsClosed()
+        {
+            if (IsPaused) pausePanel.SetActive(true);
+        }
+
+        void Stop(bool silence)
+        {
+            Time.timeScale = 0f;
+            // The fight falls silent while paused. Music and the buttons ignore this.
+            AudioListener.pause = silence;
+            if (input != null) input.Suspended = true;
+        }
+
+        // ---- Result ----
+
+        void ShowResult()
+        {
+            if (IsPaused)
+            {
+                IsPaused = false;
+                if (settings.IsOpen) settings.Close();
+                pausePanel.SetActive(false);
+            }
+
+            Stop(false);
+            MechMatch.Outcome outcome = match.Result;
+            resultTitle.text = outcome == MechMatch.Outcome.BlueWins ? "VICTORY"
+                : outcome == MechMatch.Outcome.RedWins ? "DEFEAT"
+                : "DRAW";
+            resultTitle.color = outcome == MechMatch.Outcome.BlueWins ? winColor
+                : outcome == MechMatch.Outcome.RedWins ? loseColor
+                : drawColor;
+            resultScore.text = $"{match.BlueScore}  -  {match.RedScore}";
+            resultDetail.text = !match.EndedOnTime
+                ? outcome == MechMatch.Outcome.BlueWins
+                    ? $"Your team was first to {match.scoreLimit}."
+                    : $"The red team was first to {match.scoreLimit}."
+                : outcome == MechMatch.Outcome.Draw
+                    ? "Time ran out with the teams level."
+                    : outcome == MechMatch.Outcome.BlueWins
+                        ? "Time ran out with your team in front."
+                        : "Time ran out with the red team in front.";
+            resultPanel.SetActive(true);
+        }
+
+        /// <summary>The same fight again, from the start.</summary>
+        public void Rematch() => Leave(SceneManager.GetActiveScene().name);
+
+        void Leave(string scene)
+        {
+            if (!MechSession.CanLoadScene(scene)) return;
+            Time.timeScale = 1f;
+            AudioListener.pause = false;
+            MechSession.LoadScene(scene);
+        }
+    }
+}

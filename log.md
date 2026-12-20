@@ -1,0 +1,37 @@
+# Feature log
+
+One row per feature, oldest first.
+Details, numbers and known gaps are in `plan.md`.
+
+| Date | Feature | What was built | Where |
+|---|---|---|---|
+| 2026-12-16 | Core prototype | Move, jump, fly, boost dash with a boost gauge; rifle, two swords, lock-on, knockdown; armor, destruction and respawn. | `8ef9c85`, PR #1 |
+| 2026-12-16 | Bot, city map, HUD | A bot opponent, the Neon City map built from boxes, practice dummies and the HUD. | `8ef9c85`, PR #1 |
+| 2026-12-16 | Sniper and bazooka | Weapon slots 4 and 5, each gun with its own stats and magazine; hits splash to targets within 1 m and end in an explosion. | `8ef9c85`, PR #1 |
+| 2026-12-17 | Mech types | Assault, Shooter and Support with a counter triangle, per-type stats and gear, the jammer gun, F1-F3 to switch. | `82b00c6`, `83e7740`, PR #1 |
+| 2026-12-17 | Tab lock | Tab locks the nearest target and holds the camera on it; Q frees the aim. | `83e7740`, PR #1 |
+| 2026-12-17 | Special moves (SP) | A gauge charged by damage dealt and taken, one special move per type, used by the bot too. | `83e7740`, PR #1 |
+| 2026-12-17 | Lobby | A hangar scene to pick type, skin, five weapons and special move; the choice is saved and carried into battle. | `a1b6962`, PR #2 |
+| 2026-12-18 | Melee dash | A sword attack locks the target under the aim and dashes to it (1.5 s by default, set per type); with no target it swings in place. | `bf49942`, PR #3 |
+| 2026-12-18 | Hold-to-lock | Holding right click locks the target nearest the crosshair, or nearest the mech if none is on screen. | `bf49942`, PR #3 |
+| 2026-12-18 | Knockdown cover | A downed mech gets up after 2.5 s and is invincible for 3 s from the fall. | `bf49942`, PR #3 |
+| 2026-12-18 | Special items | One item slot, picked in the lobby: Stealth, Flashbang or Regenerator (heals 50%), each with a carry limit and cooldown. | `bf49942`, PR #3 |
+| 2026-12-18 | Face the aim | The player's mech always faces the crosshair and strafes without turning. | `bf49942`, PR #3 |
+| 2026-12-18 | Damage numbers | Each hit shows the armor lost as a floating number, coloured by type advantage. | `bf49942`, PR #3 |
+| 2026-12-18 | Mech model | A rigged, skinned SD mech generated in Blender by `Art/Mech/build_mech.py`, replacing the cube mech. | `66cd08c`, PR #3 |
+| 2026-12-18 | Four bodies | Standard, Nocturne (bat knight), Seraph (winged) and Reaper, picked in the lobby; looks only. | `66cd08c`, PR #3 |
+| 2026-12-19 | Team fight | Up to 3v3 with bots, a TEAMS page in the lobby to fill seats, team score and ally tags. | `3926e43`, PR #4 |
+| 2026-12-19 | Desert map | Dune Sea: rolling dunes, mesas, a ruined colonnade and boulders, picked on the TEAMS page. | `3926e43`, PR #4 |
+| 2026-12-19 | Modelled weapons | Guns, sword hilts and type gear are part of the Blender model instead of cubes. | `3926e43`, PR #4 |
+| 2026-12-19 | Sound and music | 19 combat sounds synthesized by `Art/Mech/build_audio.py`, plus battle and lobby music. | `3926e43`, PR #4 |
+| 2026-12-19 | Web build | A `Mech > Build Web Player` menu item and pointer-lock support for browsers; steps are in `README.md`. | `98cf5d9`, PR #6 |
+| 2026-12-19 | Main menu | A first scene with PLAY, SETTINGS and QUIT; the lobby has a way back to it. | `eb66c26`, PR #6 |
+| 2026-12-19 | Settings | Graphics (quality, full screen, resolution, vsync), audio (three volumes) and controls (sensitivity, invert, 18 rebindable keys). | `eb66c26`, PR #6 |
+| 2026-12-19 | Pause | Esc or gamepad Start stops the fight and offers resume, settings, lobby and main menu. | `eb66c26`, PR #6 |
+| 2026-12-19 | Match end | First to the score limit or the lead on time wins; Quick, Standard and Long lengths; a result screen with play again. | `eb66c26`, PR #6 |
+
+## Verification
+
+- 105 PlayMode tests pass, run from the command line on a copy of the project.
+- A macOS build compiles but has not been launched.
+- Nobody has play-tested the game or listened to the audio; all gameplay numbers are first estimates.
