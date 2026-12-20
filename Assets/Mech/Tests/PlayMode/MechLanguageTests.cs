@@ -44,7 +44,7 @@ namespace Mech.Tests
         public void TearDown()
         {
             MechSettings.DeleteSaved();
-            MechSettings.SaveKey = MechSettings.DefaultSaveKey;
+            MechSettings.SaveKey = MechTestRun.SettingsKey;
             MechSession.DeleteSaved();
             MechSession.SaveKey = MechSession.DefaultSaveKey;
             MechSession.Choice = null;

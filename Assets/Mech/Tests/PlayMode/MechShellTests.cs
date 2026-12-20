@@ -76,7 +76,7 @@ namespace Mech.Tests
             InputSystem.settings.editorInputBehaviorInPlayMode = _oldEditorBehavior;
 #endif
             MechSettings.DeleteSaved();
-            MechSettings.SaveKey = MechSettings.DefaultSaveKey;
+            MechSettings.SaveKey = MechTestRun.SettingsKey;
             QualitySettings.SetQualityLevel(_oldQuality, true);
             MechSession.DeleteSaved();
             MechSession.SaveKey = MechSession.DefaultSaveKey;

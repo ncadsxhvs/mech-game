@@ -29,12 +29,14 @@ namespace Mech
         public float verticalMargin = 230f;
         [Tooltip("An enemy this close to the edge of the picture, as a share of the screen, already counts as out of view.")]
         public float viewEdge = 0.04f;
+        [Tooltip("Arrows of enemies in the same direction are stacked this far apart, so each can be read.")]
+        public float arrowSpacing = 76f;
 
         [Header("Hits taken")]
         [Tooltip("One bar per attacker that can be shown at once.")]
         public Image[] hitBars = System.Array.Empty<Image>();
         [Tooltip("How far from the aim point the bars sit, in canvas units.")]
-        public float hitRadius = 190f;
+        public float hitRadius = 300f;
         public float hitSeconds = 1.4f;
         public Color hitColor = new Color(1f, 0.25f, 0.2f, 0.9f);
 
@@ -137,9 +139,23 @@ namespace Mech
             side.Normalize();
 
             Vector2 half = canvasRect.rect.size * 0.5f;
-            arrow.anchoredPosition = new Vector2(
+            var position = new Vector2(
                 side.x * Mathf.Max(0f, half.x - sideMargin),
                 side.y * Mathf.Max(0f, half.y - verticalMargin));
+            // Two enemies the same way would sit on top of each other, so the later one moves toward the middle
+            // of the screen's height until it is clear of the arrows placed before it.
+            float step = position.y > 0f ? -arrowSpacing : arrowSpacing;
+            for (int tries = 0; tries < arrows.Length; tries++)
+            {
+                bool clear = true;
+                for (int other = 0; other < index && clear; other++)
+                    clear = arrows[other] == null ||
+                            (arrows[other].anchoredPosition - position).sqrMagnitude >= arrowSpacing * arrowSpacing;
+                if (clear) break;
+                position.y += step;
+            }
+
+            arrow.anchoredPosition = position;
 
             if (index < arrowHeads.Length && arrowHeads[index] != null)
                 arrowHeads[index].localRotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(side.y, side.x) * Mathf.Rad2Deg - 90f);

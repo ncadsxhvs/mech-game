@@ -169,10 +169,11 @@ namespace Mech.Tests
                     Assert.IsNotNull(mesh.sharedMaterial, $"{weapon.name}/{mesh.name} has no paint");
             }
 
-            // The block-built guns are gone: the only plain shape left by the hand is the beam of a sword.
+            // The block-built guns are gone: the only plain shapes left by the hand are the beams of the swords,
+            // the stub at a carried hilt and the full beam with its tip.
             Transform hand = _weapons.slots[0].carried.transform.parent;
             foreach (MeshFilter plain in hand.GetComponentsInChildren<MeshFilter>(true))
-                Assert.AreEqual("Stub", plain.name, $"{plain.name} is still built from a primitive");
+                Assert.Contains(plain.name, new[] { "Stub", "Beam", "Tip" }, $"{plain.name} is still built from a primitive");
 
             for (int slot = 0; slot < _weapons.slots.Length; slot++)
             {

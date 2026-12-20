@@ -329,7 +329,8 @@ namespace Mech.EditorTools
 
             RectTransform pause = Dim("Pause", root, 0.6f);
             menu.pausePanel = pause.gameObject;
-            Transform pausePanel = Panel("Panel", pause, Centre, Vector2.zero, new Vector2(520f, 560f), Backing).transform;
+            // Two panels side by side: what to do on the left, the controls on the right.
+            Transform pausePanel = Panel("Panel", pause, Centre, new Vector2(-240f, 0f), new Vector2(520f, 560f), Backing).transform;
             TMP_Text pauseTitle = Label("Title", pausePanel, Centre, new Vector2(0f, 204f), new Vector2(460f, 64f),
                 "PAUSED", 48f, TextAlignmentOptions.Center);
             pauseTitle.fontStyle = FontStyles.Bold;
@@ -339,6 +340,18 @@ namespace Mech.EditorTools
             menu.menuButton = Stacked("Menu", pausePanel, -144f, "MAIN MENU", false);
             Label("Hint", pausePanel, Centre, new Vector2(0f, -224f), new Vector2(460f, 26f), "Esc resumes", 18f,
                 TextAlignmentOptions.Center).color = Muted;
+
+            // The legend that the battle HUD only shows at the start. Written from the keys as they are set.
+            Transform controlsPanel = Panel("ControlsPanel", pause, Centre, new Vector2(270f, 0f), new Vector2(460f, 560f), Backing).transform;
+            TMP_Text controlsTitle = Label("Title", controlsPanel, Centre, new Vector2(0f, 220f), new Vector2(400f, 44f),
+                "CONTROLS", 30f, TextAlignmentOptions.Left);
+            controlsTitle.fontStyle = FontStyles.Bold;
+            menu.pauseControls = Label("Controls", controlsPanel, Centre, new Vector2(0f, -34f), new Vector2(400f, 440f),
+                MechKeys.Legend(), 19f, TextAlignmentOptions.TopLeft);
+            menu.pauseControls.color = new Color(1f, 1f, 1f, 0.8f);
+            menu.pauseControls.textWrappingMode = TextWrappingModes.NoWrap;
+            menu.pauseControls.overflowMode = TextOverflowModes.Ellipsis;
+            menu.pauseControls.lineSpacing = 18f;
 
             RectTransform result = Dim("Result", root, 0.7f);
             menu.resultPanel = result.gameObject;

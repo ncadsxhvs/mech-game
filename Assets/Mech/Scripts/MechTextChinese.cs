@@ -106,6 +106,38 @@ namespace Mech
             ["FIRST TO 10"] = "先得 10 分",
             ["PRACTICE"] = "练习",
 
+            // ---- Battle feedback ----
+            ["Hold {0} for the controls"] = "按住 {0} 查看操作",
+            ["ALLY {0}"] = "友军 {0}",
+            ["ENEMY {0}"] = "敌军 {0}",
+            ["{0}  destroyed  {1}"] = "{0}  击毁了  {1}",
+            ["{0}  was destroyed"] = "{0}  被击毁",
+            ["TARGET DESTROYED"] = "目标已击毁",
+            ["DOWN"] = "被击毁",
+            ["Destroyed by {0}"] = "被 {0} 击毁",
+            ["Destroyed by {0}, a {1}"] = "被 {0}（{1}）击毁",
+            ["RELAUNCH AS"] = "选择重新出击的机型",
+            ["STRONG"] = "克制",
+            ["WEAK"] = "被克制",
+            ["LOW ARMOR"] = "装甲不足",
+            ["RELOADING"] = "装填中",
+
+            // ---- Hangar stat bars and type triangle ----
+            ["SPEED"] = "速度",
+            ["DASH"] = "冲刺",
+            ["SWORD"] = "剑",
+            ["DAMAGE"] = "伤害",
+            ["FIRE RATE"] = "射速",
+            ["MAGAZINE"] = "弹匣",
+            ["RELOAD TIME"] = "装填时间",
+            ["RANGE"] = "射程",
+            ["REACH"] = "攻击距离",
+            ["COMBO"] = "连击",
+            ["{0:0.#} m/s"] = "{0:0.#} 米/秒",
+            ["{0:0.#} a second"] = "每秒 {0:0.#} 发",
+            ["{0:0.#} s"] = "{0:0.#} 秒",
+            ["An arrow points at the type it beats: +{0:0}% damage"] = "箭头指向被克制的机型：伤害 +{0:0}%",
+
             // ---- Pause and result ----
             ["PAUSED"] = "已暂停",
             ["RESUME"] = "继续",

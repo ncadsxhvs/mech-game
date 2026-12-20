@@ -30,9 +30,12 @@ Details, numbers and known gaps are in `plan.md`.
 | 2026-12-19 | Pause | Esc or gamepad Start stops the fight and offers resume, settings, lobby and main menu. | `eb66c26`, PR #6 |
 | 2026-12-19 | Match end | First to the score limit or the lead on time wins; Quick, Standard and Long lengths; a result screen with play again. | `eb66c26`, PR #6 |
 | 2026-12-19 | Chinese language | English and Simplified Chinese for every screen, switched by a button in the settings and saved; Noto Sans SC as the fallback font. | `e69a17b`, PR #7 |
+| 2026-12-19 | Battle feedback HUD | The controls legend leaves after 10 s (hold H, or see the pause screen); arrows to enemies out of view and bars for where hits come from; a hit cross, a kill line and a kill feed; an ally roster; a respawn screen with the killer and the type to come back as; warnings beside the aim point. | `d9e90d0` |
+| 2026-12-19 | Hangar stat bars and type triangle | Bars compare the picked type or weapon with the best in the game; a triangle lights the picked type, the one it beats and the one that beats it. | `d9e90d0` |
+| 2026-12-19 | Sword held and swung by the body | The beam grows out of a hilt gripped in the fist; three cuts (down from the right shoulder, a rising backhand, an overhead chop) made by chest, shoulder, elbow and wrist, each starting where the last ended; a streak behind the blade; a cut that lands sticks for a moment; the melee special spins the whole mech. | `d9e90d0` |
 
 ## Verification
 
-- 109 PlayMode tests pass, run from the command line on a copy of the project.
+- 124 PlayMode tests pass, run from the command line on a copy of the project.
 - A macOS build compiles but has not been launched.
 - Nobody has play-tested the game or listened to the audio; all gameplay numbers are first estimates.

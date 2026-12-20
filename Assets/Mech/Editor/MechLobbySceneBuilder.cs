@@ -136,6 +136,7 @@ namespace Mech.EditorTools
             Transform root = canvasObject.transform;
             var topLeft = new Vector2(0f, 1f);
             var topRight = new Vector2(1f, 1f);
+            var centre = new Vector2(0.5f, 0.5f);
             var bottomRight = new Vector2(1f, 0f);
             var backing = new Color(0.02f, 0.025f, 0.045f, 0.82f);
             var muted = new Color(1f, 1f, 1f, 0.6f);
@@ -273,6 +274,82 @@ namespace Mech.EditorTools
             lobby.detailTitle.textWrappingMode = TextWrappingModes.NoWrap;
             lobby.detailBody = Label("DetailsBody", root, topRight, new Vector2(-260f, -356f), new Vector2(400f, 340f),
                 string.Empty, 19f, TextAlignmentOptions.TopLeft);
+
+            // Under the details, on the hangar page: the numbers of the picked type or weapon as bars, each a
+            // share of the best in the game, so two choices can be compared at a glance.
+            Image stats = Panel("StatsBacking", hangar, topRight, new Vector2(-260f, -631f), new Vector2(440f, 150f), backing);
+            lobby.statsGroup = stats.gameObject;
+            const int StatRows = 5;
+            lobby.statRows = new GameObject[StatRows];
+            lobby.statNames = new TMP_Text[StatRows];
+            lobby.statFills = new RectTransform[StatRows];
+            lobby.statValues = new TMP_Text[StatRows];
+            for (int i = 0; i < StatRows; i++)
+            {
+                RectTransform row = Rect($"Stat{i + 1}", stats.transform, centre, new Vector2(0f, 52f - i * 26f),
+                    new Vector2(400f, 24f));
+                lobby.statRows[i] = row.gameObject;
+                lobby.statNames[i] = Label("Name", row, centre, new Vector2(-132f, 0f), new Vector2(136f, 24f),
+                    string.Empty, 16f, TextAlignmentOptions.Left);
+                lobby.statNames[i].fontStyle = FontStyles.Bold;
+                lobby.statNames[i].color = muted;
+                lobby.statNames[i].textWrappingMode = TextWrappingModes.NoWrap;
+                lobby.statFills[i] = Bar("Bar", row, centre, new Vector2(12f, 0f), new Vector2(128f, 8f),
+                    new Color(1f, 1f, 1f, 0.15f), Color.white, out _);
+                lobby.statValues[i] = Label("Value", row, centre, new Vector2(140f, 0f), new Vector2(120f, 24f),
+                    string.Empty, 16f, TextAlignmentOptions.Right);
+                lobby.statValues[i].textWrappingMode = TextWrappingModes.NoWrap;
+            }
+
+            // Under that: the triangle of the three types. An arrow goes from each type to the one it beats.
+            Transform triangle = Panel("TriangleBacking", hangar, topRight, new Vector2(-260f, -806f),
+                new Vector2(440f, 180f), backing).transform;
+            Vector2[] corners = { new Vector2(0f, 54f), new Vector2(140f, -24f), new Vector2(-140f, -24f) };
+            // Where each arrow leaves its own type and where it reaches the type it beats.
+            Vector2[] starts = { new Vector2(68f, 42f), new Vector2(72f, -24f), new Vector2(-116f, 0f) };
+            Vector2[] ends = { new Vector2(116f, 0f), new Vector2(-72f, -24f), new Vector2(-68f, 42f) };
+            int types = MechTypes.Playable.Length;
+            lobby.triangleNodes = new Image[types];
+            lobby.triangleLabels = new TMP_Text[types];
+            lobby.triangleArrows = new GameObject[types];
+            for (int i = 0; i < types; i++)
+            {
+                MechType type = MechTypes.Playable[i];
+                Vector2 along = ends[i] - starts[i];
+                RectTransform arrow = Rect($"Arrow_{type}", triangle, centre, (starts[i] + ends[i]) * 0.5f,
+                    new Vector2(along.magnitude, 20f));
+                arrow.localRotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(along.y, along.x) * Mathf.Rad2Deg);
+                Panel("Line", arrow, centre, Vector2.zero, new Vector2(along.magnitude, 3f), lobby.arrowColor);
+                // The head: two strokes that meet at the far end.
+                float tip = along.magnitude * 0.5f - 6f;
+                Panel("Head_Up", arrow, centre, new Vector2(tip, 4f), new Vector2(15f, 3f), lobby.arrowColor)
+                    .rectTransform.localRotation = Quaternion.Euler(0f, 0f, -35f);
+                Panel("Head_Down", arrow, centre, new Vector2(tip, -4f), new Vector2(15f, 3f), lobby.arrowColor)
+                    .rectTransform.localRotation = Quaternion.Euler(0f, 0f, 35f);
+                lobby.triangleArrows[i] = arrow.gameObject;
+            }
+
+            for (int i = 0; i < types; i++)
+            {
+                MechType type = MechTypes.Playable[i];
+                lobby.triangleNodes[i] = Panel($"Node_{type}", triangle, centre, corners[i], new Vector2(128f, 36f),
+                    MechTypes.Colour(type));
+                lobby.triangleLabels[i] = Label("Name", lobby.triangleNodes[i].transform, centre, Vector2.zero,
+                    new Vector2(120f, 28f), MechTypes.Label(type), 18f, TextAlignmentOptions.Center);
+                lobby.triangleLabels[i].fontStyle = FontStyles.Bold;
+                lobby.triangleLabels[i].textWrappingMode = TextWrappingModes.NoWrap;
+                lobby.triangleLabels[i].enableAutoSizing = true;
+                lobby.triangleLabels[i].fontSizeMin = 12f;
+                lobby.triangleLabels[i].fontSizeMax = 18f;
+            }
+
+            lobby.triangleCaption = Label("Caption", triangle, centre, new Vector2(0f, -68f), new Vector2(410f, 24f),
+                string.Empty, 15f, TextAlignmentOptions.Center);
+            lobby.triangleCaption.color = muted;
+            lobby.triangleCaption.textWrappingMode = TextWrappingModes.NoWrap;
+            lobby.triangleCaption.enableAutoSizing = true;
+            lobby.triangleCaption.fontSizeMin = 11f;
+            lobby.triangleCaption.fontSizeMax = 15f;
 
             // The way forward sits in the same place on both pages: on to the teams, then into the battle.
             var gold = new Color(1f, 0.8f, 0.25f);

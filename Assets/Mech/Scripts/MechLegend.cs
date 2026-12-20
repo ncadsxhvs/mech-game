@@ -12,8 +12,10 @@ namespace Mech
     {
         [Tooltip("The legend and its backing.")]
         public GameObject legend;
-        [Tooltip("Says which key brings the legend back. Shown while the legend is away.")]
+        [Tooltip("Says which key brings the legend back.")]
         public TMP_Text hint;
+        [Tooltip("The hint and its backing. Shown while the legend is away.")]
+        public GameObject hintRoot;
         [Tooltip("Shown instead of the legend, so hidden while the legend covers the same corner.")]
         public GameObject[] hiddenWhileShown = System.Array.Empty<GameObject>();
         [Tooltip("Seconds of fighting the legend stays up at the start of a battle.")]
@@ -57,7 +59,7 @@ namespace Mech
             IsShown = show;
 
             if (legend != null) legend.SetActive(show);
-            if (hint != null) hint.gameObject.SetActive(!show);
+            if (hintRoot != null) hintRoot.SetActive(!show);
             foreach (GameObject other in hiddenWhileShown)
                 if (other != null) other.SetActive(!show);
         }
