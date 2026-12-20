@@ -24,7 +24,7 @@ Details, numbers and known gaps are in `plan.md`.
 | 2026-12-19 | Desert map | Dune Sea: rolling dunes, mesas, a ruined colonnade and boulders, picked on the TEAMS page. | `3926e43`, PR #4 |
 | 2026-12-19 | Modelled weapons | Guns, sword hilts and type gear are part of the Blender model instead of cubes. | `3926e43`, PR #4 |
 | 2026-12-19 | Sound and music | 19 combat sounds synthesized by `Art/Mech/build_audio.py`, plus battle and lobby music. | `3926e43`, PR #4 |
-| 2026-12-19 | Web build | A `Mech > Build Web Player` menu item and pointer-lock support for browsers; steps are in `README.md`. | not committed |
+| 2026-12-19 | Web build | A `Mech > Build Web Player` menu item and pointer-lock support for browsers; steps are in `README.md`. | `98cf5d9`, PR #6 |
 | 2026-12-19 | Main menu | A first scene with PLAY, SETTINGS and QUIT; the lobby has a way back to it. | `eb66c26`, PR #6 |
 | 2026-12-19 | Settings | Graphics (quality, full screen, resolution, vsync), audio (three volumes) and controls (sensitivity, invert, 18 rebindable keys). | `eb66c26`, PR #6 |
 | 2026-12-19 | Pause | Esc or gamepad Start stops the fight and offers resume, settings, lobby and main menu. | `eb66c26`, PR #6 |
