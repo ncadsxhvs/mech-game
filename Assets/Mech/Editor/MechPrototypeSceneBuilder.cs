@@ -73,6 +73,7 @@ namespace Mech.EditorTools
 
         const string LitShader = "Universal Render Pipeline/Lit";
         const string UnlitShader = "Universal Render Pipeline/Unlit";
+        const string ParticleShader = "Universal Render Pipeline/Particles/Unlit";
 
         [MenuItem("Mech/Rebuild Prototype Scene")]
         public static void RebuildFromMenu()
@@ -200,6 +201,7 @@ namespace Mech.EditorTools
             public readonly Material markMelee, markShooter, markSupport, jamShot;
             public readonly Material spFlash, spPulse;
             public readonly Material camouflage, flashGrenade, flashBurst, repairBurst;
+            public readonly Material bladeTrail;
 
             public Materials()
             {
@@ -234,6 +236,13 @@ namespace Mech.EditorTools
                 flashGrenade = Create("FlashGrenade", UnlitShader, new Color(1f, 1f, 0.9f));
                 flashBurst = Create("FlashBurst", UnlitShader, new Color(1f, 1f, 0.95f, 0.5f), MakeAdditive);
                 repairBurst = Create("RepairBurst", UnlitShader, new Color(0.1f, 0.4f, 0.14f, 1f), MakeAdditive);
+                // The streak of a sword takes its colour and its fading from the mesh, point by point, which
+                // the particle shader reads. It is seen from both sides.
+                bladeTrail = Create("BladeTrail", ParticleShader, Color.white, m =>
+                {
+                    MakeAdditive(m);
+                    m.SetFloat("_Cull", (float)CullMode.Off);
+                });
             }
 
             public Material Mark(MechType type)
@@ -610,27 +619,44 @@ namespace Mech.EditorTools
             projectile = projectile,
         };
 
+        /// <summary>Where the beam leaves the hilt, from the hand joint. The hilt lies along the hand's forward axis.</summary>
+        static readonly Vector3 Emitter = new Vector3(0f, -0.045f, 0.165f);
+
         /// <summary>
-        /// A sword slot with its two models: the full blade that is swept from the blade pivot during a swing,
-        /// reaching exactly as far as the sword hits, and the hilt with a short glowing stub carried in the hand.
+        /// A sword slot with its two models. The hilt is carried in the fist with a short glowing stub at its
+        /// emitter. The full beam grows out of the same emitter for a swing: it hangs under the blade pivot,
+        /// which the weapons stretch from nothing to the full length.
         /// </summary>
+        /// <param name="bladeLength">
+        /// From the emitter to the tip. With the arm stretched out the tip is as far from the middle of the mech
+        /// as the sword hits.
+        /// </param>
         static WeaponSlot Sword(string name, Color hudColor, Material bladeMaterial, float reach,
-            float lungeStopDistance, float bladeStart, float stubLength, Transform bladePivot, Transform hand,
+            float lungeStopDistance, float bladeLength, float stubLength, Transform bladePivot, Transform hand,
             Transform hilt)
         {
             string id = name.Replace(" ", string.Empty);
+            Quaternion alongTheBlade = Quaternion.Euler(90f, 0f, 0f);
 
-            GameObject blade = Visual(PrimitiveType.Cube, "Blade_" + id, bladePivot, bladeMaterial);
-            float length = reach - bladeStart;
-            blade.transform.localPosition = new Vector3(0f, 0f, bladeStart + length * 0.5f);
-            blade.transform.localScale = new Vector3(0.08f, 0.26f, length);
+            // A round beam with a pointed end.
+            var blade = new GameObject("Blade_" + id);
+            blade.transform.SetParent(bladePivot, false);
+            GameObject beam = Visual(PrimitiveType.Cylinder, "Beam", blade.transform, bladeMaterial);
+            beam.transform.localPosition = new Vector3(0f, 0f, bladeLength * 0.5f);
+            beam.transform.localRotation = alongTheBlade;
+            beam.transform.localScale = new Vector3(0.085f, bladeLength * 0.5f, 0.085f);
+            GameObject tip = Visual(PrimitiveType.Sphere, "Tip", blade.transform, bladeMaterial);
+            tip.transform.localPosition = new Vector3(0f, 0f, bladeLength);
+            tip.transform.localScale = new Vector3(0.085f, 0.085f, 0.3f);
+            blade.SetActive(false);
 
             var carried = new GameObject("Held_" + id);
             carried.transform.SetParent(hand, false);
             // The modelled hilt in the fist, and the beam coming out of its emitter.
             hilt.SetParent(carried.transform, false);
             GameObject stub = Visual(PrimitiveType.Cylinder, "Stub", carried.transform, bladeMaterial);
-            stub.transform.localPosition = new Vector3(0f, -0.465f - stubLength * 0.5f, 0f);
+            stub.transform.localPosition = Emitter + Vector3.forward * (stubLength * 0.5f);
+            stub.transform.localRotation = alongTheBlade;
             stub.transform.localScale = new Vector3(0.05f, stubLength * 0.5f, 0.05f);
 
             return new WeaponSlot
@@ -642,6 +668,7 @@ namespace Mech.EditorTools
                 reach = reach,
                 lungeStopDistance = lungeStopDistance,
                 swingBlade = blade,
+                bladeLength = bladeLength,
             };
         }
 
@@ -701,10 +728,20 @@ namespace Mech.EditorTools
             muzzle.SetParent(mech.transform, false);
             muzzle.localPosition = new Vector3(0.42f, 1.1f, 0.8f);
 
+            // The beam of a sword comes out of the hilt in the right fist, and the wrist swings it.
             var bladePivot = new GameObject("BladePivot").transform;
-            bladePivot.SetParent(mech.transform, false);
-            bladePivot.localPosition = new Vector3(0f, 1.15f, 0f);
+            bladePivot.SetParent(rig.handR, false);
+            bladePivot.localPosition = Emitter;
             bladePivot.gameObject.SetActive(false);
+
+            // The streak a cut leaves behind. It is drawn where the blade was, not where the mech is.
+            var trail = new GameObject("BladeTrail", typeof(MeshFilter), typeof(MeshRenderer));
+            trail.transform.SetParent(mech.transform, false);
+            var trailRenderer = trail.GetComponent<MeshRenderer>();
+            trailRenderer.sharedMaterial = materials.bladeTrail;
+            trailRenderer.shadowCastingMode = ShadowCastingMode.Off;
+            trailRenderer.receiveShadows = false;
+            rig.bladeTrail = trail.AddComponent<MechBladeTrail>();
 
             // Weapons. The red sword reaches a quarter as far as the blue one, both in the swing itself and in
             // the dash to a locked target.
@@ -728,10 +765,12 @@ namespace Mech.EditorTools
                 aimSpreadDegrees = look.bot ? 1.5f : 0f,
             };
 
+            // With the arm out the emitter is 0.7 metres ahead of the middle of the mech. The short sword's beam
+            // would be a stump at that, so it is a little longer than what it hits.
             WeaponSlot longSword = Sword("Long sword", new Color(0.3f, 0.6f, 1f), look.swordBlue, LongReach,
-                1.8f, 0.4f, 0.5f, bladePivot, weaponHand, weaponHand.Find("Hilt_Long"));
+                1.8f, LongReach - 0.7f, 0.5f, bladePivot, rig.handR, rig.handR.Find("Hilt_Long"));
             WeaponSlot shortSword = Sword("Short sword", new Color(1f, 0.3f, 0.25f), look.swordRed,
-                LongReach * 0.25f, 0.95f, 0.45f, 0.2f, bladePivot, weaponHand, weaponHand.Find("Hilt_Short"));
+                LongReach * 0.25f, 0.95f, 0.55f, 0.2f, bladePivot, rig.handR, rig.handR.Find("Hilt_Short"));
             longSword.id = "sword.long";
             longSword.description = "Long beam sword. Wide sweeps that reach four metres.";
             shortSword.id = "sword.short";
@@ -898,7 +937,7 @@ namespace Mech.EditorTools
                 items.weapons = weapons;
                 items.targeting = targeting;
                 items.respawn = respawn;
-                items.camouflaged = new[] { visual, bladePivot.gameObject };
+                items.camouflaged = new[] { visual };
                 items.camouflageMaterial = heavy.camouflage;
                 items.grenadePrefab = heavy.flashGrenade;
                 items.repairEffect = heavy.repairBurst;
@@ -1011,9 +1050,7 @@ namespace Mech.EditorTools
             var skinner = mech.AddComponent<MechSkinner>();
             skinner.skins = look.skins;
             skinner.startingSkin = look.startingSkin.id;
-            Renderer[] parts = visual.GetComponentsInChildren<Renderer>(true)
-                .Concat(bladePivot.GetComponentsInChildren<Renderer>(true))
-                .ToArray();
+            Renderer[] parts = visual.GetComponentsInChildren<Renderer>(true);
             skinner.armorParts = parts.Where(part => part.sharedMaterial == look.skin.armor).ToArray();
             skinner.trimParts = parts.Where(part => part.sharedMaterial == look.skin.trim).ToArray();
             skinner.accentParts = parts.Where(part => part.sharedMaterial == look.skin.accent).ToArray();
@@ -1411,6 +1448,7 @@ namespace Mech.EditorTools
             hud.typeText.fontStyle = FontStyles.Bold;
             hud.typeText.color = MechTypes.Colour(startingType);
 
+            BuildRespawnScreen(root, hud, match);
             hud.destroyedText = Label("Destroyed", root, centre, new Vector2(0f, 120f), new Vector2(900f, 200f),
                 "DESTROYED", 84f, TextAlignmentOptions.Center);
             hud.destroyedText.color = new Color(1f, 0.35f, 0.3f);
@@ -1501,15 +1539,12 @@ namespace Mech.EditorTools
             hud.reloadFill = Bar("AmmoBar", root, bottomRight, new Vector2(-180f, 68f), new Vector2(280f, 8f),
                 backing, white, out _);
 
-            // Dark backing so the legend stays readable in front of lit windows.
-            // The HUD writes the legend itself, from the keys as the settings have them.
-            Panel("ControlsBacking", root, topLeft, new Vector2(214f, -152f), new Vector2(396f, 280f),
-                new Color(0f, 0f, 0f, 0.8f));
-            hud.controls = Label("Controls", root, topLeft, new Vector2(214f, -152f), new Vector2(368f, 262f),
-                MechKeys.Legend(), 18f, TextAlignmentOptions.TopLeft);
-            hud.controls.color = new Color(1f, 1f, 1f, 0.7f);
-            hud.controls.textWrappingMode = TextWrappingModes.NoWrap;
-            hud.controls.overflowMode = TextOverflowModes.Ellipsis;
+            BuildRoster(root, match, out GameObject roster);
+            BuildLegend(root, hud, roster);
+            BuildKillFeed(root, match);
+            BuildThreats(root, hud, match);
+            BuildHitConfirm(root, hud);
+            BuildAlerts(root, hud);
 
             // A flashbang whites out everything, the HUD included, so this goes on top of it all.
             var flash = (RectTransform)new GameObject("FlashOverlay", typeof(RectTransform)).transform;
@@ -1521,6 +1556,256 @@ namespace Mech.EditorTools
             hud.flashOverlay.color = new Color(1f, 1f, 1f, 0f);
             hud.flashOverlay.raycastTarget = false;
             hud.flashOverlay.enabled = false;
+        }
+
+        static readonly Vector2 HudCentre = new Vector2(0.5f, 0.5f);
+        static readonly Color HudBacking = new Color(0f, 0f, 0f, 0.6f);
+        static readonly Color HudBlue = new Color(0.45f, 0.75f, 1f);
+        static readonly Color HudRed = new Color(1f, 0.4f, 0.35f);
+
+        /// <summary>Bold lettering with a dark edge, for text that has no backing of its own.</summary>
+        static void Edge(TMP_Text label)
+        {
+            label.fontStyle = FontStyles.Bold;
+            label.textWrappingMode = TextWrappingModes.NoWrap;
+            label.outlineWidth = 0.22f;
+            label.outlineColor = new Color32(0, 0, 0, 255);
+        }
+
+        /// <summary>
+        /// The pilot's team, top left: a row per ally with its callsign, its type and its armour. It shows
+        /// what the tags over the allies show, for the allies that are out of the picture too.
+        /// </summary>
+        static void BuildRoster(Transform root, MechMatch match, out GameObject rosterRoot)
+        {
+            var topLeft = new Vector2(0f, 1f);
+            RectTransform holder = Rect("Roster", root, topLeft, Vector2.zero, Vector2.zero);
+            rosterRoot = holder.gameObject;
+            var roster = root.gameObject.AddComponent<MechRoster>();
+            roster.match = match;
+            int seats = match.blueBots.Length;
+            roster.rows = new GameObject[seats];
+            roster.names = new TMP_Text[seats];
+            roster.states = new TMP_Text[seats];
+            roster.fills = new RectTransform[seats];
+            for (int i = 0; i < seats; i++)
+            {
+                Image row = Panel($"Ally{i + 1}", holder, topLeft, new Vector2(162f, -92f - i * roster.rowSpacing),
+                    new Vector2(276f, 46f), HudBacking);
+                roster.rows[i] = row.gameObject;
+                roster.names[i] = Label("Name", row.transform, HudCentre, new Vector2(-58f, 8f), new Vector2(128f, 24f),
+                    $"ALLY {i + 1}", 18f, TextAlignmentOptions.Left);
+                roster.names[i].fontStyle = FontStyles.Bold;
+                roster.names[i].textWrappingMode = TextWrappingModes.NoWrap;
+                roster.states[i] = Label("State", row.transform, HudCentre, new Vector2(58f, 8f), new Vector2(128f, 24f),
+                    string.Empty, 16f, TextAlignmentOptions.Right);
+                roster.states[i].fontStyle = FontStyles.Bold;
+                roster.states[i].textWrappingMode = TextWrappingModes.NoWrap;
+                roster.fills[i] = Bar("Armour", row.transform, HudCentre, new Vector2(0f, -13f), new Vector2(256f, 6f),
+                    new Color(1f, 1f, 1f, 0.2f), HudBlue, out _);
+                row.gameObject.SetActive(false);
+            }
+        }
+
+        /// <summary>
+        /// The controls legend, top left. It is up for the first seconds of a battle and while its key is held;
+        /// the rest of the time one line says which key that is. The HUD writes the legend itself, from the
+        /// keys as the settings have them.
+        /// </summary>
+        static void BuildLegend(Transform root, MechHud hud, GameObject roster)
+        {
+            var topLeft = new Vector2(0f, 1f);
+            var legend = root.gameObject.AddComponent<MechLegend>();
+
+            Image hint = Panel("LegendHint", root, topLeft, new Vector2(162f, -40f), new Vector2(276f, 34f), HudBacking);
+            legend.hintRoot = hint.gameObject;
+            legend.hint = Label("Text", hint.transform, HudCentre, Vector2.zero, new Vector2(256f, 26f),
+                $"Hold {legend.holdKey.ToString().ToUpperInvariant()} for the controls", 17f, TextAlignmentOptions.Center);
+            legend.hint.color = new Color(1f, 1f, 1f, 0.7f);
+            legend.hint.textWrappingMode = TextWrappingModes.NoWrap;
+            hint.gameObject.SetActive(false);
+
+            // Dark backing so the legend stays readable in front of lit windows.
+            RectTransform group = Rect("Legend", root, topLeft, new Vector2(214f, -152f), new Vector2(396f, 280f));
+            Panel("ControlsBacking", group, HudCentre, Vector2.zero, new Vector2(396f, 280f), new Color(0f, 0f, 0f, 0.8f));
+            hud.controls = Label("Controls", group, HudCentre, Vector2.zero, new Vector2(368f, 262f),
+                MechKeys.Legend(), 18f, TextAlignmentOptions.TopLeft);
+            hud.controls.color = new Color(1f, 1f, 1f, 0.7f);
+            hud.controls.textWrappingMode = TextWrappingModes.NoWrap;
+            hud.controls.overflowMode = TextOverflowModes.Ellipsis;
+            legend.legend = group.gameObject;
+            // The roster has the same corner, so it waits until the legend is away.
+            legend.hiddenWhileShown = new[] { roster };
+        }
+
+        /// <summary>The kill feed, top right: who destroyed whom, newest on top.</summary>
+        static void BuildKillFeed(Transform root, MechMatch match)
+        {
+            var topRight = new Vector2(1f, 1f);
+            var feed = root.gameObject.AddComponent<MechKillFeed>();
+            feed.match = match;
+            feed.blueColor = HudBlue;
+            feed.redColor = HudRed;
+            feed.lines = new TMP_Text[4];
+            for (int i = 0; i < feed.lines.Length; i++)
+            {
+                // Darker than the other backings: the names are in colour and often in front of lit signs.
+                Image row = Panel($"Kill{i + 1}", root, topRight, new Vector2(-204f, -40f - i * 38f),
+                    new Vector2(360f, 32f), new Color(0f, 0f, 0f, 0.82f));
+                feed.lines[i] = Label("Text", row.transform, HudCentre, Vector2.zero, new Vector2(344f, 26f),
+                    string.Empty, 17f, TextAlignmentOptions.Center);
+                feed.lines[i].fontStyle = FontStyles.Bold;
+                feed.lines[i].textWrappingMode = TextWrappingModes.NoWrap;
+                feed.lines[i].enableAutoSizing = true;
+                feed.lines[i].fontSizeMin = 12f;
+                feed.lines[i].fontSizeMax = 17f;
+                row.gameObject.SetActive(false);
+            }
+        }
+
+        /// <summary>A bar turned by a number of degrees, as one stroke of an arrow head.</summary>
+        static Image Stroke(string name, Transform parent, Vector2 position, Vector2 size, float degrees, Color color)
+        {
+            Image stroke = Panel(name, parent, HudCentre, position, size, color);
+            stroke.rectTransform.localRotation = Quaternion.Euler(0f, 0f, degrees);
+            return stroke;
+        }
+
+        /// <summary>
+        /// Where the danger is: an arrow near the edge of the screen for every enemy out of the picture, and a
+        /// red bar around the aim point on the side each hit came from.
+        /// </summary>
+        static void BuildThreats(Transform root, MechHud hud, MechMatch match)
+        {
+            var threats = root.gameObject.AddComponent<MechThreats>();
+            threats.player = hud.playerHealth;
+            threats.worldCamera = hud.worldCamera;
+            threats.canvasRect = hud.canvasRect;
+
+            RectTransform holder = Rect("Threats", root, HudCentre, Vector2.zero, Vector2.zero);
+            int enemies = match.redBots.Length;
+            threats.arrows = new RectTransform[enemies];
+            threats.arrowHeads = new RectTransform[enemies];
+            threats.arrowDistances = new TMP_Text[enemies];
+            var edge = new Color(0f, 0f, 0f, 0.75f);
+            for (int i = 0; i < enemies; i++)
+            {
+                RectTransform arrow = Rect($"Enemy{i + 1}", holder, HudCentre, Vector2.zero, new Vector2(72f, 72f));
+                // Drawn pointing up: two strokes that meet at the top, each on a dark edge.
+                RectTransform head = Rect("Head", arrow, HudCentre, Vector2.zero, new Vector2(48f, 48f));
+                Stroke("Left_Edge", head, new Vector2(-8f, 0f), new Vector2(38f, 12f), 58f, edge);
+                Stroke("Right_Edge", head, new Vector2(8f, 0f), new Vector2(38f, 12f), -58f, edge);
+                Stroke("Left", head, new Vector2(-8f, 0f), new Vector2(34f, 8f), 58f, HudRed);
+                Stroke("Right", head, new Vector2(8f, 0f), new Vector2(34f, 8f), -58f, HudRed);
+                Image plate = Panel("DistanceBacking", arrow, HudCentre, new Vector2(0f, -34f), new Vector2(74f, 24f), HudBacking);
+                threats.arrowDistances[i] = Label("Distance", plate.transform, HudCentre, Vector2.zero,
+                    new Vector2(70f, 22f), "0 m", 16f, TextAlignmentOptions.Center);
+                threats.arrowDistances[i].fontStyle = FontStyles.Bold;
+                threats.arrowDistances[i].textWrappingMode = TextWrappingModes.NoWrap;
+                arrow.gameObject.SetActive(false);
+                threats.arrows[i] = arrow;
+                threats.arrowHeads[i] = head;
+            }
+
+            RectTransform ring = Rect("HitRing", root, HudCentre, Vector2.zero, Vector2.zero);
+            threats.hitBars = new Image[4];
+            for (int i = 0; i < threats.hitBars.Length; i++)
+            {
+                threats.hitBars[i] = Panel($"Hit{i + 1}", ring, HudCentre, Vector2.zero, new Vector2(120f, 12f), threats.hitColor);
+                threats.hitBars[i].gameObject.SetActive(false);
+            }
+        }
+
+        /// <summary>A cross on the aim point for every hit the pilot lands, and a line of text for a kill.</summary>
+        static void BuildHitConfirm(Transform root, MechHud hud)
+        {
+            var confirm = root.gameObject.AddComponent<MechHitConfirm>();
+            confirm.player = hud.playerHealth;
+            RectTransform marker = Rect("HitMarker", root, HudCentre, Vector2.zero, new Vector2(64f, 64f));
+            Stroke("UpRight", marker, new Vector2(15f, 15f), new Vector2(18f, 4f), 45f, Color.white);
+            Stroke("DownLeft", marker, new Vector2(-15f, -15f), new Vector2(18f, 4f), 45f, Color.white);
+            Stroke("UpLeft", marker, new Vector2(-15f, 15f), new Vector2(18f, 4f), -45f, Color.white);
+            Stroke("DownRight", marker, new Vector2(15f, -15f), new Vector2(18f, 4f), -45f, Color.white);
+            confirm.marker = marker;
+
+            confirm.destroyedLabel = Label("TargetDestroyed", root, HudCentre, new Vector2(0f, 104f), new Vector2(520f, 40f),
+                "TARGET DESTROYED", 30f, TextAlignmentOptions.Center);
+            Edge(confirm.destroyedLabel);
+            confirm.destroyedLabel.color = new Color(1f, 0.8f, 0.25f);
+        }
+
+        /// <summary>
+        /// Warnings beside the aim point, to the right of it so they cover neither the target nor what the
+        /// lock-on reticle says under it.
+        /// </summary>
+        static void BuildAlerts(Transform root, MechHud hud)
+        {
+            var alerts = root.gameObject.AddComponent<MechAlerts>();
+            alerts.player = hud.playerHealth;
+            alerts.respawn = hud.playerRespawn;
+            alerts.controller = hud.controller;
+            alerts.weapons = hud.weapons;
+            alerts.special = hud.special;
+
+            alerts.lines = new TMP_Text[2];
+            for (int i = 0; i < alerts.lines.Length; i++)
+            {
+                alerts.lines[i] = Label($"Alert{i + 1}", root, HudCentre, new Vector2(186f, 16f - i * 32f),
+                    new Vector2(240f, 30f), string.Empty, 22f, TextAlignmentOptions.Left);
+                Edge(alerts.lines[i]);
+                alerts.lines[i].gameObject.SetActive(false);
+            }
+
+            alerts.reloadFill = Bar("ReloadAlert", root, HudCentre, new Vector2(126f, -42f), new Vector2(120f, 6f),
+                new Color(0f, 0f, 0f, 0.7f), Color.white, out _);
+            alerts.reloadBar = alerts.reloadFill.parent.gameObject;
+            alerts.reloadBar.SetActive(false);
+        }
+
+        /// <summary>
+        /// Behind the DESTROYED text while the pilot's mech is down: who did it, and the three types to come
+        /// back as, picked with the type keys.
+        /// </summary>
+        static void BuildRespawnScreen(Transform root, MechHud hud, MechMatch match)
+        {
+            var screen = root.gameObject.AddComponent<MechRespawnScreen>();
+            screen.player = hud.playerHealth;
+            screen.respawn = hud.playerRespawn;
+            screen.typeKit = hud.typeKit;
+            screen.match = match;
+
+            Image panel = Panel("RespawnScreen", root, HudCentre, new Vector2(0f, 26f), new Vector2(840f, 420f),
+                new Color(0f, 0f, 0f, 0.72f));
+            screen.panel = panel.gameObject;
+            Transform inside = panel.transform;
+            screen.killerText = Label("Killer", inside, HudCentre, new Vector2(0f, -18f), new Vector2(780f, 34f),
+                string.Empty, 24f, TextAlignmentOptions.Center);
+            screen.killerText.textWrappingMode = TextWrappingModes.NoWrap;
+            Label("Heading", inside, HudCentre, new Vector2(0f, -66f), new Vector2(780f, 26f),
+                "RELAUNCH AS", 18f, TextAlignmentOptions.Center).color = new Color(1f, 1f, 1f, 0.6f);
+
+            int types = MechTypes.Playable.Length;
+            screen.typeBoxes = new Image[types];
+            screen.typeNames = new TMP_Text[types];
+            screen.typeNotes = new TMP_Text[types];
+            for (int i = 0; i < types; i++)
+            {
+                MechType type = MechTypes.Playable[i];
+                float x = (i - (types - 1) * 0.5f) * 256f;
+                screen.typeBoxes[i] = Panel($"Type_{type}", inside, HudCentre, new Vector2(x, -112f),
+                    new Vector2(240f, 52f), screen.idleColor);
+                screen.typeNames[i] = Label("Name", screen.typeBoxes[i].transform, HudCentre, Vector2.zero,
+                    new Vector2(228f, 34f), $"F{i + 1}  {MechTypes.Label(type)}", 22f, TextAlignmentOptions.Center);
+                screen.typeNames[i].fontStyle = FontStyles.Bold;
+                screen.typeNames[i].textWrappingMode = TextWrappingModes.NoWrap;
+                screen.typeNames[i].color = MechTypes.Colour(type);
+                screen.typeNotes[i] = Label($"Note_{type}", inside, HudCentre, new Vector2(x, -158f),
+                    new Vector2(240f, 26f), string.Empty, 18f, TextAlignmentOptions.Center);
+                screen.typeNotes[i].fontStyle = FontStyles.Bold;
+                screen.typeNotes[i].textWrappingMode = TextWrappingModes.NoWrap;
+            }
+
+            panel.gameObject.SetActive(false);
         }
 
         internal static RectTransform Rect(string name, Transform parent, Vector2 anchor, Vector2 position, Vector2 size)

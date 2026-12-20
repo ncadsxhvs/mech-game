@@ -57,8 +57,10 @@ namespace Mech
         public float reach = 4f;
         [Tooltip("Distance from the target at which the dash of a swing stops. Has to be inside the reach.")]
         public float lungeStopDistance = 1.8f;
-        [Tooltip("Blade under the blade pivot that is swept during a swing.")]
+        [Tooltip("The full beam under the blade pivot, lit while this sword is swung.")]
         public GameObject swingBlade;
+        [Tooltip("Length of the full beam, from the hilt to the tip.")]
+        public float bladeLength = 3f;
 
         public bool IsEmpty => kind == WeaponKind.None;
         public bool IsGun => kind == WeaponKind.Gun;
@@ -77,6 +79,10 @@ namespace Mech
     /// The mech's loadout. Only the selected weapon can be used: a gun fires while the attack button is held or
     /// once per press, a sword swings a three hit combo on each press. A swing dashes to the locked target
     /// before the blade comes down. With nothing locked it swings on the spot.
+    /// <para>
+    /// This decides when a cut starts, lands and ends, and what it hits. How the cut looks is up to
+    /// <see cref="MechRigAnimator"/>, which swings the arm that holds the blade from <see cref="CutTime"/>.
+    /// </para>
     /// </summary>
     public sealed class MechWeapons : MonoBehaviour
     {
@@ -100,14 +106,22 @@ namespace Mech
         public Transform muzzle;
 
         [Header("Melee")]
-        [Tooltip("Pivot holding the blade visual. Shown and swept during a swing.")]
+        [Tooltip("Holds the beam of the sword, at the emitter of the hilt in the hand. Shown while the beam is lit " +
+                 "and scaled along its length as the beam grows and shrinks.")]
         public Transform bladePivot;
         public float[] comboDamage = { 18f, 18f, 32f };
         public float meleeKnockback = 7f;
-        [Tooltip("Seconds from the start of a swing to the moment it connects.")]
-        public float hitDelay = 0.12f;
-        [Tooltip("Seconds the swing keeps going after it connects.")]
-        public float followThrough = 0.16f;
+        [Tooltip("Seconds from the start of a cut to the moment it connects: the wind-up and the stroke up to the target.")]
+        public float hitDelay = 0.16f;
+        [Tooltip("Seconds the cut keeps going after it connects.")]
+        public float followThrough = 0.2f;
+        [Tooltip("Seconds a cut that lands stays stuck in what it hit before it carries on. The last cut of the " +
+                 "combo sticks for twice as long.")]
+        public float hitStop = 0.05f;
+        [Tooltip("Seconds the beam takes to grow out of the hilt to its full length.")]
+        public float igniteSeconds = 0.05f;
+        [Tooltip("Seconds the beam takes to shrink back into the hilt.")]
+        public float retractSeconds = 0.14f;
         [Tooltip("Seconds after a swing during which the next press continues the combo.")]
         public float comboWindow = 0.45f;
         [Tooltip("Seconds after the last hit of the combo before a new one can start.")]
@@ -125,6 +139,18 @@ namespace Mech
         public bool IsMeleeDashing { get; private set; }
         /// <summary>Index of the swing in progress or last finished, -1 when the combo is reset.</summary>
         public int ComboIndex { get; private set; } = -1;
+        /// <summary>
+        /// Seconds into the cut of the swing in progress: it lands at <see cref="hitDelay"/> and is over at
+        /// <see cref="hitDelay"/> plus <see cref="followThrough"/>. Stays at zero during the dash to the target
+        /// and stands still while the blade is stuck in what it hit.
+        /// </summary>
+        public float CutTime { get; private set; }
+        /// <summary>The blade is out for a move that is not one of the ordinary swings, and spins around the mech.</summary>
+        public bool IsWhirling { get; private set; }
+        /// <summary>How much of the beam is out of the hilt, from 0 to 1.</summary>
+        public float BladeLength01 { get; private set; }
+        /// <summary>The sword whose beam is out, or was last. Null before the first swing.</summary>
+        public WeaponSlot LitSword { get; private set; }
 
         public int SelectedIndex { get; private set; } = -1;
         /// <summary>The weapon in use. Null only when the loadout is empty.</summary>
@@ -138,9 +164,7 @@ namespace Mech
         public event Action<int> SwingStarted;
         public event Action<int> MeleeConnected;
 
-        float _swingStartedAt;
-        float _swingHitAt;
-        float _swingEndsAt;
+        float _hitStopUntil;
         float _interruptedUntil;
         bool _fireWasHeld;
         bool _swingHitDone;
@@ -167,10 +191,11 @@ namespace Mech
         public void SetLoadout(WeaponSlot[] loadout, int startingSlot)
         {
             IsSwinging = false;
+            IsWhirling = false;
             _nextSwingQueued = false;
             ComboIndex = -1;
             _meleeReadyAt = 0f;
-            if (bladePivot != null) bladePivot.gameObject.SetActive(false);
+            PutOutBlade();
 
             // Put away what the old loadout had out. Two loadouts can share a model.
             if (slots != null)
@@ -215,14 +240,16 @@ namespace Mech
             IsMeleeDashing = false;
             _dashTarget = null;
             IsSwinging = false;
+            IsWhirling = false;
             _nextSwingQueued = false;
             ComboIndex = -1;
-            if (bladePivot != null) bladePivot.gameObject.SetActive(false);
+            PutOutBlade();
             ShowSelected();
         }
 
         void Update()
         {
+            UpdateBlade();
             if (input == null) return;
             UpdateReloads();
 
@@ -278,8 +305,8 @@ namespace Mech
         }
 
         /// <summary>
-        /// Shows the selected weapon in the hand and readies its blade. A sword's hilt is hidden during a swing,
-        /// when the full blade is out instead.
+        /// Shows the selected weapon in the hand and readies its beam. A sword stays in the fist through a swing:
+        /// the beam grows out of the hilt that is held.
         /// </summary>
         void ShowSelected()
         {
@@ -289,33 +316,70 @@ namespace Mech
                 WeaponSlot slot = slots[i];
                 if (slot == null) continue;
                 bool selected = i == SelectedIndex;
-                if (slot.carried != null) slot.carried.SetActive(selected && !IsSwinging);
+                if (slot.carried != null) slot.carried.SetActive(selected);
                 if (slot.swingBlade != null) slot.swingBlade.SetActive(selected);
             }
         }
 
         /// <summary>
-        /// Brings the mech's sword blade out, or puts it away again, for a move that is not one of the ordinary
-        /// swings. Whoever shows it moves the blade pivot.
+        /// Draws the mech's sword and whirls it around the mech, or puts it away again, for a move that is not
+        /// one of the ordinary swings. The first sword of the loadout is taken into the hand for it, whatever
+        /// was held, and what was held comes back afterwards.
         /// </summary>
         public void ShowBlade(bool show)
         {
-            if (bladePivot == null) return;
-            if (!show)
+            IsWhirling = false;
+            if (!show || slots == null)
             {
-                bladePivot.gameObject.SetActive(false);
                 ShowSelected();
                 return;
             }
 
-            bladePivot.localRotation = Quaternion.identity;
-            bladePivot.gameObject.SetActive(true);
+            WeaponSlot sword = null;
             foreach (WeaponSlot slot in slots)
             {
-                if (slot == null || slot.kind != WeaponKind.Sword || slot.swingBlade == null) continue;
-                slot.swingBlade.SetActive(true);
+                if (slot == null || slot.kind != WeaponKind.Sword) continue;
+                sword = slot;
                 break;
             }
+
+            if (sword == null) return;
+            IsWhirling = true;
+            LitSword = sword;
+            foreach (WeaponSlot slot in slots)
+            {
+                if (slot == null) continue;
+                if (slot.carried != null) slot.carried.SetActive(slot == sword);
+                if (slot.swingBlade != null) slot.swingBlade.SetActive(slot == sword);
+            }
+        }
+
+        /// <summary>Grows the beam out of the hilt while the sword is in use and draws it back in afterwards.</summary>
+        void UpdateBlade()
+        {
+            if (bladePivot == null) return;
+            bool lit = IsSwinging || IsWhirling;
+            float seconds = lit ? igniteSeconds : retractSeconds;
+            BladeLength01 = seconds > 0f
+                ? Mathf.MoveTowards(BladeLength01, lit ? 1f : 0f, Time.deltaTime / seconds)
+                : lit ? 1f : 0f;
+            ShowBladeLength();
+        }
+
+        /// <summary>Puts the beam out at once, as when the mech is cut down in the middle of a swing.</summary>
+        void PutOutBlade()
+        {
+            BladeLength01 = 0f;
+            ShowBladeLength();
+        }
+
+        void ShowBladeLength()
+        {
+            if (bladePivot == null) return;
+            bool shown = BladeLength01 > 0f || IsSwinging || IsWhirling;
+            if (bladePivot.gameObject.activeSelf != shown) bladePivot.gameObject.SetActive(shown);
+            // Never quite nothing: a scale of zero cannot be turned.
+            if (shown) bladePivot.localScale = new Vector3(1f, 1f, Mathf.Max(0.02f, BladeLength01));
         }
 
         // ---- Guns ----
@@ -404,21 +468,31 @@ namespace Mech
             if (pressed)
             {
                 if (IsSwinging) _nextSwingQueued = true;
-                else if (Time.time >= _meleeReadyAt) StartSwing(NextComboIndex());
+                else if (Time.time >= _meleeReadyAt)
+                {
+                    // The cut starts counting on the next frame, so the frame of the press shows its very start.
+                    StartSwing(NextComboIndex());
+                    return;
+                }
             }
 
             if (!IsSwinging) return;
 
-            if (IsMeleeDashing) UpdateDash();
-            if (!IsMeleeDashing && !_swingHitDone && Time.time >= _swingHitAt)
+            if (IsMeleeDashing)
+            {
+                UpdateDash();
+                return;
+            }
+
+            // The cut runs on its own clock, which stands still while the blade is stuck in what it hit.
+            if (Time.time >= _hitStopUntil) CutTime += Time.deltaTime;
+            if (!_swingHitDone && CutTime >= hitDelay)
             {
                 _swingHitDone = true;
                 ResolveHit();
             }
 
-            AnimateBlade();
-
-            if (Time.time >= _swingEndsAt) EndSwing();
+            if (CutTime >= hitDelay + followThrough) EndSwing();
         }
 
         int NextComboIndex()
@@ -431,10 +505,12 @@ namespace Mech
         {
             ComboIndex = index;
             IsSwinging = true;
+            LitSword = Selected;
             SwingStarted?.Invoke(index);
             _swingHitDone = false;
             _nextSwingQueued = false;
-            _swingStartedAt = Time.time;
+            CutTime = 0f;
+            _hitStopUntil = 0f;
 
             // Without a locked target the swing is made where the mech stands.
             Damageable target = targeting != null ? targeting.Current : null;
@@ -450,29 +526,19 @@ namespace Mech
                 }
             }
 
-            // Until the dash is over the cut is timed as if it took all the time it may.
-            ScheduleCut(IsMeleeDashing ? _dashEndsAt : Time.time);
             if (!IsMeleeDashing && controller != null) controller.LockControl(hitDelay + followThrough);
-            if (bladePivot != null) bladePivot.gameObject.SetActive(true);
             ShowSelected();
+            ShowBladeLength();
             if (IsMeleeDashing) UpdateDash();
-            AnimateBlade();
         }
 
         /// <summary>From the mech to its target, measured at the height the target is aimed at.</summary>
         Vector3 ToTarget(Damageable target) =>
             target.AimPoint - (transform.position + Vector3.up * target.aimOffset.y);
 
-        /// <summary>Times the cut itself: the blade connects a moment after the given time.</summary>
-        void ScheduleCut(float from)
-        {
-            _swingHitAt = from + hitDelay;
-            _swingEndsAt = _swingHitAt + followThrough;
-        }
-
         /// <summary>
         /// Chases the target of the swing, wherever it moves, until the mech is close enough to cut, the dash
-        /// time runs out or the target is gone. Then the blade comes down.
+        /// time runs out or the target is gone. Then the cut begins.
         /// </summary>
         void UpdateDash()
         {
@@ -492,7 +558,7 @@ namespace Mech
                     if (chasing) controller.Face(toTarget, hitDelay + followThrough + 0.2f);
                 }
 
-                ScheduleCut(Time.time);
+                CutTime = 0f;
                 return;
             }
 
@@ -539,6 +605,15 @@ namespace Mech
             }
 
             if (_struck.Count == 0) return;
+
+            // The blade bites: the cut, and the mech making it, stop dead for a moment.
+            float stop = finisher ? hitStop * 2f : hitStop;
+            if (stop > 0f)
+            {
+                _hitStopUntil = Time.time + stop;
+                if (controller != null) controller.LockControl(stop + followThrough);
+            }
+
             if (cameraRig != null) cameraRig.Shake(finisher ? 0.35f : 0.18f, 0.18f);
             MeleeConnected?.Invoke(ComboIndex);
         }
@@ -546,7 +621,6 @@ namespace Mech
         void EndSwing()
         {
             IsSwinging = false;
-            if (bladePivot != null) bladePivot.gameObject.SetActive(false);
             ShowSelected();
 
             bool comboFinished = ComboIndex >= comboDamage.Length - 1;
@@ -559,30 +633,6 @@ namespace Mech
 
             _comboExpiresAt = Time.time + comboWindow;
             if (_nextSwingQueued) StartSwing(ComboIndex + 1);
-        }
-
-        /// <summary>Sweeps the blade: left to right, right to left, then an overhead chop for the finisher.</summary>
-        void AnimateBlade()
-        {
-            if (bladePivot == null) return;
-            float duration = Mathf.Max(0.01f, _swingEndsAt - _swingStartedAt);
-            float t = Mathf.Clamp01((Time.time - _swingStartedAt) / duration);
-            // Hold the wind-up pose during the dash, then sweep fast through the hit.
-            float windup = Mathf.Max(0f, _swingHitAt - hitDelay - _swingStartedAt) / duration;
-            float sweep = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(windup, 1f, t));
-
-            switch (ComboIndex)
-            {
-                case 0:
-                    bladePivot.localRotation = Quaternion.Euler(0f, Mathf.Lerp(-80f, 80f, sweep), 0f);
-                    break;
-                case 1:
-                    bladePivot.localRotation = Quaternion.Euler(0f, Mathf.Lerp(80f, -80f, sweep), 0f);
-                    break;
-                default:
-                    bladePivot.localRotation = Quaternion.Euler(Mathf.Lerp(-100f, 30f, sweep), 0f, 0f);
-                    break;
-            }
         }
     }
 }

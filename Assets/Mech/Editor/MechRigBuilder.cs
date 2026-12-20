@@ -64,8 +64,8 @@ namespace Mech.EditorTools
         };
 
         /// <param name="weaponHand">
-        /// The right forearm. The guns are its children "Rifle", "Sniper", "Bazooka" and "Jammer", other carried
-        /// weapons go here.
+        /// The right forearm. The guns are its children "Rifle", "Sniper", "Bazooka" and "Jammer". The sword
+        /// hilts, "Hilt_Long" and "Hilt_Short", are in the fist, under the hand joint of the animator.
         /// </param>
         /// <remarks>
         /// The chest carries one set of extra parts per mech type, "TypeMark_Melee", "TypeMark_Shooter" and
@@ -126,6 +126,7 @@ namespace Mech.EditorTools
             Transform kneeL = Joint("Knee_L"), kneeR = Joint("Knee_R");
             Transform armL = Joint("Arm_L"), armR = Joint("Arm_R");
             Transform elbowL = Joint("Elbow_L"), elbowR = Joint("Elbow_R");
+            Transform handR = Joint("Hand_R");
 
             // A model that came in mirrored or back to front would still pose, just wrongly.
             if (visual.InverseTransformPoint(armL.position).x >= 0f || visual.InverseTransformPoint(armR.position).x <= 0f)
@@ -141,13 +142,13 @@ namespace Mech.EditorTools
             Transform horns = Pivot("Crest_Horns", holders[0], Vector3.zero);
 
             // The gear every body shares comes with the model too. Each piece gets a holder of its own, which
-            // the game switches on while the piece is in use: guns and sword hilts by the right forearm, the
-            // gear of each mech type on the chest.
+            // the game switches on while the piece is in use: guns by the right forearm, sword hilts in the right
+            // fist, the gear of each mech type on the chest.
             var gear = new Dictionary<string, Transform>();
             foreach (string gun in new[] { "Rifle", "Sniper", "Bazooka", "Jammer" })
                 gear[gun + "_"] = Pivot(gun, elbowR, Vector3.zero);
-            gear["HiltLong_"] = Pivot("Hilt_Long", elbowR, Vector3.zero);
-            gear["HiltShort_"] = Pivot("Hilt_Short", elbowR, Vector3.zero);
+            gear["HiltLong_"] = Pivot("Hilt_Long", handR, Vector3.zero);
+            gear["HiltShort_"] = Pivot("Hilt_Short", handR, Vector3.zero);
             foreach (string type in new[] { "Melee", "Shooter", "Support" })
                 gear[$"Mark{type}_"] = Pivot($"TypeMark_{type}", chest, Vector3.zero);
 
@@ -227,6 +228,7 @@ namespace Mech.EditorTools
             animator.armR = armR;
             animator.elbowL = elbowL;
             animator.elbowR = elbowR;
+            animator.handR = handR;
             return animator;
         }
 

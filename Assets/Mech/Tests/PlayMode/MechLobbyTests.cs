@@ -639,5 +639,91 @@ namespace Mech.Tests
             CollectionAssert.AreEqual(new[] { "", "gun.rifle", "", "", "sword.short" }, SlotIds());
             Assert.AreEqual(1, _lobby.weapons.SelectedIndex);
         }
+
+        // ---- Stat bars and type triangle ----
+
+        [UnityTest]
+        public IEnumerator StatBars_CompareThePickedTypeWithTheBest()
+        {
+            // The hangar opens on the shooter's details.
+            Assert.IsTrue(_lobby.statsGroup.activeInHierarchy, "The type's numbers have no bars");
+            Assert.AreEqual(5, _lobby.Stats.Count);
+            Assert.AreEqual("ARMOR", _lobby.statNames[0].text);
+            Assert.AreEqual("200", _lobby.statValues[0].text);
+            // The melee type has the most armour, 240.
+            Assert.AreEqual(200f / 240f, _lobby.statFills[0].anchorMax.x, 0.001f);
+            Assert.IsTrue(_lobby.statRows.All(row => row.activeSelf));
+
+            Click(_lobby.typeButtons[0]);
+            yield return null;
+            Assert.AreEqual("240", _lobby.statValues[0].text);
+            Assert.AreEqual(1f, _lobby.statFills[0].anchorMax.x, 0.001f, "The best there is does not fill its bar");
+            Assert.AreEqual("SWORD", _lobby.statNames[4].text);
+            Assert.AreEqual("90", _lobby.statValues[4].text);
+
+            foreach (TMP_Text label in _lobby.statsGroup.GetComponentsInChildren<TMP_Text>())
+            {
+                label.ForceMeshUpdate();
+                Assert.LessOrEqual(label.preferredWidth, label.rectTransform.rect.width + 0.5f,
+                    $"{label.transform.parent.name}/{label.name} is too wide for its box: {label.text}");
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator StatBars_FollowTheWeaponAndGoAwayForWhatHasNoNumbers()
+        {
+            Click(_lobby.slotPlates[4]);          // bazooka
+            yield return null;
+            Assert.IsTrue(_lobby.statsGroup.activeInHierarchy);
+            Assert.AreEqual("DAMAGE", _lobby.statNames[0].text);
+            Assert.AreEqual("70", _lobby.statValues[0].text);
+            Assert.AreEqual(1f, _lobby.statFills[0].anchorMax.x, 0.001f, "The bazooka hits hardest of all guns");
+            Assert.AreEqual("MAGAZINE", _lobby.statNames[2].text);
+            Assert.AreEqual("2", _lobby.statValues[2].text);
+            Assert.AreEqual("RELOAD TIME", _lobby.statNames[3].text);
+            Assert.AreEqual("3.2 s", _lobby.statValues[3].text);
+            Assert.Less(_lobby.statFills[3].anchorMax.x, 1f, "The slowest reload fills its bar");
+
+            Click(_lobby.slotPlates[1]);          // long sword
+            yield return null;
+            Assert.AreEqual(3, _lobby.Stats.Count, "A sword has three numbers");
+            Assert.AreEqual("REACH", _lobby.statNames[0].text);
+            Assert.IsTrue(_lobby.statRows[2].activeSelf);
+            Assert.IsFalse(_lobby.statRows[3].activeSelf, "A row is left over from the gun");
+
+            Click(_lobby.itemButtons[0]);
+            yield return null;
+            Assert.IsFalse(_lobby.statsGroup.activeInHierarchy, "Bars are up for an item, which has none");
+
+            Click(_lobby.teamsButton);
+            yield return null;
+            Assert.IsFalse(_lobby.statsGroup.activeInHierarchy, "The bars followed to the teams page");
+        }
+
+        [UnityTest]
+        public IEnumerator TypeTriangle_LightsThePickedTypeAndItsTwoArrows()
+        {
+            int melee = Array.IndexOf(MechTypes.Playable, MechType.Melee);
+            int shooter = Array.IndexOf(MechTypes.Playable, MechType.Shooter);
+            int support = Array.IndexOf(MechTypes.Playable, MechType.Support);
+            Color Tint(int arrow) => _lobby.triangleArrows[arrow].GetComponentInChildren<Image>().color;
+
+            // The hangar opens on the shooter: it beats support, and melee beats it.
+            Assert.AreEqual(MechTypes.Colour(MechType.Shooter), _lobby.triangleNodes[shooter].color);
+            Assert.Less(_lobby.triangleNodes[melee].color.a, 0.5f, "A type that is not picked is lit");
+            Assert.AreEqual("SHOOTER", _lobby.triangleLabels[shooter].text);
+            Assert.AreEqual(_lobby.advantageColor, Tint(shooter));
+            Assert.AreEqual(_lobby.disadvantageColor, Tint(melee));
+            Assert.AreEqual(_lobby.arrowColor, Tint(support));
+            Assert.AreEqual("An arrow points at the type it beats: +25% damage", _lobby.triangleCaption.text);
+
+            Click(_lobby.typeButtons[support]);
+            yield return null;
+            Assert.AreEqual(MechTypes.Colour(MechType.Support), _lobby.triangleNodes[support].color);
+            Assert.Less(_lobby.triangleNodes[shooter].color.a, 0.5f);
+            Assert.AreEqual(_lobby.advantageColor, Tint(support));
+            Assert.AreEqual(_lobby.disadvantageColor, Tint(shooter));
+            Assert.AreEqual(_lobby.arrowColor, Tint(melee));
+        }
     }
 }

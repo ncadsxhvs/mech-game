@@ -3,9 +3,16 @@ using UnityEngine;
 namespace Mech
 {
     /// <summary>
-    /// Animates the block-built mech body from what the mech is doing: walk cycle, dash lean, flight and fall
-    /// poses, raising the rifle to fire, twisting into melee swings and turning the head to the locked target.
+    /// Animates the mech body from what the mech is doing: walk cycle, dash lean, flight and fall poses,
+    /// raising the rifle to fire, cutting with the sword and turning the head to the locked target.
     /// Purely visual, nothing in gameplay reads it.
+    /// <para>
+    /// A sword cut is made the way a body makes one. The blade is in the fist and travels in one plane through
+    /// what it cuts: it is drawn back while the chest winds up, whips through the target as the chest unwinds
+    /// and the arm straightens, and is carried on past it. The arm is not posed joint by joint for this: the
+    /// cut says where the hand is and where the blade points, and the shoulder, elbow and wrist are solved to
+    /// put them there. Each cut starts from wherever the last one left the blade.
+    /// </para>
     /// </summary>
     public sealed class MechRigAnimator : MonoBehaviour
     {
@@ -27,6 +34,8 @@ namespace Mech
         public Transform armR;
         public Transform elbowL;
         public Transform elbowR;
+        [Tooltip("The right wrist, which holds the sword. The hilt lies along its forward axis.")]
+        public Transform handR;
 
         [Header("Walk")]
         [Tooltip("Radians of walk cycle per metre travelled. Higher means shorter, quicker steps.")]
@@ -44,6 +53,25 @@ namespace Mech
         [Tooltip("Seconds the rifle stays raised after a shot.")]
         public float aimHold = 0.6f;
 
+        [Header("Sword")]
+        [Tooltip("The streak the blade leaves in the air. Optional.")]
+        public MechBladeTrail bladeTrail;
+        [Tooltip("Part of the time before a cut lands that goes to drawing the blade back. The rest is the stroke.")]
+        [Range(0.1f, 0.9f)] public float windupShare = 0.4f;
+        [Tooltip("How the stroke picks up speed on its way to the target. 1 is a steady turn, 2 starts from a " +
+                 "standstill and lands at twice the average speed.")]
+        [Range(1f, 3f)] public float strokeSnap = 1.6f;
+        [Tooltip("Seconds it takes to draw the blade back while dashing at the target.")]
+        public float chamberSeconds = 0.14f;
+        [Tooltip("Seconds the sword arm takes to come back to rest after a cut.")]
+        public float recoverSeconds = 0.28f;
+        [Tooltip("How far the hand is from the shoulder with the blade drawn back, as a part of the arm's length.")]
+        [Range(0.3f, 1f)] public float armDrawn = 0.62f;
+        [Tooltip("How far the hand is from the shoulder as the cut lands, as a part of the arm's length.")]
+        [Range(0.3f, 1f)] public float armExtended = 0.94f;
+        [Tooltip("Turns of the body per second while the blade is whirled around the mech.")]
+        public float whirlTurnsPerSecond = 2.5f;
+
         [Header("Audio")]
         public AudioSource audioSource;
         public AudioClip[] footsteps;
@@ -58,9 +86,78 @@ namespace Mech
         bool _wasGrounded = true;
         Vector3 _hipsRest;
 
+        /// <summary>One cut of the combo: the plane the blade travels in and how far it turns in it.</summary>
+        readonly struct Cut
+        {
+            /// <summary>Turns a level sweep around the mech, from its right (positive) to its left, into the plane of the cut.</summary>
+            public readonly Quaternion plane;
+            /// <summary>Degrees the blade is drawn back to before the stroke. The cut lands at zero, straight ahead.</summary>
+            public readonly float drawn;
+            /// <summary>Degrees the blade has turned when the follow-through is spent.</summary>
+            public readonly float spent;
+            /// <summary>Degrees the chest turns with every degree of the blade.</summary>
+            public readonly float twist;
+            /// <summary>Degrees the chest leans back with the blade drawn, and forward with it spent.</summary>
+            public readonly float leanBack, leanForward;
+
+            public Cut(Quaternion plane, float drawn, float spent, float twist, float leanBack, float leanForward)
+            {
+                this.plane = plane;
+                this.drawn = drawn;
+                this.spent = spent;
+                this.twist = twist;
+                this.leanBack = leanBack;
+                this.leanForward = leanForward;
+            }
+        }
+
+        /// <summary>
+        /// The combo. A cut down from the right shoulder to the left hip, a backhand rising from there to the
+        /// right, and from up there an overhead chop: each ends about where the next is drawn back to.
+        /// </summary>
+        static readonly Cut[] Cuts =
+        {
+            new Cut(Quaternion.Euler(0f, 0f, 24f), 125f, -100f, 0.34f, 2f, 10f),
+            new Cut(Quaternion.Euler(0f, 0f, 14f), -110f, 105f, 0.34f, 2f, 8f),
+            new Cut(Quaternion.Euler(0f, 0f, 84f), 130f, -42f, 0.05f, 14f, 26f),
+        };
+
+        /// <summary>Where the sword is: the wrist and the way the blade points, both relative to the mech.</summary>
+        struct Hold
+        {
+            public Vector3 hand;
+            public Vector3 blade;
+            /// <summary>Which way the flat of the hand faces. Keeps the wrist from rolling on its way.</summary>
+            public Vector3 up;
+        }
+
+        float _upperArm, _forearm;
+        Vector3 _shoulderRest;
+        float _sword;
+        int _stage = -1;
+        float _stageStartedAt;
+        Hold _from, _last;
+        float _bladeAngle;
+        float _whirl;
+        float _crouch;
+
+        /// <summary>How much the sword arm is taken over by a cut, from 0 at rest to 1 in the middle of one.</summary>
+        public float SwordWeight => _sword;
+        /// <summary>
+        /// Degrees the blade is from straight ahead in the plane of its cut: drawn back, zero as the cut lands,
+        /// then on to the other side.
+        /// </summary>
+        public float BladeAngle => _bladeAngle;
+
         void Awake()
         {
             if (hips != null) _hipsRest = hips.localPosition;
+            if (armR != null && elbowR != null && handR != null)
+            {
+                _upperArm = Vector3.Distance(armR.position, elbowR.position);
+                _forearm = Vector3.Distance(elbowR.position, handR.position);
+                _shoulderRest = transform.InverseTransformPoint(armR.position);
+            }
         }
 
         void OnEnable()
@@ -86,8 +183,10 @@ namespace Mech
             if (dt <= 0f) return;
 
             bool grounded = controller.IsGrounded;
-            bool dashing = controller.IsDashing;
             bool swinging = weapons != null && weapons.IsSwinging;
+            bool whirling = weapons != null && weapons.IsWhirling;
+            // The dash of a swing is flown like any other dash.
+            bool dashing = controller.IsDashing || (swinging && weapons.IsMeleeDashing);
             Vector3 velocity = controller.Velocity;
             velocity.y = 0f;
             float speed = velocity.magnitude;
@@ -158,42 +257,264 @@ namespace Mech
                 }
             }
 
-            // Right arm carries the rifle: low ready, raised to fire, thrust forward for a swing.
+            // Right arm carries the weapon: low ready, raised to fire. A sword cut takes the arm over further down.
             float armRPitch = -22f;
             float elbowRBend = -38f;
             float elbowLBend = -12f;
             float chestTwist = 0f;
-            if (swinging)
-            {
-                armRPitch = -78f;
-                elbowRBend = -8f;
-                armLPitch = -45f;
-                if (weapons.bladePivot != null)
-                    chestTwist = Mathf.DeltaAngle(0f, weapons.bladePivot.localEulerAngles.y) * 0.35f;
-            }
-            else if (Time.time < _aimUntil)
+            float chestLean = 0f;
+            float hipsTwist = 0f;
+            float crouch = 0f;
+            if (!swinging && !whirling && Time.time < _aimUntil)
             {
                 armRPitch = -88f + _recoil * 10f;
                 elbowRBend = -2f;
             }
 
-            Turn(rig, new Vector3(lean, 0f, 0f), blend);
-            Turn(legL, new Vector3(legLPitch, 0f, 0f), blend);
-            Turn(legR, new Vector3(legRPitch, 0f, 0f), blend);
-            Turn(kneeL, new Vector3(kneeLBend, 0f, 0f), blend);
-            Turn(kneeR, new Vector3(kneeRBend, 0f, 0f), blend);
-            Turn(armL, new Vector3(armLPitch, 0f, armLRoll), blend);
+            // ---- Sword ----
+            bool sword = (swinging || whirling) && handR != null && _upperArm > 0f;
+            int stage = !sword ? -1 : whirling ? -2 : weapons.ComboIndex * 2 + (weapons.IsMeleeDashing ? 0 : 1);
+            if (stage != _stage)
+            {
+                _stage = stage;
+                _stageStartedAt = Time.time;
+                // Every move of the blade starts from where the blade is.
+                if (sword) _from = HeldNow();
+            }
+
+            _sword = Mathf.MoveTowards(_sword, sword ? 1f : 0f, dt / (sword ? 0.05f : Mathf.Max(0.01f, recoverSeconds)));
+            // How far the blade has come from where the move found it to where the move wants it.
+            float arrived = 1f;
+            bool cutting = false;
+            Cut cut = default;
+            if (whirling && sword)
+            {
+                // Spun like a top with the blade held out level: the whole body turns, and the blade with it.
+                _whirl = Mathf.Repeat(_whirl + whirlTurnsPerSecond * 360f * dt, 360f);
+                arrived = Mathf.Clamp01((Time.time - _stageStartedAt) / chamberSeconds);
+                armLPitch = 10f;
+                armLRoll = -62f;
+                elbowLBend = -20f;
+                crouch = 0.04f;
+                cutting = true;
+            }
+            else if (sword)
+            {
+                cut = Cuts[Mathf.Clamp(weapons.ComboIndex, 0, Cuts.Length - 1)];
+                if (weapons.IsMeleeDashing)
+                {
+                    // Flying at the target with the blade already drawn back.
+                    _bladeAngle = cut.drawn;
+                    arrived = Mathf.Clamp01((Time.time - _stageStartedAt) / chamberSeconds);
+                }
+                else
+                {
+                    _bladeAngle = AngleOfCut(cut, weapons.CutTime, weapons.hitDelay, weapons.followThrough,
+                        out arrived, out cutting);
+                }
+
+                // Eased out: the blade slows into the drawn position before it is thrown forward.
+                arrived = 1f - (1f - arrived) * (1f - arrived);
+
+                // The body makes the cut: the chest winds up with the blade and unwinds through the target,
+                // the hips follow, and the weight goes onto a bent front leg.
+                float side = Mathf.Sign(cut.drawn);
+                float back = Mathf.Clamp01(_bladeAngle * side / Mathf.Abs(cut.drawn));
+                float through = Mathf.Clamp01(-_bladeAngle * side / Mathf.Abs(cut.spent));
+                chestTwist = Mathf.Clamp(_bladeAngle * cut.twist, -48f, 48f);
+                hipsTwist = chestTwist * 0.35f;
+                chestLean = Mathf.Lerp(cut.leanForward, -cut.leanBack, back);
+                // The shield arm goes back and out as the sword arm comes through, to balance it.
+                armLPitch = Mathf.Lerp(18f, 34f, through);
+                armLRoll = Mathf.Lerp(-18f, -30f, through);
+                elbowLBend = -30f;
+                if (grounded && !dashing)
+                {
+                    legRPitch = -30f;
+                    kneeRBend = 34f;
+                    legLPitch = 22f;
+                    kneeLBend = 10f;
+                    lean = Mathf.Lerp(3f, 9f, through);
+                    crouch = 0.06f;
+                }
+            }
+
+            // A cut is too quick for the easy way the body settles into its other poses.
+            float quick = Mathf.Lerp(blend, 1f - Mathf.Exp(-45f * dt), _sword);
+
+            if (whirling && sword && rig != null) rig.localRotation = Quaternion.Euler(0f, _whirl, 0f);
+            else Turn(rig, new Vector3(lean, 0f, 0f), quick);
+            Turn(hips, new Vector3(0f, hipsTwist, 0f), quick);
+            Turn(legL, new Vector3(legLPitch, 0f, 0f), quick);
+            Turn(legR, new Vector3(legRPitch, 0f, 0f), quick);
+            Turn(kneeL, new Vector3(kneeLBend, 0f, 0f), quick);
+            Turn(kneeR, new Vector3(kneeRBend, 0f, 0f), quick);
+            Turn(armL, new Vector3(armLPitch, 0f, armLRoll), quick);
             Turn(armR, new Vector3(armRPitch, 0f, armRRoll), blend);
-            Turn(elbowL, new Vector3(elbowLBend, 0f, 0f), blend);
+            Turn(elbowL, new Vector3(elbowLBend, 0f, 0f), quick);
             Turn(elbowR, new Vector3(elbowRBend, 0f, 0f), blend);
-            Turn(chest, new Vector3(0f, chestTwist, 0f), blend);
-            Turn(head, HeadLook(), blend);
+            Turn(handR, Vector3.zero, blend);
+            Turn(chest, new Vector3(chestLean, chestTwist, 0f), quick);
+            // The eyes stay on the target while the chest turns under them.
+            Vector3 look = HeadLook() - new Vector3(chestLean, chestTwist + hipsTwist, 0f) * _sword;
+            look.y = Mathf.Clamp(look.y, -75f, 75f);
+            Turn(head, look, quick);
 
             if (hips != null)
             {
                 float bob = Mathf.Abs(sin) * bobHeight * _walk;
-                hips.localPosition = _hipsRest + Vector3.down * (bob + _dip);
+                _crouch = Mathf.Lerp(_crouch, crouch, quick);
+                hips.localPosition = _hipsRest + Vector3.down * (bob + _dip + _crouch);
             }
+
+            // The body is where it will be this frame, so the arm can be put to the sword. After a cut the arm
+            // lets go of where the blade ended up little by little.
+            if (_sword > 0f && handR != null)
+            {
+                if (sword) _last = Between(_from, whirling ? HeldWhirling() : HeldAt(cut, _bladeAngle), arrived);
+                Reach(_last, _sword);
+            }
+
+            if (bladeTrail != null)
+            {
+                WeaponSlot lit = weapons != null ? weapons.LitSword : null;
+                Transform blade = weapons != null ? weapons.bladePivot : null;
+                bool streak = cutting && lit != null && blade != null && blade.gameObject.activeInHierarchy;
+                Vector3 hilt = streak ? blade.position : Vector3.zero;
+                Vector3 tip = streak ? blade.TransformPoint(0f, 0f, lit.bladeLength) : Vector3.zero;
+                bladeTrail.Follow(streak, hilt, tip, streak ? lit.color : Color.clear);
+            }
+        }
+
+        float ArmLength => _upperArm + _forearm;
+
+        /// <summary>The sword held out level to the side of a body that spins.</summary>
+        Hold HeldWhirling()
+        {
+            Vector3 outward = Quaternion.Euler(0f, _whirl, 0f) * new Vector3(0.96f, 0.05f, 0.28f).normalized;
+            return new Hold { hand = Shoulder() + outward * (ArmLength * armExtended), blade = outward, up = Vector3.up };
+        }
+
+        /// <summary>The right shoulder, relative to the mech, where the body has put it this frame.</summary>
+        Vector3 Shoulder() => armR != null ? transform.InverseTransformPoint(armR.position) : _shoulderRest;
+
+        /// <summary>Where the sword is right now, read off the joints.</summary>
+        Hold HeldNow() => new Hold
+        {
+            hand = transform.InverseTransformPoint(handR.position),
+            blade = transform.InverseTransformDirection(handR.forward),
+            up = transform.InverseTransformDirection(handR.up),
+        };
+
+        /// <summary>
+        /// How far the blade has turned at a moment of a cut. It is drawn back first, which <paramref name="drawn01"/>
+        /// counts from 0 to 1. Then comes the stroke, which speeds up all the way to the target and lands on it
+        /// at its fastest. The follow-through starts at that speed and runs out.
+        /// </summary>
+        float AngleOfCut(Cut cut, float time, float hitDelay, float followThrough, out float drawn01, out bool cutting)
+        {
+            float windup = hitDelay * windupShare;
+            float stroke = Mathf.Max(0.001f, hitDelay - windup);
+            cutting = time >= windup;
+            if (time < windup)
+            {
+                drawn01 = windup > 0f ? time / windup : 1f;
+                return cut.drawn;
+            }
+
+            drawn01 = 1f;
+            if (time < hitDelay)
+            {
+                float u = (time - windup) / stroke;
+                return cut.drawn * (1f - Mathf.Pow(u, strokeSnap));
+            }
+
+            // As long as it takes to lose the speed the blade landed with, but never longer than there is.
+            float speed = strokeSnap * Mathf.Abs(cut.drawn) / stroke;
+            float spend = Mathf.Min(2f * Mathf.Abs(cut.spent) / speed, followThrough * 0.8f);
+            float v = Mathf.Clamp01((time - hitDelay) / Mathf.Max(0.001f, spend));
+            // The streak ends with the stroke. After it the blade only drifts on a little.
+            cutting = v < 1f;
+            float drift = Mathf.Clamp01((time - hitDelay - spend) / Mathf.Max(0.001f, followThrough - spend));
+            return cut.spent * (1f - (1f - v) * (1f - v)) * (1f + 0.06f * (1f - (1f - drift) * (1f - drift)));
+        }
+
+        /// <summary>
+        /// The sword at an angle of a cut. The blade points along the angle. The hand goes the same way round
+        /// but less far, and is furthest from the shoulder as the cut lands: the wrist is cocked back with the
+        /// blade drawn, straight at the target, and has let the blade overtake it at the end.
+        /// </summary>
+        Hold HeldAt(Cut cut, float angle)
+        {
+            float extended = Mathf.Cos(Mathf.Clamp(angle, -90f, 90f) * Mathf.Deg2Rad);
+            float reach = ArmLength * Mathf.Lerp(armDrawn, armExtended, extended);
+            Vector3 shoulder = Shoulder();
+            // The cut passes through the middle of the mech, not in front of its shoulder.
+            Vector3 inward = Vector3.left * (shoulder.x * 0.45f * extended);
+            return new Hold
+            {
+                hand = shoulder + cut.plane * Level(angle * 0.55f) * reach + inward,
+                blade = cut.plane * Level(angle),
+                up = cut.plane * Vector3.up,
+            };
+        }
+
+        /// <summary>A direction in the level plane, from straight ahead toward the right.</summary>
+        static Vector3 Level(float degrees)
+        {
+            float radians = degrees * Mathf.Deg2Rad;
+            return new Vector3(Mathf.Sin(radians), 0f, Mathf.Cos(radians));
+        }
+
+        static Hold Between(Hold from, Hold to, float t)
+        {
+            if (t >= 1f) return to;
+            return new Hold
+            {
+                hand = Vector3.Lerp(from.hand, to.hand, t),
+                blade = Vector3.Slerp(from.blade, to.blade, t),
+                up = Vector3.Slerp(from.up, to.up, t),
+            };
+        }
+
+        /// <summary>
+        /// Puts the right arm to the sword: bends the elbow so the wrist is where it has to be, with the elbow
+        /// kept low and out, and turns the wrist so the blade points where it has to.
+        /// </summary>
+        void Reach(Hold hold, float weight)
+        {
+            Vector3 shoulder = armR.position;
+            Vector3 toHand = transform.TransformPoint(hold.hand) - shoulder;
+            float distance = Mathf.Clamp(toHand.magnitude, Mathf.Abs(_upperArm - _forearm) + 0.01f, ArmLength - 0.005f);
+            Vector3 along = toHand.sqrMagnitude > 0.0001f ? toHand.normalized : transform.forward;
+
+            // The elbow goes to the side of the line from shoulder to wrist that is down, out and a little back.
+            Vector3 pole = transform.TransformDirection(new Vector3(0.55f, -1f, -0.35f));
+            Vector3 side = pole - along * Vector3.Dot(pole, along);
+            if (side.sqrMagnitude < 0.0001f) side = transform.right;
+            side.Normalize();
+
+            float cos = (_upperArm * _upperArm + distance * distance - _forearm * _forearm) / (2f * _upperArm * distance);
+            cos = Mathf.Clamp(cos, -1f, 1f);
+            Vector3 elbow = shoulder + (along * cos + side * Mathf.Sqrt(1f - cos * cos)) * _upperArm;
+            Vector3 hand = shoulder + along * distance;
+
+            // A limb hangs down its own Y axis, and the elbow folds the forearm toward the front of the upper arm.
+            Vector3 upperUp = (shoulder - elbow).normalized;
+            Vector3 foreUp = (elbow - hand).normalized;
+            Vector3 front = -foreUp - upperUp * Vector3.Dot(-foreUp, upperUp);
+            if (front.sqrMagnitude < 0.0001f) front = -side;
+            front.Normalize();
+            Vector3 hinge = Vector3.Cross(upperUp, front);
+            Vector3 foreFront = Vector3.Cross(hinge, foreUp);
+
+            armR.rotation = Quaternion.Slerp(armR.rotation, Quaternion.LookRotation(front, upperUp), weight);
+            elbowR.rotation = Quaternion.Slerp(elbowR.rotation, Quaternion.LookRotation(foreFront, foreUp), weight);
+
+            Vector3 blade = transform.TransformDirection(hold.blade);
+            Vector3 up = transform.TransformDirection(hold.up);
+            if (Vector3.Cross(blade, up).sqrMagnitude < 0.0001f) up = transform.up;
+            handR.rotation = Quaternion.Slerp(handR.rotation, Quaternion.LookRotation(blade, up), weight);
         }
 
         /// <summary>Turns the head toward the locked target, within what a neck can do.</summary>

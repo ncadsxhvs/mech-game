@@ -129,9 +129,6 @@ namespace Mech
 
         void Update()
         {
-            if (_spinningBlade && weapons != null && weapons.bladePivot != null)
-                weapons.bladePivot.Rotate(0f, 1800f * Time.deltaTime, 0f, Space.Self);
-
             if (input != null && input.SpecialPressed) TryPerform();
         }
 

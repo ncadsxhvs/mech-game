@@ -23,6 +23,8 @@ namespace Mech
         public Button lobbyButton;
         public Button menuButton;
         public MechSettingsPanel settings;
+        [Tooltip("The controls legend on the pause screen. Written from the keys as the settings have them.")]
+        public TMP_Text pauseControls;
 
         [Header("Result")]
         public GameObject resultPanel;
@@ -105,6 +107,7 @@ namespace Mech
             if (IsPaused || ShowingResult) return;
             IsPaused = true;
             Stop(true);
+            ShowControls();
             pausePanel.SetActive(true);
         }
 
@@ -128,7 +131,15 @@ namespace Mech
 
         void OnSettingsClosed()
         {
-            if (IsPaused) pausePanel.SetActive(true);
+            if (!IsPaused) return;
+            // A key or the language may have been changed in there.
+            ShowControls();
+            pausePanel.SetActive(true);
+        }
+
+        void ShowControls()
+        {
+            if (pauseControls != null) pauseControls.text = MechKeys.Legend();
         }
 
         void Stop(bool silence)

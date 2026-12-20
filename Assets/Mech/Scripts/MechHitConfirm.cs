@@ -93,12 +93,14 @@ namespace Mech
 
         void LateUpdate()
         {
-            if (marker != null && marker.gameObject.activeSelf && Time.time >= _markerUntil)
+            // A destroyed pilot has the respawn screen in the middle of the picture, and nothing goes over it.
+            bool down = player != null && !player.IsAlive;
+            if (marker != null && marker.gameObject.activeSelf && (down || Time.time >= _markerUntil))
                 marker.gameObject.SetActive(false);
 
             if (destroyedLabel == null || !destroyedLabel.gameObject.activeSelf) return;
             float age = Time.time - _labelSince;
-            if (age >= labelSeconds)
+            if (down || age >= labelSeconds)
             {
                 destroyedLabel.gameObject.SetActive(false);
                 return;

@@ -54,6 +54,27 @@ namespace Mech
         public TMP_Text detailTitle;
         public TMP_Text detailBody;
 
+        [Header("Stat bars")]
+        [Tooltip("The bars and their backing. Shown for mech types and weapons, which have numbers to compare.")]
+        public GameObject statsGroup;
+        [Tooltip("One row per stat, top one first. A weapon with fewer stats leaves the last rows out.")]
+        public GameObject[] statRows = Array.Empty<GameObject>();
+        public TMP_Text[] statNames = Array.Empty<TMP_Text>();
+        [Tooltip("The bar of each row. Its right anchor is the stat as a share of the best there is.")]
+        public RectTransform[] statFills = Array.Empty<RectTransform>();
+        public TMP_Text[] statValues = Array.Empty<TMP_Text>();
+
+        [Header("Type triangle")]
+        [Tooltip("One box per playable type, in the order of MechTypes.Playable.")]
+        public Image[] triangleNodes = Array.Empty<Image>();
+        public TMP_Text[] triangleLabels = Array.Empty<TMP_Text>();
+        [Tooltip("One arrow per playable type, from that type to the type it beats.")]
+        public GameObject[] triangleArrows = Array.Empty<GameObject>();
+        public TMP_Text triangleCaption;
+        public Color advantageColor = new Color(0.45f, 1f, 0.5f);
+        public Color disadvantageColor = new Color(1f, 0.4f, 0.35f);
+        public Color arrowColor = new Color(1f, 1f, 1f, 0.45f);
+
         [Header("Pages")]
         public TMP_Text title;
         public TMP_Text subtitle;
@@ -504,6 +525,39 @@ namespace Mech
 
                 if (i < slotPlates.Length) Mark(slotPlates[i], i == ShownSlot && weapon != null);
             }
+
+            RefreshTriangle();
+        }
+
+        /// <summary>
+        /// The triangle of the three types: the picked type is lit, the arrow to the type it beats turns green
+        /// and the arrow from the type that beats it turns red.
+        /// </summary>
+        void RefreshTriangle()
+        {
+            for (int i = 0; i < MechTypes.Playable.Length; i++)
+            {
+                MechType type = MechTypes.Playable[i];
+                bool picked = type == Choice.type;
+                Color colour = MechTypes.Colour(type);
+                if (i < triangleNodes.Length && triangleNodes[i] != null)
+                    triangleNodes[i].color = picked ? colour : new Color(colour.r, colour.g, colour.b, 0.22f);
+                if (i < triangleLabels.Length && triangleLabels[i] != null)
+                {
+                    triangleLabels[i].text = MechTypes.Label(type);
+                    triangleLabels[i].color = picked ? Color.black : Color.white;
+                }
+
+                if (i >= triangleArrows.Length || triangleArrows[i] == null) continue;
+                Color tint = picked ? advantageColor
+                    : MechTypes.Beats(type) == Choice.type ? disadvantageColor
+                    : arrowColor;
+                foreach (Image part in triangleArrows[i].GetComponentsInChildren<Image>(true)) part.color = tint;
+            }
+
+            if (triangleCaption != null)
+                triangleCaption.text = MechText.F("An arrow points at the type it beats: +{0:0}% damage",
+                    (MechTypes.AdvantageMultiplier - 1f) * 100f);
         }
 
         void Mark(Button button, bool selected)
@@ -520,6 +574,95 @@ namespace Mech
         {
             if (detailTitle != null) detailTitle.text = title;
             if (detailBody != null) detailBody.text = body;
+            // Whatever has numbers to compare puts its bars up after this.
+            _stats.Clear();
+            ShowStats();
+        }
+
+        /// <summary>The numbers of what is picked, each as a share of the best in the game.</summary>
+        readonly List<(string name, float share, string value)> _stats = new List<(string, float, string)>();
+
+        /// <summary>The stat bars as they stand, for whoever wants to check them: name, share and value.</summary>
+        public IReadOnlyList<(string name, float share, string value)> Stats => _stats;
+
+        void Stat(string name, float value, float best, string shown) =>
+            _stats.Add((MechText.T(name), best > 0f ? Mathf.Clamp01(value / best) : 0f, shown));
+
+        void ShowStats()
+        {
+            if (statsGroup != null) statsGroup.SetActive(_stats.Count > 0);
+            for (int i = 0; i < statRows.Length; i++)
+            {
+                bool used = i < _stats.Count;
+                if (statRows[i] != null) statRows[i].SetActive(used);
+                if (!used) continue;
+                if (i < statNames.Length && statNames[i] != null) statNames[i].text = _stats[i].name;
+                if (i < statValues.Length && statValues[i] != null) statValues[i].text = _stats[i].value;
+                if (i >= statFills.Length || statFills[i] == null) continue;
+                Vector2 max = statFills[i].anchorMax;
+                max.x = _stats[i].share;
+                statFills[i].anchorMax = max;
+            }
+        }
+
+        static float Sum(float[] values)
+        {
+            float sum = 0f;
+            foreach (float value in values) sum += value;
+            return sum;
+        }
+
+        /// <summary>The best any mech type has of something.</summary>
+        float BestOfTypes(Func<MechTypeProfile, float> stat)
+        {
+            float best = 0f;
+            foreach (MechTypeProfile profile in kit.profiles) best = Mathf.Max(best, stat(profile));
+            return best;
+        }
+
+        /// <summary>The best any weapon of one kind in the arsenal has of something.</summary>
+        float BestOfWeapons(bool guns, Func<WeaponSlot, float> stat)
+        {
+            float best = 0f;
+            foreach (WeaponSlot weapon in kit.arsenal)
+                if (weapon != null && !weapon.IsEmpty && weapon.IsGun == guns) best = Mathf.Max(best, stat(weapon));
+            return best;
+        }
+
+        void ShowTypeStats(MechTypeProfile profile)
+        {
+            Stat("ARMOR", profile.maxHealth, BestOfTypes(p => p.maxHealth), profile.maxHealth.ToString("0"));
+            Stat("SPEED", profile.walkSpeed, BestOfTypes(p => p.walkSpeed), MechText.F("{0:0.#} m/s", profile.walkSpeed));
+            Stat("DASH", profile.dashSpeed, BestOfTypes(p => p.dashSpeed), MechText.F("{0:0.#} m/s", profile.dashSpeed));
+            Stat("BOOST", profile.boostCapacity, BestOfTypes(p => p.boostCapacity), profile.boostCapacity.ToString("0"));
+            Stat("SWORD", Sum(profile.comboDamage), BestOfTypes(p => Sum(p.comboDamage)), Sum(profile.comboDamage).ToString("0"));
+            ShowStats();
+        }
+
+        void ShowWeaponStats(WeaponSlot weapon, MechTypeProfile profile)
+        {
+            if (weapon.IsGun)
+            {
+                Stat("DAMAGE", weapon.shotDamage, BestOfWeapons(true, w => w.shotDamage), weapon.shotDamage.ToString("0"));
+                float rate = weapon.fireInterval > 0f ? 1f / weapon.fireInterval : 0f;
+                Stat("FIRE RATE", rate, BestOfWeapons(true, w => w.fireInterval > 0f ? 1f / w.fireInterval : 0f),
+                    MechText.F("{0:0.#} a second", rate));
+                Stat("MAGAZINE", weapon.magazineSize, BestOfWeapons(true, w => w.magazineSize), weapon.magazineSize.ToString());
+                // A short reload is the good one, so the bar is how quick it is.
+                float quick = weapon.reloadTime > 0f ? 1f / weapon.reloadTime : 0f;
+                Stat("RELOAD TIME", quick, BestOfWeapons(true, w => w.reloadTime > 0f ? 1f / w.reloadTime : 0f),
+                    MechText.F("{0:0.#} s", weapon.reloadTime));
+                Stat("RANGE", weapon.shotRange, BestOfWeapons(true, w => w.shotRange), MechText.F("{0} m", weapon.shotRange.ToString("0")));
+            }
+            else
+            {
+                Stat("REACH", weapon.reach, BestOfWeapons(false, w => w.reach), MechText.F("{0} m", weapon.reach.ToString("0.#")));
+                Stat("COMBO", Sum(profile.comboDamage), BestOfTypes(p => Sum(p.comboDamage)), Sum(profile.comboDamage).ToString("0"));
+                Stat("DASH", profile.meleeDashSeconds, BestOfTypes(p => p.meleeDashSeconds),
+                    MechText.F("{0:0.#} s", profile.meleeDashSeconds));
+            }
+
+            ShowStats();
         }
 
         void ShowTypeDetails(MechType type)
@@ -546,6 +689,7 @@ namespace Mech
             text.Append(MechText.F("Weak against {0}  {1:0}% damage", MechTypes.Label(losesTo),
                 (MechTypes.DisadvantageMultiplier - 1f) * 100f));
             Show(MechTypes.Label(type), text.ToString());
+            ShowTypeStats(profile);
         }
 
         static string Combo(MechTypeProfile profile) =>
@@ -591,6 +735,7 @@ namespace Mech
             }
 
             Show(MechText.F("SLOT {0}", slot + 1) + "  " + MechText.T(weapon.name).ToUpperInvariant(), text.ToString());
+            ShowWeaponStats(weapon, kit.FindProfile(Choice.type));
         }
 
         void ShowItemDetails(ItemSlot item)

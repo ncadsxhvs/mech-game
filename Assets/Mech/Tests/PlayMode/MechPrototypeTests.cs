@@ -677,6 +677,140 @@ namespace Mech.Tests
                 "The view should have turned to the target");
         }
 
+        /// <summary>Where the tip of the lit beam is, seen from the mech: x to its right, z ahead of it.</summary>
+        Vector3 BladeTip() => _player.InverseTransformPoint(
+            _weapons.bladePivot.TransformPoint(0f, 0f, _weapons.LitSword.bladeLength));
+
+        [UnityTest]
+        public IEnumerator SwordCut_IsMadeByTheArmThatHoldsTheBladeAndSweepsThroughWhatIsAhead()
+        {
+            var rig = _player.GetComponent<MechRigAnimator>();
+            // Out of reach of every dummy, and with nothing locked the cut is made on the spot.
+            _targeting.lockOnSeconds = 100f;
+            _controller.Teleport(new Vector3(0f, 0.05f, -14f), Quaternion.identity);
+            yield return SelectWeapon(LongSword);
+            yield return new WaitForSeconds(0.3f);
+            WeaponSlot sword = _weapons.Selected;
+            Assert.IsTrue(_weapons.bladePivot.IsChildOf(rig.handR), "The beam should come out of the hilt in the fist");
+            Assert.IsTrue(sword.carried.transform.IsChildOf(rig.handR), "The hilt should be in the fist");
+            Assert.IsFalse(_weapons.bladePivot.gameObject.activeInHierarchy, "The beam is only lit for a cut");
+            float arm = Vector3.Distance(rig.armR.position, rig.elbowR.position) +
+                        Vector3.Distance(rig.elbowR.position, rig.handR.position);
+
+            _input.QueueMelee();
+            yield return Until(() => _weapons.IsSwinging, 1f, "The swing never started");
+            bool drawnBack = false, ahead = false, streak = false;
+            float farthest = 0f, fullLength = 0f, lastSide = 0f;
+            while (_weapons.IsSwinging)
+            {
+                Assert.IsTrue(sword.carried.activeInHierarchy, "The hilt should stay in the fist through the cut");
+                Assert.IsTrue(_weapons.bladePivot.gameObject.activeInHierarchy, "The beam should be lit through the cut");
+                Assert.That(Vector3.Distance(rig.armR.position, rig.handR.position), Is.LessThan(arm + 0.01f),
+                    "The hand cannot be further from the shoulder than the arm is long");
+
+                Vector3 tip = BladeTip();
+                if (_weapons.CutTime < _weapons.hitDelay * 0.6f && tip.z < 0f && tip.x > 0f) drawnBack = true;
+                if (Mathf.Abs(tip.x) < 1f && tip.z > 0f)
+                {
+                    ahead = true;
+                    farthest = Mathf.Max(farthest, new Vector2(tip.x, tip.z).magnitude);
+                }
+
+                fullLength = Mathf.Max(fullLength, _weapons.BladeLength01);
+                streak |= rig.bladeTrail.Count > 1;
+                lastSide = tip.x;
+                yield return null;
+            }
+
+            Assert.IsTrue(drawnBack, "The blade should be drawn back over the right shoulder first");
+            Assert.IsTrue(ahead, "The blade should pass straight ahead of the mech");
+            Assert.That(farthest, Is.EqualTo(sword.reach).Within(0.5f), "The tip should pass where the sword hits farthest");
+            Assert.Less(lastSide, -1f, "The first cut should end on the left");
+            Assert.AreEqual(1f, fullLength, 0.001f, "The beam should grow to its full length");
+            Assert.IsTrue(streak, "The cut should leave a streak in the air");
+
+            yield return Until(() => !_weapons.bladePivot.gameObject.activeInHierarchy, 1f, "The beam never went out");
+            Assert.IsTrue(sword.carried.activeInHierarchy, "The hilt stays in the hand after the cut");
+            yield return new WaitForSeconds(rig.bladeTrail.seconds + rig.recoverSeconds + 0.1f);
+            Assert.AreEqual(0, rig.bladeTrail.Count, "The streak should fade away");
+            Assert.AreEqual(0f, rig.SwordWeight, "The arm should be back at rest");
+        }
+
+        [UnityTest]
+        public IEnumerator SwordCombo_EveryCutStartsWhereTheLastOneLeftTheBlade()
+        {
+            // Out of reach of every dummy, and with nothing locked the cut is made on the spot.
+            _targeting.lockOnSeconds = 100f;
+            _controller.Teleport(new Vector3(0f, 0.05f, -14f), Quaternion.identity);
+            yield return SelectWeapon(LongSword);
+
+            // Right to left, left to right, then down from overhead.
+            Vector3 endOfLast = Vector3.zero;
+            for (int cut = 0; cut < 3; cut++)
+            {
+                _input.QueueMelee();
+                yield return Until(() => _weapons.IsSwinging && _weapons.ComboIndex == cut, 1f, $"Cut {cut + 1} never started");
+                // Queue the next one so the combo runs on without a pause.
+                if (cut < 2) _input.QueueMelee();
+                Vector3 start = BladeTip();
+                if (cut > 0)
+                    Assert.That(Vector3.Distance(start, endOfLast), Is.LessThan(1.2f),
+                        $"Cut {cut + 1} should pick the blade up where cut {cut} left it");
+
+                float highest = float.MinValue;
+                Vector3 tip = start;
+                while (_weapons.IsSwinging && _weapons.ComboIndex == cut)
+                {
+                    tip = BladeTip();
+                    highest = Mathf.Max(highest, tip.y);
+                    yield return null;
+                }
+
+                endOfLast = tip;
+                if (cut == 0) Assert.Less(tip.x, -1f, "The first cut ends on the left");
+                if (cut == 1) Assert.Greater(tip.x, 1f, "The second cut comes back to the right");
+                if (cut == 2)
+                {
+                    Assert.Greater(highest, 3f, "The last cut comes from overhead");
+                    Assert.Less(tip.y, 1f, "The last cut ends low");
+                    Assert.That(Mathf.Abs(tip.x), Is.LessThan(1.2f), "The last cut comes straight down");
+                }
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator SwordCut_ThatLandsSticksInTheTargetForAMoment()
+        {
+            Damageable centre = Dummy("TargetDummy_Center");
+            yield return SelectWeapon(LongSword);
+
+            // A cut at nothing runs straight through.
+            // Out of reach of every dummy, and with nothing locked the cut is made on the spot.
+            _targeting.lockOnSeconds = 100f;
+            _controller.Teleport(new Vector3(0f, 0.05f, -14f), Quaternion.identity);
+            yield return new WaitForSeconds(0.2f);
+            float startedAt = Time.time;
+            yield return Swing();
+            float miss = Time.time - startedAt;
+            yield return new WaitForSeconds(_weapons.comboWindow + 0.2f);
+
+            // The same cut into a dummy within reach.
+            _controller.Teleport(centre.transform.position + new Vector3(0f, 0.05f, -2.5f), Quaternion.identity);
+            yield return new WaitForSeconds(0.2f);
+            _input.QueueMelee();
+            yield return Until(() => _weapons.IsSwinging, 1f, "The swing never started");
+            startedAt = Time.time;
+            yield return Until(() => centre.Health < centre.maxHealth, 1f, "The cut never landed");
+            float stuckAt = _weapons.CutTime;
+            yield return null;
+            Assert.AreEqual(stuckAt, _weapons.CutTime, "The cut should stand still while the blade is stuck");
+            yield return Until(() => !_weapons.IsSwinging, 2f, "The swing never finished");
+            float hit = Time.time - startedAt;
+
+            Assert.That(hit - miss, Is.EqualTo(_weapons.hitStop).Within(0.04f),
+                "A cut that lands should take longer by the time the blade is stuck");
+        }
+
         [UnityTest]
         public IEnumerator SwordSwing_WithoutALockCutsOnTheSpotEvenWithATargetUnderTheAim()
         {
@@ -1169,6 +1303,8 @@ namespace Mech.Tests
             yield return null;
             Assert.IsTrue(special.IsPerforming);
             Assert.IsTrue(_weapons.bladePivot.gameObject.activeInHierarchy, "The blade should be out");
+            Assert.IsTrue(_weapons.IsWhirling, "The blade should be whirled around the mech");
+            Assert.IsTrue(_weapons.slots[LongSword].carried.activeInHierarchy, "The sword should be in the hand for the rush");
 
             yield return Until(() => !special.IsPerforming, 4f, "The blade rush never ended");
             Assert.That(Vector3.Distance(_player.position, centre.transform.position), Is.LessThan(4f),
@@ -1177,8 +1313,9 @@ namespace Mech.Tests
             Assert.That(centre.Health, Is.EqualTo(centre.maxHealth - total).Within(0.01f),
                 "Every cut and the finisher should have landed");
             Assert.AreEqual(1, centre.GetComponent<Knockdown>().TimesKnockedDown, "The cuts should knock the target down");
-            Assert.IsFalse(_weapons.bladePivot.gameObject.activeInHierarchy, "The blade should be put away");
+            Assert.IsFalse(_weapons.IsWhirling, "The blade should be still again");
             Assert.IsFalse(_player.GetComponent<Damageable>().invulnerable);
+            yield return Until(() => !_weapons.bladePivot.gameObject.activeInHierarchy, 1f, "The blade should be put away");
         }
 
         // ---- Mech types ----

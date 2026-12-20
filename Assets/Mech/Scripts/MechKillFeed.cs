@@ -20,33 +20,48 @@ namespace Mech
         /// <summary>How many lines are up.</summary>
         public int Count => _entries.Count;
         /// <summary>What the newest line says, tags and all. Empty when the feed is empty.</summary>
-        public string Newest => _entries.Count > 0 ? _entries[0].text : string.Empty;
+        public string Newest => _entries.Count > 0 ? Text(_entries[0]) : string.Empty;
 
+        /// <summary>Who destroyed whom. Kept as the mechs themselves, so a line can be written again in another language.</summary>
         struct Entry
         {
-            public string text;
+            public Damageable attacker;
+            public Damageable victim;
             public float at;
         }
 
         readonly List<Entry> _entries = new List<Entry>();
         bool _stale = true;
 
-        void OnEnable() => Damageable.AnyDestroyed += OnDestroyed;
-        void OnDisable() => Damageable.AnyDestroyed -= OnDestroyed;
+        void OnEnable()
+        {
+            Damageable.AnyDestroyed += OnDestroyed;
+            MechSettings.Changed += Forget;
+        }
+
+        void OnDisable()
+        {
+            Damageable.AnyDestroyed -= OnDestroyed;
+            MechSettings.Changed -= Forget;
+        }
+
+        /// <summary>The language may have changed, so the lines are written again.</summary>
+        void Forget() => _stale = true;
 
         void OnDestroyed(Damageable victim, DamageInfo info)
         {
-            if (match == null || victim.practice) return;
-            string lost = Name(victim);
-            if (lost == null) return;
-
+            if (match == null || victim.practice || match.Callsign(victim) == null) return;
             Damageable attacker = info.source != null ? info.source.GetComponent<Damageable>() : null;
-            string won = Name(attacker);
-            string text = won != null ? MechText.F("{0}  destroyed  {1}", won, lost) : MechText.F("{0}  was destroyed", lost);
-
-            _entries.Insert(0, new Entry { text = text, at = Time.time });
+            _entries.Insert(0, new Entry { attacker = attacker, victim = victim, at = Time.time });
             if (_entries.Count > lines.Length) _entries.RemoveRange(lines.Length, _entries.Count - lines.Length);
             _stale = true;
+        }
+
+        string Text(Entry entry)
+        {
+            string lost = Name(entry.victim);
+            string won = Name(entry.attacker);
+            return won != null ? MechText.F("{0}  destroyed  {1}", won, lost) : MechText.F("{0}  was destroyed", lost);
         }
 
         /// <summary>A mech's callsign in the colour of its team, or null for something without one.</summary>
@@ -75,7 +90,7 @@ namespace Mech
                 bool shown = i < _entries.Count;
                 GameObject row = lines[i].transform.parent.gameObject;
                 if (row.activeSelf != shown) row.SetActive(shown);
-                if (shown) lines[i].text = _entries[i].text;
+                if (shown) lines[i].text = Text(_entries[i]);
             }
         }
     }

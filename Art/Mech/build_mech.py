@@ -795,13 +795,21 @@ def build_gear(m):
     m.cyl("Jammer", E, "MarkSupport", g(-0.6, 0.19), 0.02, 0.16, axis="y", segments=12)
     m.ball("Jammer", E, "MarkSupport", g(-0.5, 0.19), 0.034)
 
-    # Sword hilts, gripped in the fist. The beam itself is lit up by the game.
+    # Sword hilts, gripped in the right fist the way a sword is: the handle runs through the closed hand
+    # from back to front, so with the arm hanging the blade points ahead. They follow the hand joint, which
+    # is the wrist that swings the blade. The beam itself is lit up by the game, from the front of the emitter.
+    H = "Hand_R"
+
+    def h(along, up=0.0):
+        """A point on the line through the right fist: along it toward the blade, and up from it."""
+        return (0.42, 0.515 + up, along)
+
     for obj, guard in (("HiltLong", 0.06), ("HiltShort", 0.045)):
-        m.cyl(obj, E, "Frame", g(-0.3, 0.0), 0.028, 0.2, axis="y", segments=12)
-        m.ball(obj, E, "Accent", g(-0.19, 0.0), 0.036)
-        m.cyl(obj, E, "Trim", g(-0.405, 0.0), guard, 0.03, axis="y", segments=16)
-        m.cyl(obj, E, "Accent", g(-0.44, 0.0), 0.03, 0.05, axis="y", radius2=0.04, segments=16)
-    m.box("HiltLong", E, "Trim", g(-0.405, 0.0), (0.05, 0.022, 0.19), bevel=0.008)
+        m.cyl(obj, H, "Frame", h(0.0), 0.028, 0.2, axis="z", segments=12)
+        m.ball(obj, H, "Accent", h(-0.11), 0.036)
+        m.cyl(obj, H, "Trim", h(0.105), guard, 0.03, axis="z", segments=16)
+        m.cyl(obj, H, "Accent", h(0.14), 0.04, 0.05, axis="z", radius2=0.03, segments=16)
+    m.box("HiltLong", H, "Trim", h(0.105), (0.05, 0.19, 0.022), bevel=0.008)
 
     # Type gear. Every type has a gem in its colour on the chest plate and its own gear on the backpack:
     # crossed blade racks for melee, sensor pods and a range finder for the shooter, a radar dish for support.
