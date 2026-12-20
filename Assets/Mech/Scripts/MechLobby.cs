@@ -63,6 +63,8 @@ namespace Mech
         public GameObject teamsPage;
         [Tooltip("On the hangar page: goes on to the teams.")]
         public Button teamsButton;
+        [Tooltip("On the hangar page: goes back to the main menu.")]
+        public Button menuButton;
         [Tooltip("On the teams page: goes back to the hangar.")]
         public Button backButton;
         [Tooltip("On the teams page: starts the battle.")]
@@ -77,6 +79,8 @@ namespace Mech
         public Button[] redSeats = Array.Empty<Button>();
         [Tooltip("One button per map, in the order of MechMaps.All.")]
         public Button[] mapButtons = Array.Empty<Button>();
+        [Tooltip("One button per match length, in the order of MechMatchLengths.All.")]
+        public Button[] lengthButtons = Array.Empty<Button>();
 
         [Header("Sound")]
         public AudioSource uiAudio;
@@ -105,6 +109,8 @@ namespace Mech
             // A battle leaves the pointer captured.
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
+            Time.timeScale = 1f;
+            AudioListener.pause = false;
 
             // Back from a battle the lobby shows what was flown, otherwise what was picked last time.
             MechLoadoutChoice start = MechSession.Choice ?? MechSession.LoadSaved() ?? new MechLoadoutChoice();
@@ -112,6 +118,7 @@ namespace Mech
             Teams = (MechSession.Teams ?? MechSession.LoadSavedTeams() ?? new MechTeams()).Clone();
             // A save can name a map that is gone.
             Teams.map = MechMaps.Find(Teams.map).id;
+            Teams.length = MechMatchLengths.Find(Teams.length).id;
 
             for (int i = 0; i < typeButtons.Length && i < MechTypes.Playable.Length; i++)
             {
@@ -169,6 +176,14 @@ namespace Mech
                 mapButtons[i].onClick.AddListener(() => SelectMap(id));
             }
 
+            for (int i = 0; i < lengthButtons.Length && i < MechMatchLengths.All.Length; i++)
+            {
+                string id = MechMatchLengths.All[i].id;
+                lengthButtons[i].onClick.AddListener(() => SelectLength(id));
+            }
+
+            if (menuButton != null) menuButton.onClick.AddListener(ToMenu);
+
             // Every button clicks, on both pages.
             foreach (Button button in GetComponentsInChildren<Button>(true))
                 button.onClick.AddListener(PlayClick);
@@ -199,9 +214,11 @@ namespace Mech
                 if (ShowingTeams) Launch();
                 else ShowTeams();
             }
-            else if (ShowingTeams && Keyboard.current.escapeKey.wasPressedThisFrame)
+            else if (Keyboard.current.escapeKey.wasPressedThisFrame)
             {
-                ShowHangar();
+                // Esc goes back: from the teams to the hangar, from the hangar to the main menu.
+                if (ShowingTeams) ShowHangar();
+                else ToMenu();
             }
         }
 
@@ -211,6 +228,12 @@ namespace Mech
         }
 
         // ---- Pages ----
+
+        /// <summary>Leaves the lobby for the main menu. What was picked is already saved.</summary>
+        public void ToMenu()
+        {
+            if (MechSession.CanLoadScene(MechSession.MenuScene)) MechSession.LoadScene(MechSession.MenuScene);
+        }
 
         /// <summary>Shows the page on which the mech is built.</summary>
         public void ShowHangar()
@@ -257,8 +280,18 @@ namespace Mech
             RefreshTeams();
         }
 
+        public void SelectLength(string id)
+        {
+            Teams.length = MechMatchLengths.Find(id).id;
+            MechSession.SaveTeams(Teams);
+            RefreshTeams();
+        }
+
         void RefreshTeams()
         {
+            for (int i = 0; i < lengthButtons.Length && i < MechMatchLengths.All.Length; i++)
+                Mark(lengthButtons[i], MechMatchLengths.All[i].id == Teams.length);
+
             for (int i = 0; i < mapButtons.Length && i < MechMaps.All.Length; i++)
                 Mark(mapButtons[i], MechMaps.All[i].id == Teams.map);
 
@@ -280,8 +313,11 @@ namespace Mech
             text.AppendLine();
             text.AppendLine("Click a seat to put a bot in it, or to take the bot out.");
             text.AppendLine();
+            MechMatchLength length = MechMatchLengths.Find(Teams.length);
             text.AppendLine("A team scores every time it destroys a mech of the other team. Destroyed mechs come back.");
-            text.Append("Bots on your side wear navy and carry an ALLY tag.");
+            text.Append(enemies == 0
+                ? "Practice has no clock and no winner."
+                : $"First to {length.scoreLimit} wins, or whoever leads after {length.Clock}.");
             Show($"{Teams.BlueCount} VS {enemies}", text.ToString());
         }
 

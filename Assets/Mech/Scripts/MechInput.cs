@@ -20,7 +20,7 @@ namespace Mech
         [Tooltip("Degrees per second of camera rotation at full stick deflection.")]
         public float stickSensitivity = 200f;
 
-        [Tooltip("Lock and hide the cursor while playing. Esc releases it, a click captures it again.")]
+        [Tooltip("Lock and hide the cursor while playing. If something takes it away, a click captures it again.")]
         public bool captureCursor = true;
         [Tooltip("How long the auto lock button has to be held before it locks on. A shorter press does nothing.")]
         public float autoLockHoldSeconds = 0.35f;
@@ -30,6 +30,24 @@ namespace Mech
 
         /// <summary>Camera rotation requested this frame in degrees, x = yaw, y = pitch (up positive).</summary>
         public Vector2 LookDelta { get; set; }
+
+        /// <summary>
+        /// While suspended the mech is given no orders at all, whoever they come from, and the cursor is free:
+        /// the game is paused or the match is over.
+        /// </summary>
+        public bool Suspended
+        {
+            get => _suspended;
+            set
+            {
+                if (_suspended == value) return;
+                _suspended = value;
+                if (readFromDevices && captureCursor && isActiveAndEnabled) SetCursorCaptured(!value);
+                if (value) Clear();
+            }
+        }
+
+        bool _suspended;
 
         public bool JumpHeld { get; set; }
         public bool BoostHeld { get; set; }
@@ -66,7 +84,7 @@ namespace Mech
         /// <summary>Number keys that pick a weapon slot directly.</summary>
         public const int WeaponSlotKeys = 5;
 
-        InputAction _move, _lookMouse, _lookStick, _jump, _boost, _fire, _melee, _lock, _lockRelease, _release, _special;
+        InputAction _move, _lookMouse, _lookStick, _jump, _boost, _fire, _melee, _lock, _lockRelease, _special;
         InputAction _autoLock;
         float _autoLockHeldFor;
         bool _autoLockFired;
@@ -94,34 +112,35 @@ namespace Mech
 
         void Awake()
         {
+            // The keyboard and mouse side of each control is whatever the settings say, see ApplyKeys. The gamepad
+            // side is fixed.
             _move = new InputAction("Move", InputActionType.Value);
             _move.AddCompositeBinding("2DVector")
-                .With("Up", "<Keyboard>/w")
-                .With("Down", "<Keyboard>/s")
-                .With("Left", "<Keyboard>/a")
-                .With("Right", "<Keyboard>/d");
+                .With("Up", MechKeys.Default(MechKey.Forward))
+                .With("Down", MechKeys.Default(MechKey.Back))
+                .With("Left", MechKeys.Default(MechKey.Left))
+                .With("Right", MechKeys.Default(MechKey.Right));
             _move.AddBinding("<Gamepad>/leftStick");
 
             _lookMouse = new InputAction("LookMouse", InputActionType.Value, "<Mouse>/delta");
             _lookStick = new InputAction("LookStick", InputActionType.Value, "<Gamepad>/rightStick");
 
-            _jump = Button("Jump", "<Keyboard>/space", "<Gamepad>/buttonSouth");
-            _boost = Button("Boost", "<Keyboard>/leftShift", "<Gamepad>/leftTrigger");
-            _fire = Button("Fire", "<Mouse>/leftButton", "<Gamepad>/rightTrigger");
-            _melee = Button("Melee", "<Keyboard>/f", "<Gamepad>/buttonWest");
-            _autoLock = Button("AutoLock", "<Mouse>/rightButton", "<Gamepad>/leftShoulder");
-            _lock = Button("LockOn", "<Keyboard>/tab", "<Gamepad>/rightStickPress");
-            _lockRelease = Button("LockRelease", "<Keyboard>/q", "<Gamepad>/leftStickPress");
-            _release = Button("ReleaseCursor", "<Keyboard>/escape");
-            _special = Button("Special", "<Keyboard>/r", "<Gamepad>/buttonNorth");
+            _jump = Button("Jump", MechKeys.Default(MechKey.Jump), "<Gamepad>/buttonSouth");
+            _boost = Button("Boost", MechKeys.Default(MechKey.Boost), "<Gamepad>/leftTrigger");
+            _fire = Button("Fire", MechKeys.Default(MechKey.Fire), "<Gamepad>/rightTrigger");
+            _melee = Button("Melee", MechKeys.Default(MechKey.Melee), "<Gamepad>/buttonWest");
+            _autoLock = Button("AutoLock", MechKeys.Default(MechKey.AutoLock), "<Gamepad>/leftShoulder");
+            _lock = Button("LockOn", MechKeys.Default(MechKey.Lock), "<Gamepad>/rightStickPress");
+            _lockRelease = Button("LockRelease", MechKeys.Default(MechKey.FreeAim), "<Gamepad>/leftStickPress");
+            _special = Button("Special", MechKeys.Default(MechKey.Special), "<Gamepad>/buttonNorth");
 
             _weaponNext = Button("WeaponNext", "<Gamepad>/dpad/right");
             _weaponPrevious = Button("WeaponPrevious", "<Gamepad>/dpad/left");
             _weaponSlots = new InputAction[WeaponSlotKeys];
             for (int i = 0; i < WeaponSlotKeys; i++)
-                _weaponSlots[i] = Button($"Weapon{i + 1}", $"<Keyboard>/{i + 1}");
+                _weaponSlots[i] = Button($"Weapon{i + 1}", MechKeys.Default(MechKey.Weapon1 + i));
 
-            _item = Button("Item", "<Keyboard>/z", "<Gamepad>/rightShoulder");
+            _item = Button("Item", MechKeys.Default(MechKey.Item), "<Gamepad>/rightShoulder");
 
             // F1 to F3 pick a mech type, in the order of MechTypes.Playable.
             _typeNext = Button("TypeNext", "<Gamepad>/dpad/up");
@@ -132,13 +151,35 @@ namespace Mech
 
             var actions = new System.Collections.Generic.List<InputAction>
             {
-                _move, _lookMouse, _lookStick, _jump, _boost, _fire, _melee, _lock, _lockRelease, _release, _special,
+                _move, _lookMouse, _lookStick, _jump, _boost, _fire, _melee, _lock, _lockRelease, _special,
                 _autoLock, _weaponNext, _weaponPrevious, _typeNext, _typePrevious,
             };
             actions.AddRange(_weaponSlots);
             actions.Add(_item);
             actions.AddRange(_types);
             _actions = actions.ToArray();
+            ApplyKeys();
+        }
+
+        /// <summary>Moves the keyboard and mouse side of every control onto the key the settings give it.</summary>
+        void ApplyKeys()
+        {
+            // In the composite, binding 0 is the composite itself and its four parts follow.
+            _move.ApplyBindingOverride(1, MechKeys.Path(MechKey.Forward));
+            _move.ApplyBindingOverride(2, MechKeys.Path(MechKey.Back));
+            _move.ApplyBindingOverride(3, MechKeys.Path(MechKey.Left));
+            _move.ApplyBindingOverride(4, MechKeys.Path(MechKey.Right));
+            _jump.ApplyBindingOverride(0, MechKeys.Path(MechKey.Jump));
+            _boost.ApplyBindingOverride(0, MechKeys.Path(MechKey.Boost));
+            _fire.ApplyBindingOverride(0, MechKeys.Path(MechKey.Fire));
+            _melee.ApplyBindingOverride(0, MechKeys.Path(MechKey.Melee));
+            _autoLock.ApplyBindingOverride(0, MechKeys.Path(MechKey.AutoLock));
+            _lock.ApplyBindingOverride(0, MechKeys.Path(MechKey.Lock));
+            _lockRelease.ApplyBindingOverride(0, MechKeys.Path(MechKey.FreeAim));
+            _special.ApplyBindingOverride(0, MechKeys.Path(MechKey.Special));
+            _item.ApplyBindingOverride(0, MechKeys.Path(MechKey.Item));
+            for (int i = 0; i < _weaponSlots.Length; i++)
+                _weaponSlots[i].ApplyBindingOverride(0, MechKeys.Path(MechKey.Weapon1 + i));
         }
 
         static InputAction Button(string name, params string[] bindings)
@@ -151,11 +192,14 @@ namespace Mech
         void OnEnable()
         {
             foreach (var action in _actions) action.Enable();
-            if (readFromDevices && captureCursor) SetCursorCaptured(true);
+            MechSettings.Changed += ApplyKeys;
+            ApplyKeys();
+            if (readFromDevices && captureCursor && !_suspended) SetCursorCaptured(true);
         }
 
         void OnDisable()
         {
+            MechSettings.Changed -= ApplyKeys;
             foreach (var action in _actions) action.Disable();
             if (readFromDevices && captureCursor) SetCursorCaptured(false);
         }
@@ -167,6 +211,12 @@ namespace Mech
 
         void Update()
         {
+            if (_suspended)
+            {
+                Clear();
+                return;
+            }
+
             if (readFromDevices) ReadDevices();
 
             JumpPressed = _queuedJump;
@@ -191,6 +241,23 @@ namespace Mech
             _queuedTypeCycle = 0;
         }
 
+        /// <summary>Drops every order, held or queued.</summary>
+        void Clear()
+        {
+            Move = Vector2.zero;
+            LookDelta = Vector2.zero;
+            JumpHeld = BoostHeld = FireHeld = AutoLockHeld = false;
+            JumpPressed = MeleePressed = LockPressed = AutoLockPressed = LockReleasePressed = SpecialPressed = false;
+            ItemPressed = false;
+            WeaponPressed = TypePressed = -1;
+            WeaponCycle = TypeCycle = 0;
+            _queuedJump = _queuedMelee = _queuedLock = _queuedLockRelease = _queuedSpecial = _queuedItem = false;
+            _queuedWeapon = _queuedType = -1;
+            _queuedCycle = _queuedTypeCycle = 0;
+            _autoLockHeldFor = 0f;
+            _autoLockFired = false;
+        }
+
         /// <summary>Fires once per press, at the moment the button has been down for the hold time.</summary>
         bool LongPress(bool held)
         {
@@ -212,11 +279,9 @@ namespace Mech
             bool mouseActive = true;
             if (captureCursor)
             {
-                if (_release.WasPressedThisFrame())
-                {
-                    SetCursorCaptured(false);
-                }
-                else if (Cursor.lockState != CursorLockMode.Locked && _fire.WasPressedThisFrame())
+                // The pause screen frees the cursor and takes it back. Anything else that takes it away, such as
+                // a browser on Esc, leaves it free until the next click.
+                if (Cursor.lockState != CursorLockMode.Locked && _fire.WasPressedThisFrame())
                 {
                     // This click only recaptures the cursor, it must not also fire.
                     SetCursorCaptured(true);
@@ -234,6 +299,9 @@ namespace Mech
 
             Vector2 look = _lookStick.ReadValue<Vector2>() * (stickSensitivity * Time.unscaledDeltaTime);
             if (mouseActive) look += _lookMouse.ReadValue<Vector2>() * mouseSensitivity;
+            MechSettingsData settings = MechSettings.Data;
+            look *= settings.sensitivity;
+            if (settings.invertY) look.y = -look.y;
             LookDelta = look;
 
             JumpHeld = _jump.IsPressed();

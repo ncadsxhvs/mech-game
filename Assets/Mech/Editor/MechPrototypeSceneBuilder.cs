@@ -51,7 +51,24 @@ namespace Mech.EditorTools
             music.volume = volume;
             // Quieter than anything that matters in the fight.
             music.priority = 200;
+            // It plays on through the pause screen, and is as loud as the music slider says.
+            var level = music.gameObject.AddComponent<MechVolume>();
+            level.channel = VolumeChannel.Music;
+            level.baseVolume = volume;
+            level.playsWhilePaused = true;
             return music;
+        }
+
+        /// <summary>The speaker of a screen's buttons. Heard while the game is paused.</summary>
+        internal static AudioSource BuildUiAudio()
+        {
+            var speaker = new GameObject("UiAudio").AddComponent<AudioSource>();
+            speaker.playOnAwake = false;
+            speaker.spatialBlend = 0f;
+            var level = speaker.gameObject.AddComponent<MechVolume>();
+            level.channel = VolumeChannel.Effects;
+            level.playsWhilePaused = true;
+            return speaker;
         }
 
         const string LitShader = "Universal Render Pipeline/Lit";
@@ -109,6 +126,7 @@ namespace Mech.EditorTools
                 true, playerPrefab, botPrefab, allyPrefab, materials);
 
             MechLobbySceneBuilder.Build(playerPrefab);
+            MechShellBuilder.BuildMenuScene(playerPrefab);
             AddToBuildSettings();
             AssetDatabase.SaveAssets();
             Debug.Log($"Mech prototype scenes built at {ScenePath} and {DesertScenePath}");
@@ -152,6 +170,7 @@ namespace Mech.EditorTools
             };
             BuildDummies(materials, desert);
             BuildHud(player, cameraRig, match);
+            MechShellBuilder.BuildBattleMenu(match, player.GetComponent<MechInput>());
 
             EditorSceneManager.SaveScene(scene, path);
         }
@@ -1049,6 +1068,8 @@ namespace Mech.EditorTools
             // The player's own steps are always audible, the bot's come from where it stands.
             audio.spatialBlend = look.bot ? 1f : 0f;
             audio.maxDistance = 40f;
+            // As loud as the effects slider says.
+            mech.AddComponent<MechVolume>().channel = VolumeChannel.Effects;
 
             List<AudioClip> clips = AssetDatabase.FindAssets("t:AudioClip", new[] { SfxFolder })
                 .Select(AssetDatabase.GUIDToAssetPath)
@@ -1221,7 +1242,6 @@ namespace Mech.EditorTools
             scaler.referenceResolution = new Vector2(1920f, 1080f);
             scaler.matchWidthOrHeight = 0.5f;
 
-            canvasObject.AddComponent<MechLobbyReturn>();
             var hud = canvasObject.AddComponent<MechHud>();
             hud.controller = player.GetComponent<MechController>();
             hud.weapons = player.GetComponent<MechWeapons>();
@@ -1297,6 +1317,18 @@ namespace Mech.EditorTools
             teamHud.sizes.fontStyle = FontStyles.Bold;
             teamHud.sizes.color = new Color(1f, 1f, 1f, 0.7f);
             teamHud.sizes.textWrappingMode = TextWrappingModes.NoWrap;
+
+            // Under the score: the time left and the score that wins. In practice there is neither.
+            Panel("ClockBacking", root, top, new Vector2(0f, -94f), new Vector2(300f, 34f), new Color(0f, 0f, 0f, 0.6f));
+            teamHud.clock = Label("Clock", root, top, new Vector2(-88f, -93f), new Vector2(100f, 30f),
+                "5:00", 24f, TextAlignmentOptions.Center);
+            teamHud.clock.fontStyle = FontStyles.Bold;
+            teamHud.clock.textWrappingMode = TextWrappingModes.NoWrap;
+            teamHud.goal = Label("Goal", root, top, new Vector2(52f, -93f), new Vector2(180f, 26f),
+                "FIRST TO 10", 18f, TextAlignmentOptions.Center);
+            teamHud.goal.fontStyle = FontStyles.Bold;
+            teamHud.goal.color = new Color(1f, 1f, 1f, 0.7f);
+            teamHud.goal.textWrappingMode = TextWrappingModes.NoWrap;
 
             // Aim point: four ticks around a centre dot, each on a dark backing so it reads against lit windows.
             RectTransform crosshair = Rect("Crosshair", root, centre, Vector2.zero, new Vector2(64f, 64f));
@@ -1456,24 +1488,14 @@ namespace Mech.EditorTools
                 backing, white, out _);
 
             // Dark backing so the legend stays readable in front of lit windows.
-            Panel("ControlsBacking", root, topLeft, new Vector2(214f, -163f), new Vector2(396f, 302f),
+            // The HUD writes the legend itself, from the keys as the settings have them.
+            Panel("ControlsBacking", root, topLeft, new Vector2(214f, -152f), new Vector2(396f, 280f),
                 new Color(0f, 0f, 0f, 0.8f));
-            TMP_Text help = Label("Controls", root, topLeft, new Vector2(250f, -180f), new Vector2(440f, 320f),
-                "WASD move   Mouse look\n" +
-                "Space jump, hold in the air to ascend\n" +
-                "Shift + direction boost dash\n" +
-                "LMB attack with the selected weapon\n" +
-                "1 to 5 switch weapon, see the bar bottom right\n" +
-                "Heavy guns fire one shot per click\n" +
-                "F1 melee   F2 shooter   F3 support\n" +
-                "Hold RMB lock on at once, nearest the aim\n" +
-                "Tab aim at nearest target, again for the next\n" +
-                "R special move, once the SP gauge is full\n" +
-                "Z use the special item, see bottom right\n" +
-                "Q free the aim   Esc release mouse\n" +
-                "Backspace back to the lobby",
-                18f, TextAlignmentOptions.TopLeft);
-            help.color = new Color(1f, 1f, 1f, 0.7f);
+            hud.controls = Label("Controls", root, topLeft, new Vector2(214f, -152f), new Vector2(368f, 262f),
+                MechKeys.Legend(), 18f, TextAlignmentOptions.TopLeft);
+            hud.controls.color = new Color(1f, 1f, 1f, 0.7f);
+            hud.controls.textWrappingMode = TextWrappingModes.NoWrap;
+            hud.controls.overflowMode = TextOverflowModes.Ellipsis;
 
             // A flashbang whites out everything, the HUD included, so this goes on top of it all.
             var flash = (RectTransform)new GameObject("FlashOverlay", typeof(RectTransform)).transform;
@@ -1551,10 +1573,10 @@ namespace Mech.EditorTools
             return visual;
         }
 
-        /// <summary>The game starts in the lobby, so that scene comes first in the build, then the battle.</summary>
+        /// <summary>The game starts in the main menu, so that scene comes first in the build, then the lobby and the battles.</summary>
         static void AddToBuildSettings()
         {
-            string[] ours = { MechLobbySceneBuilder.ScenePath, ScenePath, DesertScenePath };
+            string[] ours = { MechShellBuilder.MenuScenePath, MechLobbySceneBuilder.ScenePath, ScenePath, DesertScenePath };
             List<EditorBuildSettingsScene> scenes = EditorBuildSettings.scenes
                 .Where(scene => !ours.Contains(scene.path))
                 .ToList();

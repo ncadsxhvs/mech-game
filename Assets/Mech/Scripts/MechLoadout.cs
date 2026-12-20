@@ -70,6 +70,41 @@ namespace Mech
         }
     }
 
+    /// <summary>How long a match is: the score that wins it, and the time after which the lead wins it.</summary>
+    public sealed class MechMatchLength
+    {
+        public string id;
+        public string name;
+        [Tooltip("Mechs a team has to destroy to win.")]
+        public int scoreLimit;
+        [Tooltip("Seconds after which the team in front wins.")]
+        public float timeLimit;
+
+        /// <summary>The time limit as minutes and seconds.</summary>
+        public string Clock => $"{Mathf.FloorToInt(timeLimit / 60f)}:{Mathf.FloorToInt(timeLimit % 60f):00}";
+    }
+
+    /// <summary>The match lengths the lobby offers.</summary>
+    public static class MechMatchLengths
+    {
+        public static readonly MechMatchLength[] All =
+        {
+            new MechMatchLength { id = "match.quick", name = "Quick", scoreLimit = 5, timeLimit = 180f },
+            new MechMatchLength { id = "match.standard", name = "Standard", scoreLimit = 10, timeLimit = 300f },
+            new MechMatchLength { id = "match.long", name = "Long", scoreLimit = 20, timeLimit = 600f },
+        };
+
+        public static MechMatchLength Default => All[1];
+
+        /// <summary>The length with an id, or the default one when there is none.</summary>
+        public static MechMatchLength Find(string id)
+        {
+            foreach (MechMatchLength length in All)
+                if (length.id == id) return length;
+            return Default;
+        }
+    }
+
     /// <summary>
     /// Who fights and where: three seats a side. The pilot always has the first blue seat, every other seat is either
     /// empty or flown by a bot.
@@ -85,6 +120,8 @@ namespace Mech
         public bool[] redBots = { true, false, false };
         [Tooltip("Id of the map the fight is on.")]
         public string map = "map.city";
+        [Tooltip("Id of the match length.")]
+        public string length = "match.standard";
 
         /// <summary>Mechs on the pilot's side, the pilot included.</summary>
         public int BlueCount => 1 + Count(blueBots);
@@ -99,6 +136,7 @@ namespace Mech
             blueBots = (bool[])blueBots.Clone(),
             redBots = (bool[])redBots.Clone(),
             map = map,
+            length = length,
         };
 
         static int Count(bool[] seats)
@@ -215,6 +253,29 @@ namespace Mech
 #endif
         }
 
+        /// <summary>Set by tests, which must not end the run: called instead of quitting.</summary>
+        public static Action QuitOverride { get; set; }
+
+        /// <summary>A Web page cannot be quit from inside, so that player offers no way to.</summary>
+        public static bool CanQuit => Application.platform != RuntimePlatform.WebGLPlayer;
+
+        /// <summary>Ends the game. In the editor that means leaving play mode.</summary>
+        public static void Quit()
+        {
+            if (QuitOverride != null)
+            {
+                QuitOverride();
+                return;
+            }
+
+#if UNITY_EDITOR
+            UnityEditor.EditorApplication.ExitPlaymode();
+#else
+            Application.Quit();
+#endif
+        }
+
+        public const string MenuScene = "MechMenu";
         public const string LobbyScene = "MechLobby";
         /// <summary>The scene of the default map.</summary>
         public const string BattleScene = "MechPrototype";

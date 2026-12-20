@@ -58,6 +58,8 @@ namespace Mech
         public MechItems items;
         public Image itemBox;
         public TMP_Text itemKey;
+        [Tooltip("The controls legend. Written from the keys as the settings have them.")]
+        public TMP_Text controls;
         public TMP_Text itemName;
         [Tooltip("How many of the item are left.")]
         public TMP_Text itemCount;
@@ -121,11 +123,21 @@ namespace Mech
         void OnEnable()
         {
             if (weapons != null) weapons.LoadoutChanged += OnLoadoutChanged;
+            MechSettings.Changed += ShowKeys;
+            ShowKeys();
         }
 
         void OnDisable()
         {
             if (weapons != null) weapons.LoadoutChanged -= OnLoadoutChanged;
+            MechSettings.Changed -= ShowKeys;
+        }
+
+        /// <summary>Everything on the HUD that names a key names the one the pilot put the control on.</summary>
+        void ShowKeys()
+        {
+            if (controls != null) controls.text = MechKeys.Legend();
+            if (itemKey != null) itemKey.text = MechKeys.Label(MechKey.Item);
         }
 
         void OnLoadoutChanged() => _loadoutChanged = true;

@@ -34,7 +34,7 @@ namespace Mech.EditorTools
 
         // ---- The hangar ----
 
-        static GameObject BuildHangar(GameObject playerPrefab)
+        internal static GameObject BuildHangar(GameObject playerPrefab)
         {
             RenderSettings.ambientMode = AmbientMode.Flat;
             RenderSettings.ambientLight = new Color(0.3f, 0.33f, 0.42f);
@@ -128,8 +128,9 @@ namespace Mech.EditorTools
             lobby.special = mech.GetComponent<MechSpecial>();
             lobby.items = mech.GetComponent<MechItems>();
 
-            // Music for the hangar, and a click for every button, through the same speaker.
-            lobby.uiAudio = BuildMusic("Music_Suspenseful", 0.3f);
+            // Music for the hangar, and a click for every button.
+            BuildMusic("Music_Suspenseful", 0.3f);
+            lobby.uiAudio = BuildUiAudio();
             lobby.clickSound = Sound("Ui_Click");
 
             Transform root = canvasObject.transform;
@@ -146,6 +147,16 @@ namespace Mech.EditorTools
                 "Build your mech, then pick the teams.", 20f, TextAlignmentOptions.Left);
             lobby.subtitle.color = muted;
 
+            // The way out, top right on the hangar page: back to the main menu.
+            Button ToMenu(Transform page)
+            {
+                Button button = Choice("ToMenu", page, topRight, new Vector2(-156f, -66f), new Vector2(232f, 52f),
+                    "<  MAIN MENU", 22f, Color.clear, lobby.idleColor);
+                Label("ToMenuHint", page, topRight, new Vector2(-356f, -66f), new Vector2(140f, 26f),
+                    "or press Esc", 18f, TextAlignmentOptions.Right).color = muted;
+                return button;
+            }
+
             // The two pages. Each fills the screen, so what is on it is placed as if it sat on the screen itself.
             RectTransform Page(string name)
             {
@@ -161,6 +172,7 @@ namespace Mech.EditorTools
             Transform teams = Page("Teams");
             lobby.hangarPage = hangar.gameObject;
             lobby.teamsPage = teams.gameObject;
+            lobby.menuButton = ToMenu(hangar);
 
             Panel("ChoicesBacking", hangar, topLeft, new Vector2(400f, -583f), new Vector2(720f, 866f), backing);
 
@@ -280,7 +292,7 @@ namespace Mech.EditorTools
             // The teams page: three seats a side. The pilot's own seat is taken, the others take a bot each.
             var teamBlue = new Color(0.45f, 0.75f, 1f);
             var teamRed = new Color(1f, 0.4f, 0.35f);
-            Panel("TeamsBacking", teams, topLeft, new Vector2(400f, -458f), new Vector2(720f, 616f), backing);
+            Panel("TeamsBacking", teams, topLeft, new Vector2(400f, -510f), new Vector2(720f, 720f), backing);
 
             void TeamHeading(string name, string text, float y)
             {
@@ -323,9 +335,21 @@ namespace Mech.EditorTools
                     MechMaps.All[i].name.ToUpperInvariant(), 22f, Color.clear, lobby.idleColor);
             }
 
-            lobby.backButton = Choice("Back", teams, topLeft, new Vector2(196f, -818f), new Vector2(232f, 52f),
+            // How long the fight is: one button per length.
+            TeamHeading("LengthLabel", "MATCH", -774f);
+            lobby.lengthButtons = new Button[MechMatchLengths.All.Length];
+            float lengthWidth = (648f - (MechMatchLengths.All.Length - 1) * 12f) / MechMatchLengths.All.Length;
+            for (int i = 0; i < MechMatchLengths.All.Length; i++)
+            {
+                MechMatchLength length = MechMatchLengths.All[i];
+                lobby.lengthButtons[i] = Choice($"Length_{length.name}", teams, topLeft,
+                    new Vector2(80f + lengthWidth * 0.5f + i * (lengthWidth + 12f), -826f), new Vector2(lengthWidth, 52f),
+                    $"{length.name.ToUpperInvariant()}  -  {length.scoreLimit}", 22f, Color.clear, lobby.idleColor);
+            }
+
+            lobby.backButton = Choice("Back", teams, topLeft, new Vector2(196f, -922f), new Vector2(232f, 52f),
                 "<  HANGAR", 22f, Color.clear, lobby.idleColor);
-            Label("BackHint", teams, topLeft, new Vector2(426f, -818f), new Vector2(200f, 26f),
+            Label("BackHint", teams, topLeft, new Vector2(426f, -922f), new Vector2(200f, 26f),
                 "or press Esc", 18f, TextAlignmentOptions.Left).color = muted;
 
             // The lobby opens in the hangar.
@@ -338,7 +362,7 @@ namespace Mech.EditorTools
         /// A button: a box that takes clicks, a bold label, and a strip along its bottom edge in a colour that
         /// says what the choice is. A clear strip colour leaves the strip out of sight.
         /// </summary>
-        static Button Choice(string name, Transform parent, Vector2 anchor, Vector2 position, Vector2 size,
+        internal static Button Choice(string name, Transform parent, Vector2 anchor, Vector2 position, Vector2 size,
             string text, float fontSize, Color strip, Color boxColor)
         {
             Image box = Panel(name, parent, anchor, position, size, boxColor);

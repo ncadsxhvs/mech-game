@@ -493,7 +493,9 @@ namespace Mech.Tests
             // Every button on both pages clicks.
             Assert.IsNotNull(_lobby.clickSound);
             Assert.IsNotNull(_lobby.uiAudio);
-            Assert.IsTrue(_lobby.uiAudio.loop, "The hangar music stops after one play");
+            var music = GameObject.Find("Music").GetComponent<AudioSource>();
+            Assert.IsTrue(music.loop, "The hangar music stops after one play");
+            Assert.AreNotSame(music, _lobby.uiAudio, "The clicks would be as loud as the music slider says");
 
             Click(_lobby.launchButton);
             yield return Until(() => SceneManager.GetActiveScene().name == "MechDesert", 10f,
@@ -504,6 +506,47 @@ namespace Mech.Tests
             Assert.IsNotNull(player);
             player.GetComponent<MechInput>().readFromDevices = false;
             Assert.IsNotNull(GameObject.Find("Desert"));
+        }
+
+        [UnityTest]
+        public IEnumerator MatchLength_IsPickedSavedAndCarriedIntoTheBattle()
+        {
+            Click(_lobby.teamsButton);
+            yield return null;
+            Assert.AreEqual(MechMatchLengths.All.Length, _lobby.lengthButtons.Length);
+            Assert.AreEqual("match.standard", _lobby.Teams.length);
+            Assert.AreEqual(_lobby.selectedColor, _lobby.lengthButtons[1].image.color);
+            StringAssert.Contains("First to 10 wins, or whoever leads after 5:00", _lobby.detailBody.text);
+            AssertEverythingFits();
+
+            Click(_lobby.lengthButtons[0]);
+            yield return null;
+            Assert.AreEqual("match.quick", _lobby.Teams.length);
+            Assert.AreEqual(_lobby.selectedColor, _lobby.lengthButtons[0].image.color);
+            Assert.AreEqual(_lobby.idleColor, _lobby.lengthButtons[1].image.color, "Only one length is picked");
+            StringAssert.Contains("First to 5 wins, or whoever leads after 3:00", _lobby.detailBody.text);
+            Assert.AreEqual("match.quick", MechSession.LoadSavedTeams().length, "The pick should be remembered");
+            AssertEverythingFits();
+
+            // With nobody to fight there is nothing to win.
+            Click(_lobby.redSeats[0]);
+            yield return null;
+            StringAssert.Contains("Practice has no clock and no winner", _lobby.detailBody.text);
+            AssertEverythingFits();
+            Click(_lobby.redSeats[0]);
+
+            Click(_lobby.launchButton);
+            yield return Until(() => SceneManager.GetActiveScene().name == "MechPrototype", 10f,
+                "Launch did not load the battle");
+            yield return null;
+            yield return null;
+            GameObject.Find("PlayerMech").GetComponent<MechInput>().readFromDevices = false;
+            var match = UnityEngine.Object.FindAnyObjectByType<MechMatch>();
+            Assert.AreEqual(5, match.scoreLimit);
+            Assert.AreEqual(180f, match.timeLimit);
+            var teamHud = UnityEngine.Object.FindAnyObjectByType<TeamHud>();
+            Assert.AreEqual("FIRST TO 5", teamHud.goal.text);
+            CollectionAssert.Contains(new[] { "3:00", "2:59" }, teamHud.clock.text);
         }
 
         [UnityTest]
