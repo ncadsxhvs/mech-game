@@ -121,6 +121,20 @@ namespace Mech
             }
         }
 
+        /// <summary>
+        /// What the HUD calls a mech of the fight: the pilot, an ally by its seat or an enemy by its seat.
+        /// Null for anything that has no seat, such as a practice target.
+        /// </summary>
+        public string Callsign(Damageable mech)
+        {
+            if (mech == null) return null;
+            if (mech == player) return MechText.T("YOU");
+            int seat = Array.IndexOf(blueBots, mech);
+            if (seat >= 0) return MechText.F("ALLY {0}", seat + 1);
+            seat = Array.IndexOf(redBots, mech);
+            return seat >= 0 ? MechText.F("ENEMY {0}", seat + 1) : null;
+        }
+
         static int CountPresent(Damageable[] bots)
         {
             int count = 0;

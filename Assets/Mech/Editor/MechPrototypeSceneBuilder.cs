@@ -86,6 +86,20 @@ namespace Mech.EditorTools
 
         public static void Build()
         {
+            // Whatever language the game was last played in, the scenes are written in English.
+            MechText.Forced = MechText.English;
+            try
+            {
+                BuildEverything();
+            }
+            finally
+            {
+                MechText.Forced = null;
+            }
+        }
+
+        static void BuildEverything()
+        {
             Directory.CreateDirectory(MaterialFolder);
             Directory.CreateDirectory(PrefabFolder);
             Directory.CreateDirectory(Path.GetDirectoryName(ScenePath));
@@ -1551,6 +1565,8 @@ namespace Mech.EditorTools
         {
             var label = Rect(name, parent, anchor, position, size).gameObject.AddComponent<TextMeshProUGUI>();
             label.text = text;
+            // Shown in the pilot's language, unless a script takes the label over.
+            label.gameObject.AddComponent<MechLabel>().source = text;
             label.fontSize = fontSize;
             label.alignment = alignment;
             label.color = Color.white;

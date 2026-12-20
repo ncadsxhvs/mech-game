@@ -151,6 +151,12 @@ namespace Mech.EditorTools
                 40f, TextAlignmentOptions.Left);
             title.fontStyle = FontStyles.Bold;
 
+            // Named in both languages, so it can be found by someone who cannot read the one in force.
+            Label("LanguageName", panel, TopLeft, new Vector2(664f, -58f), new Vector2(300f, 34f), "LANGUAGE  语言",
+                20f, TextAlignmentOptions.Right).color = Muted;
+            settings.languageButton = Choice("Language", panel, TopLeft, new Vector2(940f, -58f),
+                new Vector2(200f, 48f), MechText.OwnName(MechText.English), 22f, Color.clear, Idle);
+
             string[] tabs = { "GRAPHICS", "AUDIO", "CONTROLS" };
             settings.tabButtons = new Button[tabs.Length];
             settings.tabPages = new GameObject[tabs.Length];

@@ -60,6 +60,9 @@ namespace Mech
         /// <summary>The profile in use. Null before the first one is applied.</summary>
         public MechTypeProfile Profile { get; private set; }
 
+        /// <summary>The type a destroyed mech was asked to come back as. None when it comes back as it was.</summary>
+        public MechType PendingType => _pending;
+
         public event Action<MechType> Changed;
 
         Damageable _damageable;

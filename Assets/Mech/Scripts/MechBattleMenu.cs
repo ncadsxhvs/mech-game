@@ -152,22 +152,22 @@ namespace Mech
 
             Stop(false);
             MechMatch.Outcome outcome = match.Result;
-            resultTitle.text = outcome == MechMatch.Outcome.BlueWins ? "VICTORY"
+            resultTitle.text = MechText.T(outcome == MechMatch.Outcome.BlueWins ? "VICTORY"
                 : outcome == MechMatch.Outcome.RedWins ? "DEFEAT"
-                : "DRAW";
+                : "DRAW");
             resultTitle.color = outcome == MechMatch.Outcome.BlueWins ? winColor
                 : outcome == MechMatch.Outcome.RedWins ? loseColor
                 : drawColor;
             resultScore.text = $"{match.BlueScore}  -  {match.RedScore}";
             resultDetail.text = !match.EndedOnTime
                 ? outcome == MechMatch.Outcome.BlueWins
-                    ? $"Your team was first to {match.scoreLimit}."
-                    : $"The red team was first to {match.scoreLimit}."
-                : outcome == MechMatch.Outcome.Draw
+                    ? MechText.F("Your team was first to {0}.", match.scoreLimit)
+                    : MechText.F("The red team was first to {0}.", match.scoreLimit)
+                : MechText.T(outcome == MechMatch.Outcome.Draw
                     ? "Time ran out with the teams level."
                     : outcome == MechMatch.Outcome.BlueWins
                         ? "Time ran out with your team in front."
-                        : "Time ran out with the red team in front.";
+                        : "Time ran out with the red team in front.");
             resultPanel.SetActive(true);
         }
 

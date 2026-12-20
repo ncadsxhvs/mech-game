@@ -47,6 +47,12 @@ namespace Mech
             if (clock != null) _clockColor = clock.color;
         }
 
+        void OnEnable() => MechSettings.Changed += Forget;
+        void OnDisable() => MechSettings.Changed -= Forget;
+
+        /// <summary>The language may have changed, so what is in words is written again.</summary>
+        void Forget() => _shownSizes = _shownGoal = int.MinValue;
+
         void LateUpdate()
         {
             if (match == null) return;
@@ -74,7 +80,7 @@ namespace Mech
             int key = blue * 10 + red;
             if (key == _shownSizes) return;
             _shownSizes = key;
-            if (sizes != null) sizes.text = $"{blue} VS {red}";
+            if (sizes != null) sizes.text = MechText.F("{0} VS {1}", blue, red);
         }
 
         void ShowClock()
@@ -96,7 +102,7 @@ namespace Mech
             if (limit == _shownGoal) return;
             _shownGoal = limit;
             if (goal == null) return;
-            goal.text = limit < 0 ? "PRACTICE" : limit == 0 ? string.Empty : $"FIRST TO {limit}";
+            goal.text = limit < 0 ? MechText.T("PRACTICE") : limit == 0 ? string.Empty : MechText.F("FIRST TO {0}", limit);
             // With no clock beside it, the word sits in the middle of the strip.
             if (!_goalPlaced) _goalHome = goal.rectTransform.anchoredPosition;
             _goalPlaced = true;
