@@ -109,6 +109,11 @@ namespace Mech.EditorTools
             // Prefabs are assembled inside the new scene so the scene the user had open is never touched.
             Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
 
+            // Every picture the interface needs is made before any mech stands in a scene: importing an asset
+            // makes the editor go over the open scene, and that undoes what was wired up on the mechs in it.
+            MechIconBuilder.Reset();
+            MechIconBuilder.Disc();
+            MechIconBuilder.Ring();
             var materials = new Materials();
             GameObject impactPrefab = BuildImpactPrefab("Impact", materials.impact, sound: Sound("Hit_Shot"), volume: 0.45f);
             var heavy = new HeavyShots
@@ -157,10 +162,18 @@ namespace Mech.EditorTools
         {
             if (desert) MechDesertBuilder.Build();
             else MechCityBuilder.Build();
+            // The map from above, before anything that is not part of it stands on it.
+            MechMap map = MechMaps.All[desert ? 1 : 0];
+            Sprite mapPicture = desert
+                ? MechIconBuilder.MapPicture(map.picture, MechCityBuilder.HalfSize, 0.9f, 1f)
+                : MechIconBuilder.MapPicture(map.picture, MechCityBuilder.HalfSize, 0.5f, 1.5f);
+            UnityEngine.Rendering.VolumeProfile look = MechAtmosphere.Profile(desert ? "Look_DuneSea" : "Look_NeonCity",
+                desert ? MechAtmosphere.DesertDay : MechAtmosphere.NeonNight);
             BuildMusic("Music_Exciting", 0.22f);
 
             GameObject player = PlaceMech(playerPrefab, new Vector3(0f, 0.05f, -25f), 0f);
             MechCamera cameraRig = BuildCamera(player);
+            MechAtmosphere.Attach(cameraRig.GetComponent<Camera>(), look);
             WirePlayer(player, cameraRig);
             // The team fight, three seats a side. The pilot has the first blue seat. Every other seat is a bot
             // that stands ready in the scene: only the first red one is in the fight unless the lobby asks for
@@ -185,7 +198,7 @@ namespace Mech.EditorTools
                     "skin.navy", "body.seraph", 5555, false),
             };
             BuildDummies(materials, desert);
-            BuildHud(player, cameraRig, match);
+            BuildHud(player, cameraRig, match, mapPicture);
             MechShellBuilder.BuildBattleMenu(match, player.GetComponent<MechInput>());
 
             EditorSceneManager.SaveScene(scene, path);
@@ -1140,6 +1153,10 @@ namespace Mech.EditorTools
             kit.startingType = StartingType;
             // Everything a pilot can put in a slot in the lobby, whatever the mech's type.
             kit.arsenal = new[] { Rifle(8f), longSword, shortSword, sniper, bazooka, jammer, chainBlade };
+            // Every weapon gets a picture of its own model, wherever it is listed.
+            MechIconBuilder.WeaponIcons(kit.arsenal);
+            foreach (MechTypeProfile profile in profiles) MechIconBuilder.WeaponIcons(profile.slots);
+            MechIconBuilder.WeaponIcons(weapons.slots);
             kit.special = special;
             special.kit = kit;
             special.move = starting.special;
@@ -1383,7 +1400,7 @@ namespace Mech.EditorTools
 
         // ---- HUD ----
 
-        static void BuildHud(GameObject player, MechCamera cameraRig, MechMatch match)
+        static void BuildHud(GameObject player, MechCamera cameraRig, MechMatch match, Sprite mapPicture)
         {
             var canvasObject = new GameObject("HUD", typeof(RectTransform));
             var canvas = canvasObject.AddComponent<Canvas>();
@@ -1591,6 +1608,7 @@ namespace Mech.EditorTools
             hud.weaponSlotBoxes = new Image[slots.Length];
             hud.weaponSlotNumbers = new TMP_Text[slots.Length];
             hud.weaponSlotColours = new Image[slots.Length];
+            hud.weaponSlotIcons = new Image[slots.Length];
             const float BoxWidth = 52f;
             const float BoxGap = 5f;
             for (int i = 0; i < slots.Length; i++)
@@ -1599,8 +1617,18 @@ namespace Mech.EditorTools
                 Image box = Panel($"WeaponSlot{i + 1}", root, bottomRight, new Vector2(x, 172f),
                     new Vector2(BoxWidth, 44f), hud.slotColor);
                 hud.weaponSlotBoxes[i] = box;
-                hud.weaponSlotNumbers[i] = Label("Key", box.transform, centre, new Vector2(0f, 3f),
-                    new Vector2(BoxWidth, 32f), (i + 1).ToString(), 24f, TextAlignmentOptions.Center);
+                // The picture of the weapon fills the box, and its key sits in the corner.
+                // On a dark plate of its own, so a pale weapon shows in the bright box of the selected slot.
+                Panel("IconPlate", box.transform, centre, new Vector2(0f, 3f), new Vector2(46f, 26f),
+                    new Color(0.04f, 0.06f, 0.1f, 0.85f));
+                hud.weaponSlotIcons[i] = Panel("Icon", box.transform, centre, new Vector2(2f, 2f),
+                    new Vector2(40f, 20f), Color.white);
+                hud.weaponSlotIcons[i].sprite = slots[i].icon;
+                hud.weaponSlotIcons[i].preserveAspect = true;
+                hud.weaponSlotIcons[i].enabled = slots[i].icon != null;
+                hud.weaponSlotNumbers[i] = Label("Key", box.transform, new Vector2(0f, 1f), new Vector2(9f, -9f),
+                    new Vector2(16f, 16f), (i + 1).ToString(), 14f, TextAlignmentOptions.Center);
+                hud.weaponSlotNumbers[i].fontStyle = FontStyles.Bold;
                 // Follows the loadout at runtime, which changes with the mech's type.
                 hud.weaponSlotColours[i] = Panel("Colour", box.transform, bottom, new Vector2(0f, 5f),
                     new Vector2(BoxWidth - 12f, 4f), slots[i].color);
@@ -1650,6 +1678,7 @@ namespace Mech.EditorTools
             BuildLegend(root, hud, roster);
             BuildKillFeed(root, match);
             BuildThreats(root, hud, match);
+            BuildRadar(root, hud, player, mapPicture);
             BuildHitConfirm(root, hud);
             BuildAlerts(root, hud);
 
@@ -1683,6 +1712,53 @@ namespace Mech.EditorTools
         /// The pilot's team, top left: a row per ally with its callsign, its type and its armour. It shows
         /// what the tags over the allies show, for the allies that are out of the picture too.
         /// </summary>
+        static void BuildRadar(Transform root, MechHud hud, GameObject player, Sprite mapPicture)
+        {
+            const float Radius = 88f;
+            var bottomLeft = new Vector2(0f, 0f);
+            var centre = new Vector2(0.5f, 0.5f);
+            Sprite disc = MechIconBuilder.Disc();
+
+            // Above the armour gauge. The face is a disc, and what is on it is cut to that disc.
+            Image face = Panel("Radar", root, bottomLeft, new Vector2(140f, 274f), Vector2.one * Radius * 2f,
+                new Color(0.03f, 0.05f, 0.09f, 1f));
+            face.sprite = disc;
+            var mask = face.gameObject.AddComponent<Mask>();
+            mask.showMaskGraphic = true;
+
+            RectTransform turn = Rect("Turn", face.transform, centre, Vector2.zero, Vector2.zero);
+            Image map = Panel("Map", turn, centre, Vector2.zero, Vector2.one * 100f, new Color(1f, 1f, 1f, 0.85f));
+            map.sprite = mapPicture;
+            map.enabled = mapPicture != null;
+
+            // Range rings, which do not turn or move.
+            Sprite ring = MechIconBuilder.Ring();
+            Image half = Panel("RingHalf", face.transform, centre, Vector2.zero, Vector2.one * Radius, new Color(1f, 1f, 1f, 0.18f));
+            half.sprite = ring;
+
+            Image dot = Panel("DotTemplate", turn, centre, Vector2.zero, Vector2.one * 12f, Color.white);
+            dot.sprite = disc;
+            dot.gameObject.SetActive(false);
+
+            // The pilot's own mech: a pointer in the middle that always points up, the way the camera looks.
+            Image self = Panel("Self", root, bottomLeft, new Vector2(140f, 274f), new Vector2(10f, 10f), Color.white);
+            self.sprite = disc;
+            Panel("SelfNose", root, bottomLeft, new Vector2(140f, 283f), new Vector2(4f, 10f), Color.white);
+
+            Image rim = Panel("RadarRim", root, bottomLeft, new Vector2(140f, 274f), Vector2.one * (Radius * 2f + 6f),
+                new Color(0.55f, 0.8f, 1f, 0.9f));
+            rim.sprite = ring;
+
+            var radar = root.gameObject.AddComponent<MechRadar>();
+            radar.player = player.GetComponent<Damageable>();
+            radar.view = hud.worldCamera.transform;
+            radar.turn = turn;
+            radar.map = (RectTransform)map.transform;
+            radar.dotTemplate = dot;
+            radar.mapHalfSize = MechCityBuilder.HalfSize;
+            radar.radius = Radius;
+        }
+
         static void BuildRoster(Transform root, MechMatch match, out GameObject rosterRoot)
         {
             var topLeft = new Vector2(0f, 1f);

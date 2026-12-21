@@ -1,0 +1,226 @@
+using System.IO;
+using UnityEditor;
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
+using Create = Mech.EditorTools.MechPrototypeSceneBuilder.Materials;
+
+namespace Mech.EditorTools
+{
+    /// <summary>
+    /// The look of the finished picture: the glow around bright lights, the grade of the colours and the dark
+    /// corners, and the weather that drifts through a scene. One call per scene.
+    /// </summary>
+    internal static class MechAtmosphere
+    {
+        const string Folder = "Assets/Mech/Settings";
+        const string TextureFolder = "Assets/Mech/Textures";
+        const string ParticleShader = "Universal Render Pipeline/Particles/Unlit";
+
+        /// <summary>How one scene is graded.</summary>
+        public struct Grade
+        {
+            /// <summary>How strongly bright things glow, and how bright they have to be to do so.</summary>
+            public float bloom, bloomThreshold;
+            public float exposure, contrast, saturation;
+            public Color tint;
+            public float vignette;
+        }
+
+        public static readonly Grade NeonNight = new Grade
+        {
+            bloom = 0.8f, bloomThreshold = 1.05f, exposure = 0.45f, contrast = 4f, saturation = 10f,
+            tint = new Color(0.95f, 0.97f, 1f), vignette = 0.22f,
+        };
+
+        public static readonly Grade DesertDay = new Grade
+        {
+            bloom = 0.35f, bloomThreshold = 1.2f, exposure = 0f, contrast = 10f, saturation = 6f,
+            tint = new Color(1f, 0.97f, 0.92f), vignette = 0.2f,
+        };
+
+        public static readonly Grade Hangar = new Grade
+        {
+            bloom = 0.6f, bloomThreshold = 1.1f, exposure = 0f, contrast = 8f, saturation = 4f,
+            tint = Color.white, vignette = 0.32f,
+        };
+
+        /// <summary>
+        /// Grades what a camera sees. The settings are saved as an asset per scene, and a volume in the scene
+        /// applies them everywhere.
+        /// </summary>
+        public static void Apply(Camera camera, string name, Grade grade) => Attach(camera, Profile(name, grade));
+
+        /// <summary>
+        /// Saves the settings of a grade as an asset. Creating an asset makes the editor go over the scene
+        /// being built, which undoes what was set on the mechs placed in it, so a scene that holds mechs asks
+        /// for its profile before it places them and attaches it afterwards.
+        /// </summary>
+        public static VolumeProfile Profile(string name, Grade grade)
+        {
+            Directory.CreateDirectory(Folder);
+            string path = $"{Folder}/{name}.asset";
+            AssetDatabase.DeleteAsset(path);
+            var profile = ScriptableObject.CreateInstance<VolumeProfile>();
+            AssetDatabase.CreateAsset(profile, path);
+
+            var bloom = Add<Bloom>(profile);
+            bloom.intensity.Override(grade.bloom);
+            bloom.threshold.Override(grade.bloomThreshold);
+            bloom.scatter.Override(0.72f);
+
+            // Neutral keeps the colours the scenes were painted in. It only rolls off what is brighter than white.
+            Add<Tonemapping>(profile).mode.Override(TonemappingMode.Neutral);
+
+            var colours = Add<ColorAdjustments>(profile);
+            colours.postExposure.Override(grade.exposure);
+            colours.contrast.Override(grade.contrast);
+            colours.saturation.Override(grade.saturation);
+            colours.colorFilter.Override(grade.tint);
+
+            var vignette = Add<Vignette>(profile);
+            vignette.intensity.Override(grade.vignette);
+            vignette.smoothness.Override(0.45f);
+
+            EditorUtility.SetDirty(profile);
+            AssetDatabase.SaveAssets();
+            return profile;
+        }
+
+        /// <summary>Puts a saved grade to work in the open scene, on one camera.</summary>
+        public static void Attach(Camera camera, VolumeProfile profile)
+        {
+
+            var volume = new GameObject("PostProcessing").AddComponent<Volume>();
+            volume.isGlobal = true;
+            volume.sharedProfile = profile;
+
+            UniversalAdditionalCameraData data = camera.GetUniversalAdditionalCameraData();
+            data.renderPostProcessing = true;
+            data.antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing;
+            camera.allowHDR = true;
+        }
+
+        static T Add<T>(VolumeProfile profile) where T : VolumeComponent
+        {
+            T component = profile.Add<T>(true);
+            component.name = typeof(T).Name;
+            component.hideFlags = HideFlags.HideInInspector | HideFlags.HideInHierarchy;
+            AssetDatabase.AddObjectToAsset(component, profile);
+            return component;
+        }
+
+        /// <summary>A round, soft-edged dot. Smoke, steam and raindrops are all drawn with it.</summary>
+        public static Texture2D SoftDot()
+        {
+            const int Size = 64;
+            var pixels = new Color[Size * Size];
+            for (int y = 0; y < Size; y++)
+            for (int x = 0; x < Size; x++)
+            {
+                float dx = (x + 0.5f) / Size * 2f - 1f, dy = (y + 0.5f) / Size * 2f - 1f;
+                float edge = Mathf.Clamp01(1f - Mathf.Sqrt(dx * dx + dy * dy));
+                pixels[y * Size + x] = new Color(1f, 1f, 1f, edge * edge * (3f - 2f * edge));
+            }
+
+            Texture2D dot = MechCityBuilder.SaveTexture("SoftDot", pixels, Size, Size);
+            var importer = (TextureImporter)AssetImporter.GetAtPath($"{TextureFolder}/SoftDot.png");
+            importer.wrapMode = TextureWrapMode.Clamp;
+            importer.alphaIsTransparency = true;
+            importer.SaveAndReimport();
+            return dot;
+        }
+
+        static Material Particles(string name, Color color, Texture2D dot) => Create.Create(name, ParticleShader, color, m =>
+        {
+            Create.MakeFading(m);
+            m.SetTexture("_BaseMap", dot);
+        });
+
+        /// <summary>
+        /// Thin rain around the camera. It falls in a box that follows whoever is watching, so the whole map
+        /// rains for the price of one small shower.
+        /// </summary>
+        public static void Rain(Transform parent, Texture2D dot)
+        {
+            var rain = new GameObject("Rain", typeof(ParticleSystem));
+            rain.transform.SetParent(parent, false);
+            rain.AddComponent<MechFollowView>().offset = new Vector3(0f, 14f, 0f);
+
+            var system = rain.GetComponent<ParticleSystem>();
+            ParticleSystem.MainModule main = system.main;
+            main.loop = true;
+            main.prewarm = true;
+            main.startLifetime = 0.75f;
+            main.startSpeed = 26f;
+            main.startSize = new ParticleSystem.MinMaxCurve(0.035f, 0.055f);
+            main.startColor = new Color(0.75f, 0.83f, 1f, 0.55f);
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.maxParticles = 1400;
+            main.gravityModifier = 0f;
+
+            ParticleSystem.EmissionModule emission = system.emission;
+            emission.rateOverTime = 1800f;
+
+            ParticleSystem.ShapeModule shape = system.shape;
+            shape.shapeType = ParticleSystemShapeType.Box;
+            shape.scale = new Vector3(26f, 26f, 0.1f);
+            // Straight down, with a slant from the wind.
+            shape.rotation = new Vector3(90f, 0f, 0f);
+            rain.transform.rotation = Quaternion.Euler(0f, 0f, 7f);
+
+            var renderer = rain.GetComponent<ParticleSystemRenderer>();
+            renderer.renderMode = ParticleSystemRenderMode.Stretch;
+            renderer.lengthScale = 9f;
+            renderer.velocityScale = 0f;
+            renderer.sharedMaterial = Particles("Rain", Color.white, dot);
+            renderer.shadowCastingMode = ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+        }
+
+        /// <summary>Steam that rises from a grate in the street and takes the colour of the lights around it.</summary>
+        public static void Steam(Transform parent, Vector3 position, Texture2D dot)
+        {
+            var steam = new GameObject("Steam", typeof(ParticleSystem));
+            steam.transform.SetParent(parent, false);
+            steam.transform.SetPositionAndRotation(position, Quaternion.Euler(-90f, 0f, 0f));
+
+            var system = steam.GetComponent<ParticleSystem>();
+            ParticleSystem.MainModule main = system.main;
+            main.loop = true;
+            main.prewarm = true;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(3f, 4.5f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(0.5f, 0.9f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.5f, 0.9f);
+            main.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
+            main.startColor = new Color(0.75f, 0.78f, 0.9f, 0.16f);
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.maxParticles = 40;
+
+            ParticleSystem.EmissionModule emission = system.emission;
+            emission.rateOverTime = 7f;
+
+            ParticleSystem.ShapeModule shape = system.shape;
+            shape.shapeType = ParticleSystemShapeType.Cone;
+            shape.angle = 9f;
+            shape.radius = 0.18f;
+
+            ParticleSystem.SizeOverLifetimeModule size = system.sizeOverLifetime;
+            size.enabled = true;
+            size.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0f, 0.5f, 1f, 2.6f));
+
+            ParticleSystem.ColorOverLifetimeModule fade = system.colorOverLifetime;
+            fade.enabled = true;
+            var gradient = new Gradient();
+            gradient.SetKeys(
+                new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+                new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(1f, 0.15f), new GradientAlphaKey(0f, 1f) });
+            fade.color = gradient;
+
+            var renderer = steam.GetComponent<ParticleSystemRenderer>();
+            renderer.sharedMaterial = Particles("Steam", Color.white, dot);
+            renderer.shadowCastingMode = ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+        }
+    }
+}

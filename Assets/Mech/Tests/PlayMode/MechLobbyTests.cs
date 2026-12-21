@@ -496,6 +496,9 @@ namespace Mech.Tests
             Assert.AreEqual("map.city", _lobby.Teams.map);
             Assert.AreEqual(_lobby.selectedColor, _lobby.mapButtons[0].image.color);
             StringAssert.Contains("Neon City", _lobby.detailBody.text);
+            Sprite cityPicture = _lobby.mapPreview.sprite;
+            Assert.IsNotNull(cityPicture, "The picked map has no picture");
+            Assert.IsTrue(_lobby.mapPreview.isActiveAndEnabled);
 
             Click(_lobby.mapButtons[1]);
             yield return null;
@@ -503,6 +506,8 @@ namespace Mech.Tests
             Assert.AreEqual(_lobby.selectedColor, _lobby.mapButtons[1].image.color);
             Assert.AreEqual(_lobby.idleColor, _lobby.mapButtons[0].image.color, "Only one map is picked");
             StringAssert.Contains("Dune Sea", _lobby.detailBody.text);
+            Assert.IsNotNull(_lobby.mapPreview.sprite);
+            Assert.AreNotSame(cityPicture, _lobby.mapPreview.sprite, "The picture should follow the picked map");
             AssertEverythingFits();
             Assert.AreEqual("map.desert", MechSession.LoadSavedTeams().map, "The pick should be remembered");
 

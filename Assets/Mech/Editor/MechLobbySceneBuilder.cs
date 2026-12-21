@@ -51,6 +51,7 @@ namespace Mech.EditorTools
             camera.clearFlags = CameraClearFlags.SolidColor;
             camera.backgroundColor = dark;
             camera.fieldOfView = 40f;
+            MechAtmosphere.Apply(camera, "Look_Lobby", MechAtmosphere.Hangar);
             cameraObject.AddComponent<AudioListener>();
             // Off to one side of the mech, so the mech stands right of the middle, between the menu and the
             // details. The camera looks down the -z axis, so its right is the world's -x.
@@ -224,6 +225,7 @@ namespace Mech.EditorTools
             lobby.slotPlates = new Button[slots];
             lobby.slotNames = new TMP_Text[slots];
             lobby.slotColours = new Image[slots];
+            lobby.slotIcons = new Image[slots];
             for (int i = 0; i < slots; i++)
             {
                 float y = -536f - i * 56f;
@@ -237,6 +239,14 @@ namespace Mech.EditorTools
                     new Vector2(56f, 48f), ">", 28f, Color.clear, lobby.idleColor);
                 lobby.slotNames[i] = lobby.slotPlates[i].GetComponentInChildren<TMP_Text>();
                 lobby.slotColours[i] = lobby.slotPlates[i].transform.Find("Colour").GetComponent<Image>();
+                // The picture of the weapon, at the left end of its plate.
+                // On a dark plate of its own, so a pale weapon shows on the bright plate of the picked slot.
+                Panel("IconPlate", lobby.slotPlates[i].transform, new Vector2(0f, 0.5f), new Vector2(50f, 2f),
+                    new Vector2(84f, 34f), new Color(0.04f, 0.06f, 0.1f, 0.85f));
+                lobby.slotIcons[i] = Panel("Icon", lobby.slotPlates[i].transform, new Vector2(0f, 0.5f),
+                    new Vector2(50f, 2f), new Vector2(72f, 30f), Color.white);
+                lobby.slotIcons[i].preserveAspect = true;
+                lobby.slotIcons[i].enabled = false;
             }
 
             // Special move.
@@ -409,6 +419,15 @@ namespace Mech.EditorTools
                     new Vector2(80f + mapWidth * 0.5f + i * (mapWidth + 12f), -722f), new Vector2(mapWidth, 52f),
                     MechMaps.All[i].name.ToUpperInvariant(), 22f, Color.clear, lobby.idleColor);
             }
+
+            // The picked map from above, in a frame on the right, where the hangar page has its triangle.
+            Panel("MapPreviewFrame", teams, topRight, new Vector2(-260f, -724f), new Vector2(308f, 308f),
+                new Color(0.55f, 0.8f, 1f, 0.9f));
+            lobby.mapPreview = Panel("MapPreview", teams, topRight, new Vector2(-260f, -724f), new Vector2(300f, 300f), Color.white);
+            lobby.mapPictures = new Sprite[MechMaps.All.Length];
+            for (int i = 0; i < MechMaps.All.Length; i++)
+                lobby.mapPictures[i] = MechIconBuilder.Load(MechMaps.All[i].picture);
+            lobby.mapPreview.sprite = lobby.mapPictures[0];
 
             // How long the fight is: one button per length.
             TeamHeading("LengthLabel", "MATCH", -774f);
