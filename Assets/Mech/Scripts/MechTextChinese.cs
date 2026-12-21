@@ -304,6 +304,26 @@ namespace Mech
             ["Repairs {0:0}% of your full armor at once"] = "立刻修复满装甲的 {0:0}%",
             ["Only one kind of item can be carried. Use it with {0}."] = "只能带一种道具。按 {0} 使用。",
 
+            // ---- Main screen ----
+            ["SEASON PASS"] = "赛季手册",
+            ["STORE"] = "商城",
+            ["SUPPLY"] = "军需",
+            ["CREDITS"] = "点数",
+            ["MODIFY"] = "改装",
+            ["EXCHANGE"] = "交易所",
+            ["SELECTED MECH"] = "当前机体",
+            ["WEAPON"] = "武器",
+            ["DAILY MISSIONS"] = "每日任务",
+            ["{0} / {1} done"] = "已完成 {0} / {1}",
+            ["{0} / {1}"] = "{0} / {1}",
+            ["+{0}"] = "+{0}",
+            ["New missions in {0} h {1} min"] = "{0} 小时 {1} 分钟后刷新",
+            ["Fight 2 battles"] = "参加 2 场战斗",
+            ["Destroy 5 enemy mechs"] = "击毁 5 台敌方机体",
+            ["Win a battle"] = "赢得 1 场战斗",
+            ["Not open yet"] = "暂未开放",
+            ["Drag the mech to turn it"] = "按住机体拖动可旋转",
+
             // ---- Maps ----
             ["Neon City"] = "霓虹都市",
             ["Dune Sea"] = "沙海",

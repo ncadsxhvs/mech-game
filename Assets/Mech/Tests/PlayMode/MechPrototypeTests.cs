@@ -57,6 +57,7 @@ namespace Mech.Tests
         [TearDown]
         public void TearDown()
         {
+            Time.captureFramerate = 0;
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
         }
@@ -273,8 +274,8 @@ namespace Mech.Tests
         public IEnumerator Rifle_LocksTheTargetAheadAndDamagesIt()
         {
             Damageable centre = Dummy("TargetDummy_Center");
-            yield return Until(() => _targeting.Current != null, LockTimeout, "No target was locked");
-            Assert.AreSame(centre, _targeting.Current, "The dummy straight ahead should be the automatic lock");
+            yield return LongPressAutoLock();
+            Assert.AreSame(centre, _targeting.Current, "Holding the auto lock button should lock the dummy straight ahead");
 
             WeaponSlot rifle = _weapons.slots[Rifle];
             _input.FireHeld = true;
@@ -322,6 +323,11 @@ namespace Mech.Tests
             Assert.IsFalse(_weapons.slots[Rifle].carried.activeInHierarchy, "The rifle should be put away");
             yield return null;
             Assert.AreEqual($"{sniper.magazineSize} / {sniper.magazineSize}", hud.ammoText.text);
+            Assert.AreEqual(sniper.name.ToUpperInvariant(), hud.weaponName.text, "The HUD should name the weapon in use");
+            Canvas.ForceUpdateCanvases();
+            Assert.IsFalse(RectTransformUtility.RectangleContainsScreenPoint(hud.ammoText.rectTransform,
+                    RectTransformUtility.WorldToScreenPoint(null, hud.weaponName.rectTransform.position)),
+                "The name and the ammo counter should not share a place");
 
             _input.FireHeld = true;
             yield return Until(() => b.Health < b.maxHealth, 1f, "The sniper shot never hit the locked target");
@@ -393,8 +399,9 @@ namespace Mech.Tests
         [UnityTest]
         public IEnumerator LockButton_CyclesToAnotherTarget()
         {
-            yield return Until(() => _targeting.Current != null, LockTimeout, "No target was locked");
+            yield return LongPressAutoLock();
             Damageable first = _targeting.Current;
+            Assert.IsNotNull(first, "No target was locked");
 
             _input.QueueLock();
             yield return null;
@@ -506,17 +513,43 @@ namespace Mech.Tests
         }
 
         [UnityTest]
-        public IEnumerator AutoLock_TakesASecondWhileTheAimPointStaysOnScreen()
+        public IEnumerator LeftAlone_ThePilotsMechTracksAndLocksNothing()
         {
-            Damageable centre = Dummy("TargetDummy_Center");
+            var hud = GameObject.Find("HUD").GetComponent<MechHud>();
+            Assert.IsFalse(_targeting.passive, "Only bots pick targets up by themselves");
+
+            // A dummy stands straight ahead, under the aim point, for well over the lock-on time.
+            yield return new WaitForSeconds(_targeting.lockOnSeconds + 0.5f);
+            Assert.IsNull(_targeting.Candidate, "Nothing should be tracked while the pilot does nothing");
+            Assert.IsNull(_targeting.Current);
+            Assert.IsFalse(hud.lockReticle.gameObject.activeInHierarchy, "No lock frame without a target");
+
+            // Looking around and attacking do not pick a target up either.
+            _input.LookDelta = new Vector2(3f, 0f);
+            _input.FireHeld = true;
+            yield return new WaitForSeconds(0.5f);
+            _input.LookDelta = Vector2.zero;
+            _input.FireHeld = false;
+            Assert.IsNull(_targeting.Candidate, "Aiming and firing must not lock on");
+
+            // A lock that was asked for and then lost is not replaced by another.
+            yield return LongPressAutoLock();
+            Damageable locked = _targeting.Current;
+            Assert.IsNotNull(locked, "Holding the auto lock button should still lock");
+            locked.ApplyDamage(new DamageInfo { amount = locked.maxHealth * 2f, direction = Vector3.forward });
+            yield return new WaitForSeconds(_targeting.lockOnSeconds + 0.3f);
+            Assert.IsNull(_targeting.Candidate, "Losing the target must not start tracking another");
+        }
+
+        [UnityTest]
+        public IEnumerator LockButton_TakesASecondToLockWhatItPicked()
+        {
             var hud = GameObject.Find("HUD").GetComponent<MechHud>();
 
-            // Restart tracking so the lock is timed from a known moment.
-            _targeting.enabled = false;
-            yield return null;
-            _targeting.enabled = true;
+            _input.QueueLock();
             float started = Time.time;
-            yield return Until(() => _targeting.Candidate == centre, 0.5f, "The dummy ahead was never tracked");
+            yield return Until(() => _targeting.Candidate != null, 0.5f, "The lock button picked nothing");
+            Damageable centre = _targeting.Candidate;
 
             yield return new WaitForSeconds(0.5f);
             Assert.IsNull(_targeting.Current, "The lock completed in half the lock-on time");
@@ -539,7 +572,8 @@ namespace Mech.Tests
         {
             Damageable centre = Dummy("TargetDummy_Center");
             _controller.Teleport(new Vector3(0f, 0.05f, -8f), Quaternion.identity);
-            yield return Until(() => _targeting.Current == centre, LockTimeout, "The centre dummy was not locked");
+            yield return LongPressAutoLock();
+            Assert.AreSame(centre, _targeting.Current, "The centre dummy was not locked");
             yield return SelectWeapon(LongSword);
 
             float expected = centre.maxHealth;
@@ -697,6 +731,9 @@ namespace Mech.Tests
             float arm = Vector3.Distance(rig.armR.position, rig.elbowR.position) +
                         Vector3.Distance(rig.elbowR.position, rig.handR.position);
 
+            // The blade is looked at every sixtieth of a second, however slowly this machine draws: a slow
+            // frame in the middle of the stroke would otherwise skip the moment the tip is straight ahead.
+            Time.captureFramerate = 60;
             _input.QueueMelee();
             yield return Until(() => _weapons.IsSwinging, 1f, "The swing never started");
             bool drawnBack = false, ahead = false, streak = false;
@@ -721,6 +758,8 @@ namespace Mech.Tests
                 lastSide = tip.x;
                 yield return null;
             }
+
+            Time.captureFramerate = 0;
 
             Assert.IsTrue(drawnBack, "The blade should be drawn back over the right shoulder first");
             Assert.IsTrue(ahead, "The blade should pass straight ahead of the mech");
@@ -818,7 +857,8 @@ namespace Mech.Tests
             _controller.Teleport(new Vector3(0f, 0.05f, -14f), Quaternion.identity);
             _targeting.lockOnSeconds = 100f;
             yield return SelectWeapon(LongSword);
-            yield return Until(() => _targeting.Candidate == centre, 1f, "The centre dummy was not being tracked");
+            yield return new WaitForSeconds(0.2f);
+            Assert.IsNull(_targeting.Candidate, "Nothing is tracked unless the pilot asks for a lock");
 
             Vector3 start = _player.position;
             float pressedAt = Time.time;
@@ -967,7 +1007,8 @@ namespace Mech.Tests
             var knockdown = centre.GetComponent<Knockdown>();
             Transform visual = knockdown.tilt;
             _controller.Teleport(new Vector3(0f, 0.05f, -8f), Quaternion.identity);
-            yield return Until(() => _targeting.Current == centre, LockTimeout, "The centre dummy was not locked");
+            yield return LongPressAutoLock();
+            Assert.AreSame(centre, _targeting.Current, "The centre dummy was not locked");
             yield return SelectWeapon(LongSword);
 
             for (int hit = 0; hit < 3; hit++)
@@ -1198,7 +1239,8 @@ namespace Mech.Tests
         {
             Damageable centre = Dummy("TargetDummy_Center");
             var dummy = centre.GetComponent<TargetDummy>();
-            yield return Until(() => _targeting.Current == centre, LockTimeout, "The centre dummy was not locked");
+            yield return LongPressAutoLock();
+            Assert.AreSame(centre, _targeting.Current, "The centre dummy was not locked");
 
             centre.ApplyDamage(new DamageInfo { amount = centre.maxHealth, direction = Vector3.forward });
             yield return null;
@@ -1224,7 +1266,8 @@ namespace Mech.Tests
             Assert.AreEqual(0f, special.Charge);
 
             Damageable centre = Dummy("TargetDummy_Center");
-            yield return Until(() => _targeting.Current == centre, LockTimeout, "The centre dummy was not locked");
+            yield return LongPressAutoLock();
+            Assert.AreSame(centre, _targeting.Current, "The centre dummy was not locked");
             _input.FireHeld = true;
             yield return Until(() => centre.Health < centre.maxHealth, 2f, "Shots never damaged the locked target");
             _input.FireHeld = false;

@@ -33,9 +33,12 @@ Details, numbers and known gaps are in `plan.md`.
 | 2026-12-19 | Battle feedback HUD | The controls legend leaves after 10 s (hold H, or see the pause screen); arrows to enemies out of view and bars for where hits come from; a hit cross, a kill line and a kill feed; an ally roster; a respawn screen with the killer and the type to come back as; warnings beside the aim point. | `d9e90d0` |
 | 2026-12-19 | Hangar stat bars and type triangle | Bars compare the picked type or weapon with the best in the game; a triangle lights the picked type, the one it beats and the one that beats it. | `d9e90d0` |
 | 2026-12-19 | Sword held and swung by the body | The beam grows out of a hilt gripped in the fist; three cuts (down from the right shoulder, a rising backhand, an overhead chop) made by chest, shoulder, elbow and wrist, each starting where the last ended; a streak behind the blade; a cut that lands sticks for a moment; the melee special spins the whole mech. | `d9e90d0` |
+| 2026-12-20 | Hangar main screen | The main screen is the mech in a hangar bay: bay doors part, a lift brings the mech up through the deck, and three gantries pull away, once per run and skippable. Store tabs along the top (placeholders), hangar pages along the bottom, and on the left the mech's card, three daily missions that count real battles and pay credits, and PLAY, which goes straight to the teams. Dragging turns the mech all the way round. | `MechHomeBuilder.cs`, `MechHangarIntro.cs`, `MechMenu.cs`, `MechMissions.cs`, `MechMissionTracker.cs`; `1d9ca92` |
+| 2026-12-20 | Lock only on request | The pilot's mech tracks and locks nothing by itself: a lock needs the auto lock button held for 0.3 s, or the lock button. Bots still pick targets up themselves. | `MechTargeting.cs`, `MechInput.cs`; `1d9ca92` |
+| 2026-12-20 | Weapon names on screen | The battle HUD names the weapon in use beside its ammo, and the main screen's mech card names the weapon in the mech's hand. | `MechHud.cs`, `MechMenu.cs`; `1d9ca92` |
 
 ## Verification
 
-- 124 PlayMode tests pass, run from the command line on a copy of the project.
+- 128 PlayMode tests pass, run from the command line on a copy of the project.
 - A macOS build compiles but has not been launched.
 - Nobody has play-tested the game or listened to the audio; all gameplay numbers are first estimates.

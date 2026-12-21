@@ -23,7 +23,7 @@ namespace Mech
         [Tooltip("Lock and hide the cursor while playing. If something takes it away, a click captures it again.")]
         public bool captureCursor = true;
         [Tooltip("How long the auto lock button has to be held before it locks on. A shorter press does nothing.")]
-        public float autoLockHoldSeconds = 0.35f;
+        public float autoLockHoldSeconds = 0.3f;
 
         /// <summary>Movement intent, x = strafe, y = forward, magnitude at most 1.</summary>
         public Vector2 Move { get; set; }

@@ -219,10 +219,25 @@ namespace Mech.Tests
             Click(_menu.quitButton);
             Assert.AreEqual(1, _quitCalls, "Quit did not ask the game to end");
 
+            // Play starts a game with the mech as it is: straight to the teams, and back from there.
             Click(_menu.playButton);
-            yield return Until(() => SceneManager.GetActiveScene().name == "MechLobby", 10f, "Play did not open the hangar");
+            yield return Until(() => SceneManager.GetActiveScene().name == "MechLobby", 10f, "Play did not open the lobby");
             yield return null;
             var lobby = UnityEngine.Object.FindAnyObjectByType<MechLobby>();
+            Assert.IsTrue(lobby.ShowingTeams, "Play should lead straight to the teams");
+            Assert.AreEqual("<  MAIN MENU", Text(lobby.backButton), "The way back from the teams is to the main screen");
+            Click(lobby.backButton);
+            yield return Until(() => SceneManager.GetActiveScene().name == "MechMenu", 10f,
+                "Back from the teams did not return to the main screen");
+            yield return null;
+            FindMenu();
+
+            // Modify opens the page where the mech is rebuilt.
+            Click(_menu.modifyButton);
+            yield return Until(() => SceneManager.GetActiveScene().name == "MechLobby", 10f, "Modify did not open the hangar");
+            yield return null;
+            lobby = UnityEngine.Object.FindAnyObjectByType<MechLobby>();
+            Assert.IsFalse(lobby.ShowingTeams, "Modify should lead to the hangar page");
             Click(lobby.menuButton);
             yield return Until(() => SceneManager.GetActiveScene().name == "MechMenu", 10f,
                 "The hangar's menu button did not go back to the main menu");
@@ -230,10 +245,169 @@ namespace Mech.Tests
 
             // The same round trip on the keyboard: Enter goes in, Esc comes back.
             yield return Tap(Key.Enter);
-            yield return Until(() => SceneManager.GetActiveScene().name == "MechLobby", 10f, "Enter did not open the hangar");
+            yield return Until(() => SceneManager.GetActiveScene().name == "MechLobby", 10f, "Enter did not open the lobby");
             yield return null;
             yield return Tap(Key.Escape);
-            yield return Until(() => SceneManager.GetActiveScene().name == "MechMenu", 10f, "Esc did not leave the hangar");
+            yield return Until(() => SceneManager.GetActiveScene().name == "MechMenu", 10f, "Esc did not leave the lobby");
+        }
+
+        [UnityTest]
+        public IEnumerator Hangar_OpensItsDoorsLiftsTheMechAndPullsTheGantriesAway()
+        {
+            MechHangarIntro.Seen = false;
+            yield return LoadMenu();
+            MechHangarIntro intro = _menu.intro;
+            var mech = _menu.preview.GetComponent<MechController>();
+            CanvasGroup screen = intro.screen;
+
+            // Shut, with the mech down the shaft and nothing on the screen to press.
+            Assert.IsFalse(intro.IsDone, "The bay should open in front of the pilot");
+            Assert.That(intro.doorRight.position.x - intro.doorLeft.position.x, Is.EqualTo(4.4f).Within(0.3f),
+                "The doors should start shut, edge to edge");
+            Assert.Less(mech.transform.position.y, -2f, "The mech should start below the deck");
+            Assert.IsTrue(mech.transform.IsChildOf(intro.lift), "The mech should ride the lift");
+            Assert.IsFalse(mech.enabled, "A mech on show does not move by itself");
+            Assert.Less(screen.alpha, 0.05f, "The screen waits for the bay to open");
+            Assert.IsFalse(screen.interactable);
+            float doorsShut = intro.doorRight.position.x - intro.doorLeft.position.x;
+            Vector3 gantryHeld = intro.gantries[0].position;
+
+            // The doors go first, then the lift, and the gantries only let go once the mech is up.
+            yield return Until(() => mech.transform.position.y > -1f, intro.Length, "The lift never came up");
+            Assert.Greater(intro.doorRight.position.x - intro.doorLeft.position.x, doorsShut + 2f,
+                "The doors should be well apart before the mech arrives");
+            Assert.That(Vector3.Distance(intro.gantries[0].position, gantryHeld), Is.LessThan(0.01f),
+                "The gantries should hold until the mech is up");
+
+            yield return Until(() => intro.IsDone, intro.Length + 2f, "The bay never finished opening");
+            Assert.That(mech.transform.position.y, Is.EqualTo(0.07f).Within(0.05f), "The mech should stand on the deck");
+            Assert.That(Mathf.Abs(mech.transform.position.x), Is.LessThan(0.01f), "The mech should stand in the middle");
+            Assert.Greater(Vector3.Distance(intro.gantries[0].position, gantryHeld), 3f, "The gantries should have pulled away");
+            Assert.AreEqual(1f, screen.alpha, 0.001f, "The screen should be up");
+            Assert.IsTrue(screen.interactable);
+            Assert.IsTrue(mech.GetComponent<MechController>().IsGrounded, "The mech should stand, not hang in the air");
+
+            // Coming back, the bay is already open.
+            yield return LoadMenu();
+            Assert.IsTrue(_menu.intro.IsDone, "The bay opens only once a run");
+        }
+
+        [UnityTest]
+        public IEnumerator Hangar_AKeyCutsTheOpeningShortAndTheMechTurnsWhenDragged()
+        {
+            MechHangarIntro.Seen = false;
+            yield return LoadMenu();
+            Assert.IsFalse(_menu.intro.IsDone);
+
+            // The key that would start a game only opens the bay while it is still shut.
+            yield return Tap(Key.Enter);
+            yield return null;
+            Assert.IsTrue(_menu.intro.IsDone, "A key should cut the opening short");
+            Assert.AreEqual("MechMenu", SceneManager.GetActiveScene().name, "That key must not also start a game");
+
+            // A drag across half the screen turns the mech by half of what a full drag does, all the way round.
+            Transform mech = _menu.turntable;
+            float before = mech.eulerAngles.y;
+            _menu.Turn(Screen.width * 0.5f);
+            Assert.That(Mathf.DeltaAngle(before, mech.eulerAngles.y),
+                Is.EqualTo(Mathf.DeltaAngle(0f, -_menu.turnPerScreenWidth * 0.5f)).Within(0.5f));
+            Assert.Greater(_menu.turnPerScreenWidth, 360f, "One drag across the screen should take the mech all the way round");
+            _menu.Turn(-Screen.width * 0.5f);
+            Assert.That(Mathf.DeltaAngle(before, mech.eulerAngles.y), Is.EqualTo(0f).Within(0.5f), "Dragging back turns it back");
+        }
+
+        [UnityTest]
+        public IEnumerator Menu_ShowsTheMechTheMissionsAndWhatIsNotOpenYet()
+        {
+            MechMissions.DeleteSaved();
+            MechSession.Save(new MechLoadoutChoice { skin = "skin.crimson", body = "body.reaper", type = MechType.Melee });
+            yield return LoadMenu();
+            Assert.AreEqual("REAPER", _menu.mechName.text);
+            Assert.AreEqual("MELEE", _menu.mechType.text);
+            var weapons = _menu.preview.GetComponent<MechWeapons>();
+            Assert.IsNotNull(weapons.Selected, "The mech on show should have a weapon in its hand");
+            Assert.AreEqual(weapons.Selected.name.ToUpperInvariant(), _menu.mechWeapon.text,
+                "The card should name the weapon the mech holds");
+            Assert.AreEqual("0", _menu.credits.text);
+            Assert.AreEqual("0 / 3 done", _menu.missionsDone.text);
+            Assert.AreEqual("Destroy 5 enemy mechs", _menu.missionTitles[1].text);
+            Assert.AreEqual("0 / 5", _menu.missionCounts[1].text);
+            Assert.AreEqual(0f, _menu.missionFills[1].anchorMax.x);
+
+            // Progress shows at once, and a finished mission shows what it paid.
+            MechMissions.Add(MechMissions.Kills, 2);
+            Assert.AreEqual("2 / 5", _menu.missionCounts[1].text);
+            Assert.AreEqual(0.4f, _menu.missionFills[1].anchorMax.x, 0.001f);
+            MechMissions.Add(MechMissions.Wins);
+            Assert.AreEqual("+200", _menu.missionCounts[2].text);
+            Assert.AreEqual("200", _menu.credits.text);
+            Assert.AreEqual("1 / 3 done", _menu.missionsDone.text);
+            AssertEverythingFits(_menu);
+
+            // The store and its kin are not open, and say so.
+            Assert.AreEqual(4, _menu.closedButtons.Length);
+            Assert.IsFalse(_menu.notice.gameObject.activeSelf);
+            Click(_menu.closedButtons[1]);
+            Assert.IsTrue(_menu.notice.gameObject.activeSelf, "A part that is not open should say so");
+            Assert.AreEqual("Not open yet", _menu.notice.text);
+            yield return new WaitForSecondsRealtime(_menu.noticeSeconds + 0.3f);
+            Assert.IsFalse(_menu.notice.gameObject.activeSelf, "The notice should go away by itself");
+            Assert.AreEqual("MechMenu", SceneManager.GetActiveScene().name);
+        }
+
+        [UnityTest]
+        public IEnumerator Missions_CountWhatHappensInBattlePayOnceAndStartOverTheNextDay()
+        {
+            var day = new DateTime(2030, 3, 4, 20, 30, 0);
+            MechMissions.Clock = () => day;
+            try
+            {
+                MechMissions.DeleteSaved();
+                yield return LoadBattle(new MechTeams { blueBots = new[] { false, false }, redBots = new[] { true, false, false } });
+
+                // Only the pilot's own kills count.
+                MechMission kills = MechMissions.All[1], battles = MechMissions.All[0], wins = MechMissions.All[2];
+                _match.scoreLimit = 3;
+                Damageable enemy = _match.redBots[0];
+                enemy.ApplyDamage(new DamageInfo { amount = enemy.maxHealth * 2f, direction = Vector3.forward });
+                Assert.AreEqual(0, MechMissions.Progress(kills), "A mech nobody shot is not the pilot's kill");
+                for (int kill = 1; kill <= 2; kill++)
+                {
+                    // A mech that has just come back cannot be hurt for a moment.
+                    yield return Until(() => enemy.IsAlive && !enemy.IsInvulnerable, 15f, "The enemy never came back");
+                    enemy.ApplyDamage(new DamageInfo { amount = enemy.maxHealth * 2f, direction = Vector3.forward, source = _player });
+                    Assert.AreEqual(kill, MechMissions.Progress(kills));
+                }
+
+                // The third point wins the battle: a battle fought and a battle won, and the win pays.
+                Assert.AreEqual(MechMatch.Outcome.BlueWins, _match.Result);
+                Assert.AreEqual(1, MechMissions.Progress(battles));
+                Assert.IsFalse(MechMissions.IsDone(battles));
+                Assert.IsTrue(MechMissions.IsDone(wins));
+                Assert.AreEqual(wins.reward, MechMissions.Credits);
+
+                // Progress stops at the goal, and a mission pays only once a day.
+                MechMissions.Add(MechMissions.Kills, 10);
+                Assert.AreEqual(kills.goal, MechMissions.Progress(kills));
+                Assert.AreEqual(wins.reward + kills.reward, MechMissions.Credits);
+                MechMissions.Add(MechMissions.Kills);
+                MechMissions.Add(MechMissions.Wins);
+                Assert.AreEqual(wins.reward + kills.reward, MechMissions.Credits, "A mission pays only once a day");
+                Assert.AreEqual(new TimeSpan(3, 30, 0), MechMissions.UntilReset);
+
+                // Kept between runs, and started over the next day with the credits kept.
+                MechMissions.SaveKey = MechMissions.SaveKey;
+                Assert.AreEqual(1, MechMissions.Progress(battles), "Progress should be kept between runs");
+                day = day.AddDays(1);
+                Assert.AreEqual(0, MechMissions.Progress(kills), "A new day starts the missions over");
+                Assert.AreEqual(0, MechMissions.DoneCount);
+                Assert.AreEqual(wins.reward + kills.reward, MechMissions.Credits, "Credits are kept");
+            }
+            finally
+            {
+                MechMissions.Clock = () => DateTime.Now;
+                MechMissions.DeleteSaved();
+            }
         }
 
         [UnityTest]

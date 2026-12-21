@@ -268,42 +268,16 @@ namespace Mech.EditorTools
 
         // ---- Main menu ----
 
-        /// <summary>The main menu: the game's name, play, settings and quit, in front of the mech in its hangar.</summary>
+        /// <summary>The main screen: the mech in its hangar bay, with the screen's controls around it.</summary>
         public static void BuildMenuScene(GameObject playerPrefab)
         {
             Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
-            GameObject mech = BuildHangar(playerPrefab);
+            MechHomeBuilder.Bay bay = MechHomeBuilder.BuildBay(playerPrefab);
             BuildMusic("Music_Suspenseful", 0.3f);
 
             Transform root = Screen("Menu", 0);
             var menu = root.gameObject.AddComponent<MechMenu>();
-            menu.preview = mech.GetComponent<MechLoadoutApplier>();
-            menu.turntable = mech.transform;
-
-            RectTransform buttons = Fill("Buttons", root);
-            menu.buttons = buttons.gameObject;
-            TMP_Text title = Label("Title", buttons, TopLeft, new Vector2(480f, -300f), new Vector2(800f, 120f),
-                PlayerSettings.productName.ToUpperInvariant(), 104f, TextAlignmentOptions.Left);
-            title.fontStyle = FontStyles.Bold;
-            title.textWrappingMode = TextWrappingModes.NoWrap;
-            title.enableAutoSizing = true;
-            title.fontSizeMin = 48f;
-            title.fontSizeMax = 104f;
-            Label("Subtitle", buttons, TopLeft, new Vector2(480f, -384f), new Vector2(800f, 34f),
-                "Team mech combat, up to three against three.", 24f, TextAlignmentOptions.Left).color = Muted;
-
-            menu.playButton = Forward("Play", buttons, TopLeft, new Vector2(300f, -520f), new Vector2(440f, 84f),
-                "PLAY", 40f);
-            Label("PlayHint", buttons, TopLeft, new Vector2(630f, -520f), new Vector2(180f, 26f), "or press Enter",
-                18f, TextAlignmentOptions.Left).color = Muted;
-            menu.settingsButton = Choice("Settings", buttons, TopLeft, new Vector2(300f, -624f), new Vector2(440f, 84f),
-                "SETTINGS", 32f, Color.clear, Idle);
-            menu.quitButton = Choice("Quit", buttons, TopLeft, new Vector2(300f, -728f), new Vector2(440f, 84f),
-                "QUIT", 32f, Color.clear, Idle);
-            menu.version = Label("Version", buttons, Vector2.zero, new Vector2(260f, 44f), new Vector2(360f, 26f),
-                "v0", 16f, TextAlignmentOptions.Left);
-            menu.version.color = Muted;
-
+            MechHomeBuilder.BuildScreen(root, menu, bay);
             menu.settings = BuildSettings(root);
             EditorSceneManager.SaveScene(scene, MenuScenePath);
         }

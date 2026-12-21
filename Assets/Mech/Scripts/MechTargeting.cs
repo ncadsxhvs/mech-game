@@ -4,17 +4,22 @@ using UnityEngine;
 namespace Mech
 {
     /// <summary>
-    /// Lock-on. Left alone it tracks the target closest to the centre of the view. Pressing the lock button
-    /// focuses on the nearest target instead, wherever it is around the mech: the camera turns to it and stays on
-    /// it, and every further press moves on to the next nearest. Either way a target is only locked after it has
-    /// been tracked for <see cref="lockOnSeconds"/>. Holding the auto lock button skips that wait: it locks at once
-    /// on the target nearest the aim point, or with none on screen on the one nearest the mech.
+    /// Lock-on. A pilot's mech tracks and locks nothing by itself: left alone it has no target. Holding the auto
+    /// lock button locks at once on the target nearest the aim point, or with none on screen on the one nearest
+    /// the mech. Pressing the lock button focuses on the nearest target, wherever it is around the mech: the
+    /// camera turns to it and stays on it, and every further press moves on to the next nearest. A target taken
+    /// that way is only locked after it has been tracked for <see cref="lockOnSeconds"/>. A bot's mech is
+    /// <see cref="passive"/>: it also tracks the target closest to the centre of its view with no button at all.
     /// </summary>
     public sealed class MechTargeting : MonoBehaviour
     {
         public MechInput input;
         [Tooltip("Targets are picked relative to where this transform looks. Usually the camera.")]
         public Transform view;
+
+        [Tooltip("Tracks and locks the target closest to the centre of the view with no button pressed. For bots: " +
+                 "a pilot's mech only takes a target when the pilot asks for one.")]
+        public bool passive;
 
         [Tooltip("How long a target has to be tracked before the lock completes.")]
         public float lockOnSeconds = 1f;
@@ -98,7 +103,7 @@ namespace Mech
                     if (_controller != null) _controller.Face(target.AimPoint - transform.position, 0.5f);
                 }
             }
-            else if (!_focused && (Candidate == null || (!IsLocked && !CanAcquire(Candidate))))
+            else if (passive && !_focused && (Candidate == null || (!IsLocked && !CanAcquire(Candidate))))
             {
                 Track(Best());
             }

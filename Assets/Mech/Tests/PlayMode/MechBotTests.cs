@@ -122,7 +122,9 @@ namespace Mech.Tests
             _brain.enabled = false;
             _playerController.Teleport(_bot.transform.position + new Vector3(0f, 0f, -16f), Quaternion.identity);
 
+            _playerInput.AutoLockHeld = true;
             yield return Until(() => _playerTargeting.Current == _botHealth, 3f, "The player never locked on to the bot");
+            _playerInput.AutoLockHeld = false;
             _playerInput.FireHeld = true;
             yield return Until(() => _botHealth.Health < _botHealth.maxHealth, 3f, "The player's shots never hurt the bot");
         }
@@ -348,14 +350,17 @@ namespace Mech.Tests
 
             Assert.IsTrue(_player.GetComponent<MechTypeKit>().Change(MechType.Support));
             _playerController.Teleport(_bot.transform.position + new Vector3(0f, 0f, -16f), Quaternion.identity);
+            _playerInput.AutoLockHeld = true;
             yield return Until(() => _playerTargeting.Current == _botHealth, 3f, "The player never locked on to the bot");
+            _playerInput.AutoLockHeld = false;
 
             WeaponSlot jammer = _player.GetComponent<MechWeapons>().slots[Jammer];
             Assert.AreEqual("Jammer", jammer.name);
             _playerInput.QueueWeapon(Jammer);
             yield return null;
             yield return null;
-            Assert.AreEqual(botController.boostCapacity, botController.Boost);
+            // Whatever the bot spent before it was held still has to be back first.
+            yield return Until(() => botController.Boost >= botController.boostCapacity, 5f, "The bot's gauge never filled");
 
             _playerInput.FireHeld = true;
             yield return Until(() => _botHealth.Health < _botHealth.maxHealth, 3f, "The jamming shot never hit the bot");

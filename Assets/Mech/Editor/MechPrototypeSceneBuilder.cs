@@ -166,6 +166,7 @@ namespace Mech.EditorTools
             // that stands ready in the scene: only the first red one is in the fight unless the lobby asks for
             // more. Each bot has its own type, looks and dice, so no two fight alike.
             MechMatch match = new GameObject("Match").AddComponent<MechMatch>();
+            match.gameObject.AddComponent<MechMissionTracker>().match = match;
             match.player = player.GetComponent<Damageable>();
             match.redBots = new[]
             {
@@ -708,6 +709,8 @@ namespace Mech.EditorTools
             var input = mech.AddComponent<MechInput>();
             var controller = mech.AddComponent<MechController>();
             var targeting = mech.AddComponent<MechTargeting>();
+            // A bot picks up what it looks at. The pilot's mech locks only when the pilot holds the button.
+            targeting.passive = look.bot;
             var weapons = mech.AddComponent<MechWeapons>();
 
             var visual = new GameObject("Visual");
@@ -1471,8 +1474,15 @@ namespace Mech.EditorTools
             hud.boostLabel = Label("BoostLabel", root, bottom, new Vector2(0f, 100f), new Vector2(440f, 28f),
                 "BOOST", 20f, TextAlignmentOptions.Center);
 
-            // Ammo counter of the gun in use, or the name of the sword in use.
-            hud.ammoText = Label("Ammo", root, bottomRight, new Vector2(-180f, 104f), new Vector2(280f, 52f),
+            // The name of the weapon in use on the left, and for a gun its ammo counter on the right.
+            hud.weaponName = Label("WeaponName", root, bottomRight, new Vector2(-250f, 100f), new Vector2(140f, 44f),
+                "RIFLE", 24f, TextAlignmentOptions.BottomLeft);
+            hud.weaponName.fontStyle = FontStyles.Bold;
+            hud.weaponName.textWrappingMode = TextWrappingModes.NoWrap;
+            hud.weaponName.enableAutoSizing = true;
+            hud.weaponName.fontSizeMin = 12f;
+            hud.weaponName.fontSizeMax = 24f;
+            hud.ammoText = Label("Ammo", root, bottomRight, new Vector2(-108f, 104f), new Vector2(136f, 52f),
                 "12 / 12", 40f, TextAlignmentOptions.Right);
             hud.ammoText.textWrappingMode = TextWrappingModes.NoWrap;
             hud.ammoText.enableAutoSizing = true;

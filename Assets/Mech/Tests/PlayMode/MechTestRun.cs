@@ -13,12 +13,19 @@ namespace Mech.Tests
     {
         /// <summary>The key the settings are under while no test has put them under one of its own.</summary>
         public const string SettingsKey = "mech.settings.testrun";
+        /// <summary>The key the daily missions are under for the whole run.</summary>
+        public const string MissionsKey = "mech.missions.testrun";
 
         [OneTimeSetUp]
         public void BeforeAllTests()
         {
             MechSettings.SaveKey = SettingsKey;
             MechSettings.DeleteSaved();
+            // Nor do they count toward that pilot's daily missions.
+            MechMissions.SaveKey = MissionsKey;
+            MechMissions.DeleteSaved();
+            // The hangar bay is already open: no test waits for its doors unless it is about them.
+            MechHangarIntro.Seen = true;
         }
 
         [OneTimeTearDown]
@@ -26,6 +33,8 @@ namespace Mech.Tests
         {
             MechSettings.DeleteSaved();
             MechSettings.SaveKey = MechSettings.DefaultSaveKey;
+            MechMissions.DeleteSaved();
+            MechMissions.SaveKey = MechMissions.DefaultSaveKey;
         }
     }
 }
