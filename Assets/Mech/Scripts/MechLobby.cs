@@ -656,7 +656,8 @@ namespace Mech
             else
             {
                 Stat("REACH", weapon.reach, BestOfWeapons(false, w => w.reach), MechText.F("{0} m", weapon.reach.ToString("0.#")));
-                Stat("COMBO", Sum(profile.comboDamage), BestOfTypes(p => Sum(p.comboDamage)), Sum(profile.comboDamage).ToString("0"));
+                float combo = Sum(profile.comboDamage) * weapon.damageScale;
+                Stat("COMBO", combo, BestOfTypes(p => Sum(p.comboDamage)), combo.ToString("0"));
                 Stat("DASH", profile.meleeDashSeconds, BestOfTypes(p => p.meleeDashSeconds),
                     MechText.F("{0:0.#} s", profile.meleeDashSeconds));
             }
@@ -734,6 +735,12 @@ namespace Mech
                 text.AppendLine(MechText.F("A swing dashes to the locked target for up to {0:0.#} s",
                     profile.meleeDashSeconds));
                 text.AppendLine(MechText.F("Three hit combo  {0}", Combo(profile)));
+                if (!Mathf.Approximately(weapon.damageScale, 1f))
+                    text.AppendLine(MechText.F("Each hit does {0:0}% of that", weapon.damageScale * 100f));
+                if (weapon.arcDegrees > 0f)
+                    text.AppendLine(MechText.F("Sweeps {0:0} degrees to either side", weapon.arcDegrees));
+                if (weapon.finisherPull > 0f)
+                    text.AppendLine(MechText.T("The last hit hauls its target in"));
                 text.Append(MechText.F("The damage comes from the mech type, {0}", MechTypes.Label(Choice.Type)));
             }
 

@@ -7,7 +7,7 @@ Run it with Blender, from the project folder:
 It writes Art/Mech/SdMech.blend and Assets/Mech/Models/SdMech.fbx. With --preview it also renders a few
 pictures of each body into DIR.
 
-Besides the bodies the file holds the gear every body shares: the four guns and the two sword hilts, which
+Besides the bodies the file holds the gear every body shares: the four guns and the three sword hilts, which
 ride on the right forearm, and the three sets of type gear, which ride on the chest. The game shows the
 ones in use.
 
@@ -732,7 +732,7 @@ BODIES = (
 
 # ---- Gear: guns, sword hilts and type gear. Shared by every body. ----
 
-GEAR = ("Rifle", "Sniper", "Bazooka", "Jammer", "HiltLong", "HiltShort", "MarkMelee", "MarkShooter", "MarkSupport")
+GEAR = ("Rifle", "Sniper", "Bazooka", "Jammer", "HiltLong", "HiltShort", "HiltChain", "MarkMelee", "MarkShooter", "MarkSupport")
 
 
 def build_gear(m):
@@ -810,6 +810,17 @@ def build_gear(m):
         m.cyl(obj, H, "Trim", h(0.105), guard, 0.03, axis="z", segments=16)
         m.cyl(obj, H, "Accent", h(0.14), 0.04, 0.05, axis="z", radius2=0.03, segments=16)
     m.box("HiltLong", H, "Trim", h(0.105), (0.05, 0.19, 0.022), bevel=0.008)
+
+    # The grip of the chain blade: a thicker handle with a knuckle guard under the fist, a wide collar the
+    # blade docks on, and a ring at the back that the chain runs from.
+    m.cyl("HiltChain", H, "Frame", h(0.0), 0.032, 0.2, axis="z", segments=12)
+    m.cyl("HiltChain", H, "Trim", h(0.1), 0.05, 0.034, axis="z", segments=16)
+    m.box("HiltChain", H, "Accent", h(0.135), (0.2, 0.06, 0.05), bevel=0.012)
+    m.box("HiltChain", H, "Trim", h(0.0, -0.075), (0.03, 0.022, 0.2), bevel=0.008)
+    m.box("HiltChain", H, "Trim", h(0.095, -0.04), (0.03, 0.07, 0.022), bevel=0.008)
+    m.box("HiltChain", H, "Trim", h(-0.095, -0.04), (0.03, 0.07, 0.022), bevel=0.008)
+    m.cyl("HiltChain", H, "Frame", h(-0.13), 0.045, 0.022, axis="x", segments=16)
+    m.ball("HiltChain", H, "Accent", h(-0.13), 0.024)
 
     # Type gear. Every type has a gem in its colour on the chest plate and its own gear on the backpack:
     # crossed blade racks for melee, sensor pods and a range finder for the shooter, a radar dish for support.

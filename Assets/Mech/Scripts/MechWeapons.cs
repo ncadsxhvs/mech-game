@@ -61,6 +61,15 @@ namespace Mech
         public GameObject swingBlade;
         [Tooltip("Length of the full beam, from the hilt to the tip.")]
         public float bladeLength = 3f;
+        [Tooltip("Half angle of the arc in front of the mech that a swing of this sword covers. Zero for the usual arc.")]
+        public float arcDegrees;
+        [Tooltip("Scales the damage of every hit of the combo. A sword that hits many at once hits each of them less hard.")]
+        public float damageScale = 1f;
+        [Tooltip("The last hit of the combo drags what it hits toward the mech with this much force, where a sword " +
+                 "would knock it away. Zero knocks it away.")]
+        public float finisherPull;
+        [Tooltip("Set for a blade that is thrown out on a chain. It shows itself, and is swung in wide sweeps.")]
+        public MechChainBlade chain;
 
         public bool IsEmpty => kind == WeaponKind.None;
         public bool IsGun => kind == WeaponKind.Gun;
@@ -575,8 +584,11 @@ namespace Mech
             int count = Physics.OverlapSphereNonAlloc(centre, Selected.reach, _overlaps,
                 Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
 
-            float damage = comboDamage[Mathf.Min(ComboIndex, comboDamage.Length - 1)];
+            WeaponSlot sword = Selected;
+            float damage = comboDamage[Mathf.Min(ComboIndex, comboDamage.Length - 1)] * sword.damageScale;
             bool finisher = ComboIndex >= comboDamage.Length - 1;
+            float arc = sword.arcDegrees > 0f ? sword.arcDegrees : meleeArcDegrees;
+            bool pulls = finisher && sword.finisherPull > 0f;
 
             _struck.Clear();
             for (int i = 0; i < count; i++)
@@ -589,16 +601,21 @@ namespace Mech
                 Vector3 point = hit.ClosestPoint(centre);
                 Vector3 toPoint = point - centre;
                 toPoint.y = 0f;
-                if (toPoint.sqrMagnitude > 0.0001f && Vector3.Angle(transform.forward, toPoint) > meleeArcDegrees)
+                if (toPoint.sqrMagnitude > 0.0001f && Vector3.Angle(transform.forward, toPoint) > arc)
                     continue;
                 _struck.Add(damageable);
+
+                // A blade on a chain hooks what its last cut lands on and hauls it in.
+                Vector3 back = transform.position - damageable.transform.position;
+                back.y = 0f;
+                bool hauled = pulls && back.sqrMagnitude > 0.0001f;
 
                 damageable.ApplyDamage(new DamageInfo
                 {
                     amount = damage,
                     point = point,
-                    direction = transform.forward,
-                    knockback = finisher ? meleeKnockback * 2f : meleeKnockback,
+                    direction = hauled ? back.normalized : transform.forward,
+                    knockback = hauled ? sword.finisherPull : finisher ? meleeKnockback * 2f : meleeKnockback,
                     melee = true,
                     source = gameObject,
                 });

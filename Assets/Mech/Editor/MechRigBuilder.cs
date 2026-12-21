@@ -65,7 +65,7 @@ namespace Mech.EditorTools
 
         /// <param name="weaponHand">
         /// The right forearm. The guns are its children "Rifle", "Sniper", "Bazooka" and "Jammer". The sword
-        /// hilts, "Hilt_Long" and "Hilt_Short", are in the fist, under the hand joint of the animator.
+        /// hilts, "Hilt_Long", "Hilt_Short" and "Hilt_Chain", are in the fist, under the hand joint of the animator.
         /// </param>
         /// <remarks>
         /// The chest carries one set of extra parts per mech type, "TypeMark_Melee", "TypeMark_Shooter" and
@@ -149,6 +149,7 @@ namespace Mech.EditorTools
                 gear[gun + "_"] = Pivot(gun, elbowR, Vector3.zero);
             gear["HiltLong_"] = Pivot("Hilt_Long", handR, Vector3.zero);
             gear["HiltShort_"] = Pivot("Hilt_Short", handR, Vector3.zero);
+            gear["HiltChain_"] = Pivot("Hilt_Chain", handR, Vector3.zero);
             foreach (string type in new[] { "Melee", "Shooter", "Support" })
                 gear[$"Mark{type}_"] = Pivot($"TypeMark_{type}", chest, Vector3.zero);
 
