@@ -8,6 +8,7 @@ using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
+using UnityEngine.UI;
 #if UNITY_EDITOR
 using UnityEditor.SceneManagement;
 #endif
@@ -431,6 +432,75 @@ namespace Mech.Tests
             yield return null;
             Assert.AreEqual("Your MELEE is STRONG against it", screen.matchupText.text);
             Assert.AreEqual(screen.advantageColor, screen.matchupText.color);
+        }
+
+        [UnityTest]
+        public IEnumerator Radar_PutsEveryUnitWhereItIsSeenFromTheCamera()
+        {
+            yield return LoadBattle(new MechTeams { blueBots = new[] { true, false } });
+            var radar = Hud<MechRadar>();
+            Transform view = Camera.main.transform;
+            Damageable enemy = _match.redBots[0], ally = _match.blueBots[0];
+            float scale = radar.radius / radar.range;
+
+            // The enemy twenty metres ahead of the mech and a little to the right, the ally behind it.
+            Vector3 ahead = Vector3.ProjectOnPlane(view.forward, Vector3.up).normalized;
+            Vector3 right = Vector3.Cross(Vector3.up, ahead);
+            Vector3 at = _player.transform.position;
+            enemy.GetComponent<MechController>().Teleport(at + ahead * 20f + right * 6f, Quaternion.identity);
+            ally.GetComponent<MechController>().Teleport(at - ahead * 12f, Quaternion.identity);
+            yield return null;
+            yield return null;
+
+            Vector2 Seen(Damageable unit)
+            {
+                Vector3 to = unit.transform.position - _player.transform.position;
+                Vector3 forward = Vector3.ProjectOnPlane(view.forward, Vector3.up).normalized;
+                return new Vector2(Vector3.Dot(to, Vector3.Cross(Vector3.up, forward)), Vector3.Dot(to, forward)) * scale;
+            }
+
+            Vector2? enemyDot = radar.DotOf(enemy), allyDot = radar.DotOf(ally);
+            Assert.IsNotNull(enemyDot, "The enemy is not on the radar");
+            Assert.IsNotNull(allyDot, "The ally is not on the radar");
+            Assert.That(Vector2.Distance(enemyDot.Value, Seen(enemy)), Is.LessThan(2f), "The enemy's dot is in the wrong place");
+            Assert.That(Vector2.Distance(allyDot.Value, Seen(ally)), Is.LessThan(2f), "The ally's dot is in the wrong place");
+            Assert.That(enemyDot.Value.y, Is.GreaterThan(0f), "What is ahead of the camera should be up on the radar");
+            Assert.That(allyDot.Value.y, Is.LessThan(0f), "What is behind the camera should be down on the radar");
+            Assert.IsNull(radar.DotOf(_playerHealth), "The pilot's own mech is the middle of the radar, not a dot on it");
+            Assert.IsNotNull(radar.map.GetComponent<Image>().sprite, "The radar has no picture of the map");
+
+            // Further away than the radar reaches: on the rim, still in its direction.
+            enemy.GetComponent<MechController>().Teleport(at + ahead * (radar.range + 15f), Quaternion.identity);
+            yield return null;
+            yield return null;
+            Vector2 far = radar.DotOf(enemy).Value;
+            Assert.That(far.magnitude, Is.LessThan(radar.radius), "A far unit should stay inside the radar");
+            Assert.That(far.magnitude, Is.GreaterThan(radar.radius - 12f), "A far unit should sit on the rim");
+            Assert.That(Vector2.Angle(far, Vector2.up), Is.LessThan(5f), "A far unit should sit in its direction");
+
+            // A destroyed mech is off the radar.
+            Destroy(enemy, _playerHealth);
+            yield return null;
+            Assert.IsNull(radar.DotOf(enemy), "A destroyed mech should not be on the radar");
+        }
+
+        [UnityTest]
+        public IEnumerator WeaponSlots_ShowAPictureOfEachWeapon()
+        {
+            yield return LoadBattle(null);
+            var hud = Hud<MechHud>();
+            yield return null;
+            Assert.AreEqual(hud.weapons.slots.Length, hud.weaponSlotIcons.Length);
+            for (int i = 0; i < hud.weapons.slots.Length; i++)
+            {
+                WeaponSlot weapon = hud.weapons.slots[i];
+                Assert.IsNotNull(weapon.icon, $"{weapon.name} has no picture");
+                Assert.AreSame(weapon.icon, hud.weaponSlotIcons[i].sprite, $"Slot {i + 1} shows the wrong picture");
+                Assert.IsTrue(hud.weaponSlotIcons[i].enabled);
+            }
+
+            Sprite[] pictures = hud.weapons.slots.Select(weapon => weapon.icon).ToArray();
+            Assert.AreEqual(pictures.Length, pictures.Distinct().Count(), "Two weapons share a picture");
         }
     }
 }

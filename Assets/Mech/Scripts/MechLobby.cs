@@ -46,6 +46,12 @@ namespace Mech
         [Tooltip("The name plate of each slot. Clicking it shows that weapon in the mech's hand.")]
         public Button[] slotPlates = Array.Empty<Button>();
         public TMP_Text[] slotNames = Array.Empty<TMP_Text>();
+        [Tooltip("The picture of the weapon in each slot.")]
+        public Image[] slotIcons = Array.Empty<Image>();
+        [Tooltip("Shows the picked map from above.")]
+        public Image mapPreview;
+        [Tooltip("One picture per map, in the order of MechMaps.All.")]
+        public Sprite[] mapPictures = Array.Empty<Sprite>();
         public Image[] slotColours = Array.Empty<Image>();
 
         [Header("Details")]
@@ -325,7 +331,15 @@ namespace Mech
                 Mark(lengthButtons[i], MechMatchLengths.All[i].id == Teams.length);
 
             for (int i = 0; i < mapButtons.Length && i < MechMaps.All.Length; i++)
-                Mark(mapButtons[i], MechMaps.All[i].id == Teams.map);
+            {
+                bool picked = MechMaps.All[i].id == Teams.map;
+                Mark(mapButtons[i], picked);
+                if (picked && mapPreview != null && i < mapPictures.Length)
+                {
+                    mapPreview.sprite = mapPictures[i];
+                    mapPreview.enabled = mapPictures[i] != null;
+                }
+            }
 
             if (pilotSeat != null) pilotSeat.text = MechText.F("YOU  -  {0}", MechTypes.Label(Choice.Type));
             MarkSeats(blueSeats, Teams.blueBots);
@@ -516,6 +530,11 @@ namespace Mech
                 WeaponSlot weapon = kit.FindWeapon(Choice.weapons[i]);
                 if (i < slotNames.Length && slotNames[i] != null)
                     slotNames[i].text = MechText.T(weapon != null ? weapon.name : "EMPTY").ToUpperInvariant();
+                if (i < slotIcons.Length && slotIcons[i] != null)
+                {
+                    slotIcons[i].sprite = weapon != null ? weapon.icon : null;
+                    slotIcons[i].enabled = slotIcons[i].sprite != null;
+                }
                 if (i < slotColours.Length && slotColours[i] != null)
                 {
                     slotColours[i].enabled = weapon != null;

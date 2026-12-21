@@ -26,6 +26,8 @@ namespace Mech
         public Color color = Color.white;
         [Tooltip("Model carried in the hand while this weapon is selected.")]
         public GameObject carried;
+        [Tooltip("Picture of the weapon for the HUD and the hangar.")]
+        public Sprite icon;
 
         [Header("Gun")]
         public Projectile projectilePrefab;

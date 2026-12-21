@@ -52,6 +52,8 @@ namespace Mech
         public TMP_Text[] weaponSlotNumbers;
         [Tooltip("Strip in each box that takes the colour of the weapon in that slot.")]
         public Image[] weaponSlotColours;
+        [Tooltip("The picture of the weapon in each slot.")]
+        public Image[] weaponSlotIcons;
         public Color slotColor = new Color(0f, 0f, 0f, 0.55f);
         public Color selectedSlotColor = new Color(1f, 1f, 1f, 0.92f);
         public Color emptySlotColor = new Color(0f, 0f, 0f, 0.25f);
@@ -339,6 +341,13 @@ namespace Mech
                 {
                     weaponSlotColours[i].enabled = !empty;
                     if (!empty) weaponSlotColours[i].color = weapons.slots[i].color;
+                }
+
+                if (weaponSlotIcons != null && i < weaponSlotIcons.Length && weaponSlotIcons[i] != null)
+                {
+                    Sprite icon = empty ? null : weapons.slots[i].icon;
+                    weaponSlotIcons[i].enabled = icon != null;
+                    weaponSlotIcons[i].sprite = icon;
                 }
             }
         }

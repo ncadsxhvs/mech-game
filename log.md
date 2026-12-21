@@ -38,10 +38,12 @@ Details, numbers and known gaps are in `plan.md`.
 | 2026-12-20 | Weapon names on screen | The battle HUD names the weapon in use beside its ammo, and the main screen's mech card names the weapon in the mech's hand. | `1d9ca92`, PR #9 |
 | 2026-12-21 | Characters carry the mech type | The four bodies are characters, and each comes with its type: Vanguard and Nocturne shooter, Seraph support, Reaper melee. The type picker, the F1 to F3 type keys and the type choice on the respawn screen are gone; bots keep their character for the whole battle. | `027794a` |
 | 2026-12-21 | Chain blade | A seventh weapon for the hangar: a blade thrown out on a chain. Level sweeps that reach 9 m and cut everything within 110 degrees to either side, at 75% of sword damage, and the last hit of the combo hauls its target in. The chain trails the wrist link by link and lies on the ground, and the blade docks on its own hilt in the hand. | `9f6ef15` |
+| 2026-12-21 | Map detail and atmosphere | Every scene is graded: bloom around lights, colour grade, vignette and anti-aliasing. Neon City gains wet textured roads with puddles, shopfronts with awnings, roof parapets and antennas, trees, signals, lit machines, steaming grates and rain around the camera. | `4ea7018` |
+| 2026-12-21 | Radar, weapon icons and map preview | A radar above the armour gauge shows the map from above, turned to the camera, with a dot per unit. Every weapon has an icon rendered from its own model, shown in the HUD slots and the hangar. The teams page shows the picked map from above. | `4ea7018` |
 
 ## Verification
 
-- 131 PlayMode tests pass, run from the command line on a copy of the project.
+- 133 PlayMode tests pass, run from the command line on a copy of the project.
 - A macOS build compiles but has not been launched.
 - Nobody has play-tested the game or listened to the audio; all gameplay numbers are first estimates.
 
@@ -85,9 +87,11 @@ Details, numbers and known gaps are in `plan.md`.
 | 2026-12-20 | 显示武器名字 | 对战 HUD 在弹药旁显示当前武器的名字,主界面的角色卡片显示机体手里武器的名字。 | `1d9ca92`,PR #9 |
 | 2026-12-21 | 类型跟着角色走 | 四种机身成为角色,各带一种类型:Vanguard 和 Nocturne 是射击型,Seraph 是支援型,Reaper 是近战型。类型选择、F1 到 F3 类型键和重生界面上的类型选择都取消了;电脑整场保持同一个角色。 | `027794a` |
 | 2026-12-21 | 锁链刃 | 机库里的第七把武器:甩出去的锁链刃。水平横扫,够得到 9 米,左右各 110 度内的目标全都砍到,伤害是剑的 75%,连击的最后一下把目标拽过来。锁链一节一节跟着手腕甩动,会贴在地面上,收回后刀刃停在手里的握柄上。 | `9f6ef15` |
+| 2026-12-21 | 地图细节和氛围 | 每个场景都加了后期:灯光周围的辉光、调色、暗角和抗锯齿。Neon City 多了带纹理的湿路面和水洼、带雨棚的店面、屋顶女儿墙和天线、行道树、信号灯、发光的售货机、冒蒸汽的井盖,以及跟着镜头的雨。 | `4ea7018` |
+| 2026-12-21 | 雷达、武器图标和地图预览 | 装甲条上方的雷达显示俯视的地图,随镜头转动,每个单位一个点。每把武器有一张用自己的模型渲染出来的图标,显示在 HUD 的武器格和机库里。队伍页显示选中地图的俯视图。 | `4ea7018` |
 
 ### 验证
 
-- 131 个 PlayMode 测试全部通过,是在项目的副本里用命令行跑的。
+- 133 个 PlayMode 测试全部通过,是在项目的副本里用命令行跑的。
 - macOS 包能打出来,但没有运行过。
 - 没有人实际试玩过,也没有人听过音效;所有玩法数值都是初始估计。

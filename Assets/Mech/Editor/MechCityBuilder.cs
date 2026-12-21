@@ -48,6 +48,8 @@ namespace Mech.EditorTools
             public Material asphalt, sidewalk, roof, marking, concrete, barrier, pole, lampGlow, rooftopUnit;
             public Material towerRed, towerWhite, towerLight, trainBody, trainWindows, carGlass;
             public Material[] facades, neon, screens, cars;
+            public Material road, puddle, shopGlass, awning, foliage, trunk, signalRed, signalGreen, vending;
+            public Texture2D softDot;
         }
 
         readonly System.Random _random;
@@ -73,6 +75,8 @@ namespace Mech.EditorTools
             BuildBlocks(city, palette);
             BuildRoadMarkings(city, palette);
             BuildStreetLife(city, palette);
+            BuildStreetDetail(city, palette);
+            MechAtmosphere.Rain(city, palette.softDot);
             BuildRailway(city, palette);
             BuildSkyline(city, palette);
             BuildBoundary(city, palette);
@@ -100,6 +104,22 @@ namespace Mech.EditorTools
                 trainWindows = Glow("City_TrainWindows", new Color(2.4f, 2.2f, 1.6f)),
                 carGlass = Lit("City_CarGlass", new Color(0.05f, 0.06f, 0.08f), 0.8f),
             };
+
+            p.softDot = MechAtmosphere.SoftDot();
+            p.road = Road();
+            // Standing water: almost black, and smooth enough to mirror the sky and the lights.
+            p.puddle = Create.Create("City_Puddle", LitShader, new Color(0.02f, 0.025f, 0.04f), m =>
+            {
+                m.SetFloat("_Smoothness", 0.97f);
+                m.SetFloat("_Metallic", 0.35f);
+            });
+            p.shopGlass = Glow("City_ShopGlass", new Color(2.1f, 1.7f, 1.1f));
+            p.awning = Lit("City_Awning", new Color(0.55f, 0.12f, 0.14f), 0.2f);
+            p.foliage = Lit("City_Foliage", new Color(0.1f, 0.28f, 0.16f), 0.1f);
+            p.trunk = Lit("City_Trunk", new Color(0.2f, 0.14f, 0.1f), 0.1f);
+            p.signalRed = Glow("City_SignalRed", new Color(3.2f, 0.3f, 0.2f));
+            p.signalGreen = Glow("City_SignalGreen", new Color(0.3f, 3f, 1.1f));
+            p.vending = Glow("City_Vending", new Color(1.1f, 2.2f, 2.6f));
 
             p.facades = new[]
             {
@@ -191,6 +211,63 @@ namespace Mech.EditorTools
             });
         }
 
+        /// <summary>
+        /// Wet asphalt: a speckled surface with a grain that catches the light, repeated over the whole ground.
+        /// </summary>
+        Material Road()
+        {
+            const int Size = 128;
+            var grain = new float[Size * Size];
+            for (int i = 0; i < grain.Length; i++) grain[i] = (float)_random.NextDouble();
+            // Blur it once, wrapping round, so the grain has some body and the tile has no seam.
+            var height = new float[Size * Size];
+            for (int y = 0; y < Size; y++)
+            for (int x = 0; x < Size; x++)
+            {
+                float sum = 0f;
+                for (int dy = -1; dy <= 1; dy++)
+                for (int dx = -1; dx <= 1; dx++)
+                    sum += grain[(y + dy + Size) % Size * Size + (x + dx + Size) % Size];
+                height[y * Size + x] = sum / 9f * 0.6f + grain[y * Size + x] * 0.4f;
+            }
+
+            var albedo = new Color[Size * Size];
+            var normal = new Color[Size * Size];
+            for (int y = 0; y < Size; y++)
+            for (int x = 0; x < Size; x++)
+            {
+                float h = height[y * Size + x];
+                float shade = Mathf.Lerp(0.08f, 0.115f, h);
+                albedo[y * Size + x] = new Color(shade, shade * 1.03f, shade * 1.14f, 1f);
+                float dx = height[y * Size + (x + 1) % Size] - height[y * Size + (x + Size - 1) % Size];
+                float dy = height[(y + 1) % Size * Size + x] - height[(y + Size - 1) % Size * Size + x];
+                Vector3 n = new Vector3(-dx * 0.7f, -dy * 0.7f, 1f).normalized;
+                normal[y * Size + x] = new Color(n.x * 0.5f + 0.5f, n.y * 0.5f + 0.5f, n.z * 0.5f + 0.5f, 1f);
+            }
+
+            Texture2D albedoMap = SaveTexture("City_Road_Albedo", albedo, Size, Size);
+            SaveTexture("City_Road_Normal", normal, Size, Size);
+            string normalPath = $"{TextureFolder}/City_Road_Normal.png";
+            var importer = (TextureImporter)AssetImporter.GetAtPath(normalPath);
+            importer.textureType = TextureImporterType.NormalMap;
+            importer.SaveAndReimport();
+            Texture2D normalMap = AssetDatabase.LoadAssetAtPath<Texture2D>(normalPath);
+
+            return Create.Create("City_Road", LitShader, Color.white, m =>
+            {
+                // The ground is one slab 600 metres across. The grain repeats every four.
+                var tiling = new Vector2(150f, 150f);
+                m.SetTexture("_BaseMap", albedoMap);
+                m.SetTextureScale("_BaseMap", tiling);
+                m.SetTexture("_BumpMap", normalMap);
+                m.SetTextureScale("_BumpMap", tiling);
+                m.SetFloat("_BumpScale", 1f);
+                m.EnableKeyword("_NORMALMAP");
+                m.SetFloat("_Smoothness", 0.72f);
+                m.SetFloat("_Metallic", 0f);
+            });
+        }
+
         internal static Texture2D SaveTexture(string name, Color[] pixels, int width, int height)
         {
             string path = $"{TextureFolder}/{name}.png";
@@ -230,14 +307,14 @@ namespace Mech.EditorTools
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Exponential;
             RenderSettings.fogColor = new Color(0.1f, 0.09f, 0.18f);
-            RenderSettings.fogDensity = 0.006f;
+            RenderSettings.fogDensity = 0.0075f;
         }
 
         // ---- Ground and buildings ----
 
         void BuildGround(Transform city, Palette p)
         {
-            Solid("Ground", city, new Vector3(0f, -0.5f, 0f), new Vector3(600f, 1f, 600f), p.asphalt);
+            Solid("Ground", city, new Vector3(0f, -0.5f, 0f), new Vector3(600f, 1f, 600f), p.road);
         }
 
         void BuildBlocks(Transform city, Palette p)
@@ -285,6 +362,13 @@ namespace Mech.EditorTools
                 Material facade = p.facades[_random.Next(p.facades.Length)];
                 Building($"Building_{a}{b}", block, centre, size, facade, p.roof, true);
                 RooftopUnit(block, p, centre, size);
+                Parapet(block, p, centre, size);
+                if (height >= 14f && _random.Next(3) > 0) Antenna(block, p, centre, size);
+
+                if (west) Shopfront(block, p, centre, size, Vector3.left);
+                if (east) Shopfront(block, p, centre, size, Vector3.right);
+                if (south) Shopfront(block, p, centre, size, Vector3.back);
+                if (north) Shopfront(block, p, centre, size, Vector3.forward);
 
                 if (west) Signs(block, p, centre, size, Vector3.left, onCrossing);
                 if (east) Signs(block, p, centre, size, Vector3.right, onCrossing);
@@ -301,6 +385,58 @@ namespace Mech.EditorTools
                 centre.y + size.y + unit.y / 2f,
                 centre.z + Range(-0.3f, 0.3f) * (size.z - unit.z));
             Solid("RooftopUnit", parent, position, unit, p.rooftopUnit);
+        }
+
+        /// <summary>A low wall round the edge of a roof, so a building does not end in a bare box.</summary>
+        void Parapet(Transform parent, Palette p, Vector3 centre, Vector3 size)
+        {
+            const float Height = 0.28f, Thickness = 0.16f;
+            float y = centre.y + size.y + Height / 2f;
+            float halfX = size.x / 2f - Thickness / 2f, halfZ = size.z / 2f - Thickness / 2f;
+            Decor("Parapet", parent, new Vector3(centre.x, y, centre.z + halfZ), new Vector3(size.x, Height, Thickness), p.concrete);
+            Decor("Parapet", parent, new Vector3(centre.x, y, centre.z - halfZ), new Vector3(size.x, Height, Thickness), p.concrete);
+            Decor("Parapet", parent, new Vector3(centre.x + halfX, y, centre.z), new Vector3(Thickness, Height, size.z), p.concrete);
+            Decor("Parapet", parent, new Vector3(centre.x - halfX, y, centre.z), new Vector3(Thickness, Height, size.z), p.concrete);
+        }
+
+        /// <summary>A mast on a tall roof, with a warning light at its top.</summary>
+        void Antenna(Transform parent, Palette p, Vector3 centre, Vector3 size)
+        {
+            float height = Range(2.2f, 4.5f);
+            var foot = new Vector3(centre.x + Range(-0.3f, 0.3f) * size.x, centre.y + size.y, centre.z + Range(-0.3f, 0.3f) * size.z);
+            Decor("Antenna", parent, foot + Vector3.up * height / 2f, new Vector3(0.07f, height, 0.07f), p.pole);
+            Decor("AntennaArm", parent, foot + Vector3.up * height * 0.7f, new Vector3(0.6f, 0.04f, 0.04f), p.pole);
+            Decor("AntennaLight", parent, foot + Vector3.up * (height + 0.06f), Vector3.one * 0.13f, p.towerLight);
+        }
+
+        /// <summary>
+        /// The street floor of a building: a lit shop window along the wall with an awning over it. It is where
+        /// a mech's feet are, so the street has something at that height.
+        /// </summary>
+        void Shopfront(Transform parent, Palette p, Vector3 centre, Vector3 size, Vector3 normal)
+        {
+            Vector3 along = new Vector3(Mathf.Abs(normal.z), 0f, Mathf.Abs(normal.x));
+            float halfDepth = Mathf.Abs(normal.x) > 0f ? size.x / 2f : size.z / 2f;
+            float span = (Mathf.Abs(normal.x) > 0f ? size.z : size.x) - 0.8f;
+            if (span < 2f) return;
+            Vector3 wall = centre + normal * halfDepth;
+
+            // A row of shops, each with its own window and its own light, and the wall between them.
+            Material[] lights = { p.shopGlass, p.shopGlass, p.vending, p.neon[_random.Next(p.neon.Length)] };
+            const float Shop = 1.5f, Gap = 0.35f;
+            int shops = Mathf.Max(1, Mathf.FloorToInt((span + Gap) / (Shop + Gap)));
+            float first = -(shops * Shop + (shops - 1) * Gap) / 2f + Shop / 2f;
+            for (int i = 0; i < shops; i++)
+            {
+                // Some are shut for the night.
+                if (_random.Next(5) == 0) continue;
+                Decor("ShopWindow", parent, wall + normal * 0.02f + along * (first + i * (Shop + Gap)) + Vector3.up * 0.3f,
+                    along * Shop + Vector3.up * 0.34f + Abs(normal) * 0.04f, lights[_random.Next(lights.Length)]);
+            }
+            Material cloth = _random.Next(2) == 0 ? p.awning : p.barrier;
+            Decor("Awning", parent, wall + normal * 0.2f + Vector3.up * 0.58f,
+                along * span + Vector3.up * 0.05f + Abs(normal) * 0.4f, cloth).transform.rotation =
+                Quaternion.AngleAxis(-14f, Vector3.Cross(Vector3.up, normal));
         }
 
         /// <summary>Neon boards on one street-facing side of a building, and a video screen if it is on the crossing.</summary>
@@ -427,6 +563,100 @@ namespace Mech.EditorTools
                 Vector3 position = onAvenue ? new Vector3(lane, 0f, along) : new Vector3(along, 0f, lane);
                 Car(props, p, position, onAvenue ? 0f : 90f);
             }
+        }
+
+        /// <summary>
+        /// What stands and lies in the streets besides the traffic: puddles, grates that steam, trees along the
+        /// kerbs, signals at the crossing and lit machines against the walls. None of it has collision.
+        /// </summary>
+        void BuildStreetDetail(Transform city, Palette p)
+        {
+            Transform detail = Group("StreetDetail", city);
+
+            // Puddles, wherever the road is. They lie under the paint of the markings.
+            for (int i = 0; i < 90; i++)
+            {
+                bool northSouth = _random.Next(2) == 0;
+                float street = new[] { -SideStreetCentre, 0f, SideStreetCentre }[_random.Next(3)];
+                float across = Range(-4.2f, 4.2f), along = Range(-HalfSize + 2f, HalfSize - 2f);
+                Vector3 position = northSouth ? new Vector3(street + across, 0.003f, along) : new Vector3(along, 0.003f, street + across);
+                GameObject puddle = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                puddle.name = "Puddle";
+                Object.DestroyImmediate(puddle.GetComponent<Collider>());
+                puddle.transform.SetParent(detail, false);
+                puddle.transform.SetPositionAndRotation(position, Quaternion.Euler(0f, Range(0f, 180f), 0f));
+                puddle.transform.localScale = new Vector3(Range(0.8f, 2.6f), 0.003f, Range(0.6f, 1.6f));
+                var renderer = puddle.GetComponent<Renderer>();
+                renderer.sharedMaterial = p.puddle;
+                renderer.shadowCastingMode = ShadowCastingMode.Off;
+                puddle.isStatic = true;
+            }
+
+            // Grates in the road. Every second one steams.
+            int grate = 0;
+            foreach (float street in new[] { -SideStreetCentre, 0f, SideStreetCentre })
+            for (float t = -HalfSize + 11f; t < HalfSize; t += 19f)
+            {
+                if (Mathf.Abs(t) < 10f) continue;
+                foreach (Vector3 position in new[] { new Vector3(street + 2.6f, 0f, t), new Vector3(t, 0f, street - 2.6f) })
+                {
+                    Decor("Grate", detail, position + Vector3.up * 0.012f, new Vector3(0.5f, 0.02f, 0.5f), p.pole);
+                    if (grate++ % 2 == 0) MechAtmosphere.Steam(detail, position + Vector3.up * 0.05f, p.softDot);
+                }
+            }
+
+            // Trees along the avenue and the cross street, between the lamps.
+            for (float t = -HalfSize + 15f; t < HalfSize; t += 14f)
+            {
+                if (Mathf.Abs(t) < 12f) continue;
+                Tree(detail, p, new Vector3(-AvenueHalfWidth - 0.75f, SidewalkHeight, t));
+                Tree(detail, p, new Vector3(AvenueHalfWidth + 0.75f, SidewalkHeight, t));
+                Tree(detail, p, new Vector3(t, SidewalkHeight, -CrossStreetHalfWidth - 0.75f));
+                Tree(detail, p, new Vector3(t, SidewalkHeight, CrossStreetHalfWidth + 0.75f));
+            }
+
+            // Signals on the four corners of the crossing.
+            foreach (float sx in new[] { -1f, 1f })
+            foreach (float sz in new[] { -1f, 1f })
+            {
+                var corner = new Vector3(sx * (AvenueHalfWidth + 0.4f), SidewalkHeight, sz * (CrossStreetHalfWidth + 0.4f));
+                Decor("SignalPole", detail, corner + Vector3.up * 1.3f, new Vector3(0.08f, 2.6f, 0.08f), p.pole);
+                Decor("SignalArm", detail, corner + new Vector3(-sx * 1.1f, 2.5f, 0f), new Vector3(2.2f, 0.06f, 0.06f), p.pole);
+                Decor("SignalBox", detail, corner + new Vector3(-sx * 2.1f, 2.36f, 0f), new Vector3(0.2f, 0.42f, 0.16f), p.pole);
+                Decor("SignalLight", detail, corner + new Vector3(-sx * 2.1f, sx * sz > 0f ? 2.46f : 2.26f, -sz * 0.085f),
+                    new Vector3(0.12f, 0.12f, 0.03f), sx * sz > 0f ? p.signalRed : p.signalGreen);
+            }
+
+            // Lit machines against the kerb side of the sidewalks.
+            for (int i = 0; i < 26; i++)
+            {
+                bool onAvenue = i % 2 == 0;
+                float along = Range(-HalfSize + 6f, HalfSize - 6f);
+                if (Mathf.Abs(along) < 11f) along += Mathf.Sign(along) * 11f;
+                float side = _random.Next(2) == 0 ? -1f : 1f;
+                float half = (onAvenue ? AvenueHalfWidth : CrossStreetHalfWidth) + SidewalkWidth - 0.2f;
+                Vector3 foot = onAvenue ? new Vector3(side * half, SidewalkHeight, along) : new Vector3(along, SidewalkHeight, side * half);
+                Vector3 size = onAvenue ? new Vector3(0.18f, 0.42f, 0.3f) : new Vector3(0.3f, 0.42f, 0.18f);
+                Vector3 toRoad = onAvenue ? new Vector3(-side, 0f, 0f) : new Vector3(0f, 0f, -side);
+                Decor("Machine", detail, foot + Vector3.up * 0.21f, size, p.pole);
+                Decor("MachineGlow", detail, foot + Vector3.up * 0.24f + toRoad * 0.095f,
+                    size * 0.8f - Abs(toRoad) * (onAvenue ? size.x * 0.8f - 0.02f : size.z * 0.8f - 0.02f),
+                    _random.Next(2) == 0 ? p.vending : p.shopGlass);
+            }
+        }
+
+        void Tree(Transform parent, Palette p, Vector3 foot)
+        {
+            float height = Range(0.9f, 1.4f);
+            Decor("TreeTrunk", parent, foot + Vector3.up * height * 0.3f, new Vector3(0.08f, height * 0.6f, 0.08f), p.trunk);
+            GameObject crown = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            crown.name = "TreeCrown";
+            Object.DestroyImmediate(crown.GetComponent<Collider>());
+            crown.transform.SetParent(parent, false);
+            crown.transform.position = foot + Vector3.up * height * 0.78f;
+            crown.transform.localScale = new Vector3(Range(0.6f, 0.85f), height * 0.6f, Range(0.6f, 0.85f));
+            crown.GetComponent<Renderer>().sharedMaterial = p.foliage;
+            crown.isStatic = true;
         }
 
         void Lamp(Transform parent, Palette p, Vector3 foot, Vector3 towardRoad)

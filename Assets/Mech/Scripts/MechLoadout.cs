@@ -37,6 +37,8 @@ namespace Mech
         public string name;
         public string description;
         public string scene;
+        /// <summary>Name of the picture of the map from above, which the radar and the lobby show.</summary>
+        public string picture;
     }
 
     /// <summary>Every map the game has. The first is the one fought on unless the pilot picks another.</summary>
@@ -50,6 +52,7 @@ namespace Mech
                 name = "Neon City",
                 description = "Night streets between lit towers.",
                 scene = "MechPrototype",
+                picture = "Map_NeonCity",
             },
             new MechMap
             {
@@ -57,6 +60,7 @@ namespace Mech
                 name = "Dune Sea",
                 description = "Open sand, mesas and old ruins under the sun.",
                 scene = "MechDesert",
+                picture = "Map_DuneSea",
             },
         };
 

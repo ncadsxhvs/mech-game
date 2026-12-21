@@ -95,6 +95,7 @@ namespace Mech.EditorTools
             camera.clearFlags = CameraClearFlags.SolidColor;
             camera.backgroundColor = Dark;
             camera.fieldOfView = 34f;
+            MechAtmosphere.Apply(camera, "Look_Hangar", MechAtmosphere.Hangar);
             cameraObject.AddComponent<AudioListener>();
             // Level with the middle of the mech, which stands in the middle of the picture.
             cameraObject.transform.SetPositionAndRotation(new Vector3(0f, 1.2f, 6.4f), Quaternion.Euler(2f, 180f, 0f));
