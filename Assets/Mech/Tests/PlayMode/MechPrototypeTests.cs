@@ -1365,12 +1365,27 @@ namespace Mech.Tests
 
         const int MeleeKey = 0, SupportKey = 2;
 
-        /// <summary>Presses a type key and waits for the mech to act on it.</summary>
+        /// <summary>Makes the mech the type a character of that type would be, and waits for it to settle.</summary>
         IEnumerator ChooseType(int key)
         {
-            _input.QueueType(key);
+            Assert.IsTrue(_player.GetComponent<MechTypeKit>().Apply(MechTypes.Playable[key]));
             yield return null;
             yield return null;
+        }
+
+        [Test]
+        public void Characters_EachComeWithTheirOwnType()
+        {
+            Assert.AreEqual(MechType.Shooter, MechCharacters.TypeOf("body.vanguard"));
+            Assert.AreEqual(MechType.Shooter, MechCharacters.TypeOf("body.nocturne"));
+            Assert.AreEqual(MechType.Support, MechCharacters.TypeOf("body.seraph"));
+            Assert.AreEqual(MechType.Melee, MechCharacters.TypeOf("body.reaper"));
+            Assert.AreEqual(MechType.Melee, new MechLoadoutChoice { body = "body.reaper" }.Type);
+
+            // Every character the mech can be has a type the mech can be.
+            var kit = _player.GetComponent<MechTypeKit>();
+            foreach (MechBodyEntry character in _player.GetComponent<MechBody>().bodies)
+                Assert.IsNotNull(kit.FindProfile(MechCharacters.TypeOf(character.id)), $"{character.name} has no type");
         }
 
         [Test]
@@ -1435,7 +1450,7 @@ namespace Mech.Tests
         }
 
         [UnityTest]
-        public IEnumerator TypeKeys_RelaunchTheMechAsAnotherTypeWithItsOwnArmourAndWeapons()
+        public IEnumerator Types_GiveTheMechItsOwnArmourAndWeapons()
         {
             var health = _player.GetComponent<Damageable>();
             var kit = _player.GetComponent<MechTypeKit>();
@@ -1456,7 +1471,6 @@ namespace Mech.Tests
             Assert.AreEqual(MechType.Melee, health.type);
             Assert.AreEqual(240f, health.maxHealth);
             Assert.AreEqual(240f, health.Health, "A new type starts with full armour");
-            Assert.That(Vector3.Distance(_player.position, spawn), Is.LessThan(0.5f), "It launches from the spawn point");
             Assert.AreEqual(8f, _controller.walkSpeed);
             Assert.AreEqual(LongSword, _weapons.SelectedIndex, "The melee type starts with its sword drawn");
             Assert.That(_weapons.comboDamage[0], Is.GreaterThan(18f));
@@ -1485,12 +1499,6 @@ namespace Mech.Tests
             Assert.IsTrue(jammer.carried.activeInHierarchy, "The jammer should be in the hand");
             yield return null;
             Assert.AreEqual($"{jammer.magazineSize} / {jammer.magazineSize}", hud.ammoText.text);
-
-            // The gamepad steps through the types and wraps around.
-            _input.QueueTypeCycle(1);
-            yield return null;
-            yield return null;
-            Assert.AreEqual(MechType.Melee, health.type);
         }
 
         [UnityTest]

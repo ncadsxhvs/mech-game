@@ -33,8 +33,8 @@ namespace Mech
     }
 
     /// <summary>
-    /// Makes a mech one of the three types and lets it change. The player picks a type with the type keys, a
-    /// bot can move on to the next type every time it comes back from being destroyed.
+    /// Makes a mech one of the three types. The type comes with the character, see
+    /// <see cref="MechCharacters"/>, and stays for the whole battle.
     /// </summary>
     [DefaultExecutionOrder(-95)]
     [RequireComponent(typeof(Damageable))]
@@ -53,20 +53,15 @@ namespace Mech
         [Tooltip("One profile per playable type.")]
         public MechTypeProfile[] profiles = Array.Empty<MechTypeProfile>();
         public MechType startingType = MechType.Shooter;
-        [Tooltip("Come back as the next type after every destruction, so an opponent gets to fight all three.")]
-        public bool nextTypeOnRespawn;
 
         public MechType Current => _damageable != null ? _damageable.type : startingType;
         /// <summary>The profile in use. Null before the first one is applied.</summary>
         public MechTypeProfile Profile { get; private set; }
 
-        /// <summary>The type a destroyed mech was asked to come back as. None when it comes back as it was.</summary>
-        public MechType PendingType => _pending;
 
         public event Action<MechType> Changed;
 
         Damageable _damageable;
-        MechType _pending;
         WeaponSlot[] _customSlots;
         SpecialMove _customSpecial;
 
@@ -107,52 +102,6 @@ namespace Mech
         {
             _damageable = GetComponent<Damageable>();
             Apply(startingType);
-        }
-
-        void OnEnable()
-        {
-            if (respawn != null) respawn.Respawned += OnRespawned;
-        }
-
-        void OnDisable()
-        {
-            if (respawn != null) respawn.Respawned -= OnRespawned;
-        }
-
-        void Update()
-        {
-            if (input == null) return;
-            if (input.TypePressed >= 0 && input.TypePressed < MechTypes.Playable.Length)
-                Change(MechTypes.Playable[input.TypePressed]);
-            else if (input.TypeCycle != 0)
-                Change(Neighbour(Current, input.TypeCycle));
-        }
-
-        void OnRespawned()
-        {
-            MechType next = _pending != MechType.None ? _pending
-                : nextTypeOnRespawn ? Neighbour(Current, 1)
-                : MechType.None;
-            _pending = MechType.None;
-            if (next != MechType.None) Apply(next);
-        }
-
-        /// <summary>
-        /// Changes type the way a pilot does it: the mech goes back to its spawn point and launches again as the
-        /// new type. Asked for while the mech is destroyed, it comes back as the new type.
-        /// </summary>
-        public bool Change(MechType type)
-        {
-            if (Find(type) == null) return false;
-            if (respawn != null && respawn.IsDown)
-            {
-                _pending = type;
-                return true;
-            }
-
-            if (type == Current || !Apply(type)) return false;
-            if (respawn != null) respawn.Redeploy();
-            return true;
         }
 
         /// <summary>Turns the mech into a type on the spot, with full armour, thrusters and magazines.</summary>
@@ -214,14 +163,6 @@ namespace Mech
             foreach (MechTypeProfile profile in profiles)
                 if (profile.type == type) return profile;
             return null;
-        }
-
-        /// <summary>The playable type a number of steps after this one, wrapping around.</summary>
-        static MechType Neighbour(MechType type, int steps)
-        {
-            MechType[] order = MechTypes.Playable;
-            int index = Mathf.Max(0, Array.IndexOf(order, type));
-            return order[((index + steps) % order.Length + order.Length) % order.Length];
         }
     }
 }

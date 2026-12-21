@@ -320,7 +320,7 @@ namespace Mech.Tests
         public IEnumerator Menu_ShowsTheMechTheMissionsAndWhatIsNotOpenYet()
         {
             MechMissions.DeleteSaved();
-            MechSession.Save(new MechLoadoutChoice { skin = "skin.crimson", body = "body.reaper", type = MechType.Melee });
+            MechSession.Save(new MechLoadoutChoice { skin = "skin.crimson", body = "body.reaper" });
             yield return LoadMenu();
             Assert.AreEqual("REAPER", _menu.mechName.text);
             Assert.AreEqual("MELEE", _menu.mechType.text);
@@ -413,7 +413,7 @@ namespace Mech.Tests
         [UnityTest]
         public IEnumerator Menu_ShowsTheMechThatWasBuiltLast()
         {
-            MechSession.Save(new MechLoadoutChoice { skin = "skin.crimson", body = "body.reaper", type = MechType.Melee });
+            MechSession.Save(new MechLoadoutChoice { skin = "skin.crimson", body = "body.reaper" });
             yield return LoadMenu();
             Assert.AreEqual("skin.crimson", _menu.preview.skinner.Current);
             Assert.AreEqual(MechType.Melee, _menu.preview.kit.Current);

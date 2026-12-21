@@ -268,7 +268,6 @@ namespace Mech
             text.AppendLine(MechText.F("{0} attack with the selected weapon", Label(MechKey.Fire)));
             text.AppendLine(MechText.F("{0} switch weapon, see bottom right", weapons));
             text.AppendLine(MechText.T("Heavy guns fire one shot per click"));
-            text.AppendLine(MechText.T("F1 melee   F2 shooter   F3 support"));
             text.AppendLine(MechText.F("Hold {0} lock on at once, nearest the aim", Label(MechKey.AutoLock)));
             text.AppendLine(MechText.F("{0} aim at nearest target, again for the next", Label(MechKey.Lock)));
             text.AppendLine(MechText.F("{0} special move, once the SP gauge is full", Label(MechKey.Special)));

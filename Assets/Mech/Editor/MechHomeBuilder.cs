@@ -335,7 +335,7 @@ namespace Mech.EditorTools
 
             // ---- Left: the mech's card, the daily missions and the button that starts a game.
             Image card = Panel("MechCard", all, TopLeft, new Vector2(250f, -172f), new Vector2(420f, 152f), Plate);
-            Caption("Caption", card.transform, TopLeft, new Vector2(206f, -22f), new Vector2(380f, 22f), "SELECTED MECH", 15f,
+            Caption("Caption", card.transform, TopLeft, new Vector2(206f, -22f), new Vector2(380f, 22f), "CHARACTER", 15f,
                 TextAlignmentOptions.Left, Muted);
             menu.mechName = Caption("Name", card.transform, TopLeft, new Vector2(140f, -64f), new Vector2(248f, 46f), "VANGUARD", 36f,
                 TextAlignmentOptions.Left, Color.white);

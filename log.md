@@ -30,15 +30,62 @@ Details, numbers and known gaps are in `plan.md`.
 | 2026-12-19 | Pause | Esc or gamepad Start stops the fight and offers resume, settings, lobby and main menu. | `eb66c26`, PR #6 |
 | 2026-12-19 | Match end | First to the score limit or the lead on time wins; Quick, Standard and Long lengths; a result screen with play again. | `eb66c26`, PR #6 |
 | 2026-12-19 | Chinese language | English and Simplified Chinese for every screen, switched by a button in the settings and saved; Noto Sans SC as the fallback font. | `e69a17b`, PR #7 |
-| 2026-12-19 | Battle feedback HUD | The controls legend leaves after 10 s (hold H, or see the pause screen); arrows to enemies out of view and bars for where hits come from; a hit cross, a kill line and a kill feed; an ally roster; a respawn screen with the killer and the type to come back as; warnings beside the aim point. | `d9e90d0` |
-| 2026-12-19 | Hangar stat bars and type triangle | Bars compare the picked type or weapon with the best in the game; a triangle lights the picked type, the one it beats and the one that beats it. | `d9e90d0` |
-| 2026-12-19 | Sword held and swung by the body | The beam grows out of a hilt gripped in the fist; three cuts (down from the right shoulder, a rising backhand, an overhead chop) made by chest, shoulder, elbow and wrist, each starting where the last ended; a streak behind the blade; a cut that lands sticks for a moment; the melee special spins the whole mech. | `d9e90d0` |
-| 2026-12-20 | Hangar main screen | The main screen is the mech in a hangar bay: bay doors part, a lift brings the mech up through the deck, and three gantries pull away, once per run and skippable. Store tabs along the top (placeholders), hangar pages along the bottom, and on the left the mech's card, three daily missions that count real battles and pay credits, and PLAY, which goes straight to the teams. Dragging turns the mech all the way round. | `MechHomeBuilder.cs`, `MechHangarIntro.cs`, `MechMenu.cs`, `MechMissions.cs`, `MechMissionTracker.cs`; `1d9ca92` |
-| 2026-12-20 | Lock only on request | The pilot's mech tracks and locks nothing by itself: a lock needs the auto lock button held for 0.3 s, or the lock button. Bots still pick targets up themselves. | `MechTargeting.cs`, `MechInput.cs`; `1d9ca92` |
-| 2026-12-20 | Weapon names on screen | The battle HUD names the weapon in use beside its ammo, and the main screen's mech card names the weapon in the mech's hand. | `MechHud.cs`, `MechMenu.cs`; `1d9ca92` |
+| 2026-12-19 | Battle feedback HUD | The controls legend leaves after 10 s (hold H, or see the pause screen); arrows to enemies out of view and bars for where hits come from; a hit cross, a kill line and a kill feed; an ally roster; a respawn screen with the killer and the type to come back as; warnings beside the aim point. | `d9e90d0`, PR #8 |
+| 2026-12-19 | Hangar stat bars and type triangle | Bars compare the picked type or weapon with the best in the game; a triangle lights the picked type, the one it beats and the one that beats it. | `d9e90d0`, PR #8 |
+| 2026-12-19 | Sword held and swung by the body | The beam grows out of a hilt gripped in the fist; three cuts (down from the right shoulder, a rising backhand, an overhead chop) made by chest, shoulder, elbow and wrist, each starting where the last ended; a streak behind the blade; a cut that lands sticks for a moment; the melee special spins the whole mech. | `d9e90d0`, PR #8 |
+| 2026-12-20 | Hangar main screen | The main screen is the mech in a hangar bay: bay doors part, a lift brings the mech up through the deck, and three gantries pull away, once per run and skippable. Store tabs along the top (placeholders), hangar pages along the bottom, and on the left the mech's card, three daily missions that count real battles and pay credits, and PLAY, which goes straight to the teams. Dragging turns the mech all the way round. | `1d9ca92`, PR #9 |
+| 2026-12-20 | Lock only on request | The pilot's mech tracks and locks nothing by itself: a lock needs the auto lock button held for 0.3 s, or the lock button. Bots still pick targets up themselves. | `1d9ca92`, PR #9 |
+| 2026-12-20 | Weapon names on screen | The battle HUD names the weapon in use beside its ammo, and the main screen's mech card names the weapon in the mech's hand. | `1d9ca92`, PR #9 |
+| 2026-12-21 | Characters carry the mech type | The four bodies are characters, and each comes with its type: Vanguard and Nocturne shooter, Seraph support, Reaper melee. The type picker, the F1 to F3 type keys and the type choice on the respawn screen are gone; bots keep their character for the whole battle. | `MechBody.cs` (`MechCharacters`), `MechTypeKit.cs`, `MechLobby.cs`, `MechRespawnScreen.cs`; not committed yet |
 
 ## Verification
 
-- 128 PlayMode tests pass, run from the command line on a copy of the project.
+- 129 PlayMode tests pass, run from the command line on a copy of the project.
 - A macOS build compiles but has not been launched.
 - Nobody has play-tested the game or listened to the audio; all gameplay numbers are first estimates.
+
+## 中文
+
+每个功能一行,按时间从早到晚。
+细节、数值和已知问题在 `plan.md` 里。
+
+| 日期 | 功能 | 做了什么 | 位置 |
+|---|---|---|---|
+| 2026-12-16 | 核心原型 | 移动、跳跃、飞行、带推进槽的推进冲刺;步枪、两把剑、锁定、击倒;装甲、击毁和重新出击。 | `8ef9c85`,PR #1 |
+| 2026-12-16 | 电脑对手、都市地图、HUD | 一个电脑对手、用方块搭的 Neon City 地图、训练假人和 HUD。 | `8ef9c85`,PR #1 |
+| 2026-12-16 | 狙击枪和火箭筒 | 4 号和 5 号武器格,每把枪有自己的数值和弹匣;命中后波及 1 米内的目标并爆炸。 | `8ef9c85`,PR #1 |
+| 2026-12-17 | 机体类型 | 近战型、射击型、支援型和克制三角,各类型的数值和装备,干扰枪,F1 到 F3 切换。 | `82b00c6`,`83e7740`,PR #1 |
+| 2026-12-17 | Tab 锁定 | Tab 锁定最近的目标并把镜头锁在它身上;Q 解除。 | `83e7740`,PR #1 |
+| 2026-12-17 | 必杀技(SP) | 靠造成和受到的伤害充能的 SP 槽,每种类型一个必杀技,电脑也会用。 | `83e7740`,PR #1 |
+| 2026-12-17 | 大厅 | 机库场景里选类型、皮肤、5 把武器和必杀技;选择会保存并带进对战。 | `a1b6962`,PR #2 |
+| 2026-12-18 | 近战冲刺 | 挥剑时锁定准星下的目标并冲过去(默认 1.5 秒,按类型不同);没有目标就原地挥。 | `bf49942`,PR #3 |
+| 2026-12-18 | 长按锁定 | 按住鼠标右键锁定离准星最近的目标,画面里没有就锁离机体最近的。 | `bf49942`,PR #3 |
+| 2026-12-18 | 倒地保护 | 倒地的机体 2.5 秒后起身,从倒下起 3 秒无敌。 | `bf49942`,PR #3 |
+| 2026-12-18 | 特殊道具 | 一个道具格,在大厅里选:隐身、闪光弹或修复器(回复 50%),各有携带上限和 CD。 | `bf49942`,PR #3 |
+| 2026-12-18 | 面向准星 | 玩家的机体始终面向准星,横移时不转身。 | `bf49942`,PR #3 |
+| 2026-12-18 | 伤害数字 | 每次命中弹出损失的装甲数,颜色表示克制关系。 | `bf49942`,PR #3 |
+| 2026-12-18 | 机体模型 | 由 `Art/Mech/build_mech.py` 在 Blender 里生成的带骨骼蒙皮 Q版机体,取代方块机体。 | `66cd08c`,PR #3 |
+| 2026-12-18 | 四种机身 | 标准机、Nocturne(蝙蝠骑士)、Seraph(羽翼)和 Reaper,在大厅里选;当时只改外形。 | `66cd08c`,PR #3 |
+| 2026-12-19 | 团队战 | 最多 3 对 3,空位由电脑补;大厅的 TEAMS 页安排座位,有队伍比分和友军标签。 | `3926e43`,PR #4 |
+| 2026-12-19 | 沙漠地图 | Dune Sea:起伏的沙丘、岩山、残破的柱廊和巨石,在 TEAMS 页选。 | `3926e43`,PR #4 |
+| 2026-12-19 | 武器模型 | 枪、剑柄和类型装备成为 Blender 模型的一部分,不再是方块。 | `3926e43`,PR #4 |
+| 2026-12-19 | 音效和音乐 | `Art/Mech/build_audio.py` 合成的 19 个战斗音效,加上对战和大厅的音乐。 | `3926e43`,PR #4 |
+| 2026-12-19 | 网页版 | `Mech > Build Web Player` 菜单项和浏览器的鼠标捕获支持;步骤在 `README.md` 里。 | `98cf5d9`,PR #6 |
+| 2026-12-19 | 主菜单 | 第一个场景,有 PLAY、SETTINGS 和 QUIT;大厅可以回到它。 | `eb66c26`,PR #6 |
+| 2026-12-19 | 设置 | 画面(画质、全屏、分辨率、垂直同步)、声音(三个音量)和操作(灵敏度、反转、18 个可改的键)。 | `eb66c26`,PR #6 |
+| 2026-12-19 | 暂停 | Esc 或手柄 Start 停住战斗,可以继续、设置、回大厅、回主菜单。 | `eb66c26`,PR #6 |
+| 2026-12-19 | 比赛结束 | 先到分数上限或者时间到时领先的一队获胜;Quick、Standard、Long 三种长度;结算界面可以再来一局。 | `eb66c26`,PR #6 |
+| 2026-12-19 | 中文界面 | 每个界面都有英文和简体中文,在设置里用按钮切换并保存;Noto Sans SC 作为后备字体。 | `e69a17b`,PR #7 |
+| 2026-12-19 | 对战反馈 HUD | 操作说明 10 秒后收起(按住 H 或看暂停界面);画面外敌人的箭头和受击方向的红杠;命中的小叉、击毁提示和击毁记录;队友名单;重生界面;准星旁的警告。 | `d9e90d0`,PR #8 |
+| 2026-12-19 | 机库数值条和克制三角 | 数值条把选中的类型或武器和游戏里最好的比较;三角图点亮选中的类型、它克制的和克制它的。 | `d9e90d0`,PR #8 |
+| 2026-12-19 | 握在手里、由身体挥出的剑 | 光刃从拳头里的剑柄伸出;三种斩击(右肩斜劈、反手上撩、过头下劈)由胸、肩、肘、腕挥出,每一下接着上一下;有残影和命中顿帧。 | `d9e90d0`,PR #8 |
+| 2026-12-20 | 机库主界面 | 主界面是机库里的机体:大门打开,升降台把机体从甲板下送上来,三座整备架撤走,每次启动播一次,可跳过。顶部是商城类占位按钮,底部是机库的页面,左侧是角色卡片、三个按真实对战计数并发点数的每日任务,以及直接到队伍页的 PLAY。拖动可以旋转机体。 | `1d9ca92`,PR #9 |
+| 2026-12-20 | 只在按键时锁定 | 玩家的机体不会自己追踪或锁定:要按住锁定键 0.3 秒,或者按 Tab。电脑仍然自己找目标。 | `1d9ca92`,PR #9 |
+| 2026-12-20 | 显示武器名字 | 对战 HUD 在弹药旁显示当前武器的名字,主界面的角色卡片显示机体手里武器的名字。 | `1d9ca92`,PR #9 |
+| 2026-12-21 | 类型跟着角色走 | 四种机身成为角色,各带一种类型:Vanguard 和 Nocturne 是射击型,Seraph 是支援型,Reaper 是近战型。类型选择、F1 到 F3 类型键和重生界面上的类型选择都取消了;电脑整场保持同一个角色。 | `MechBody.cs`(`MechCharacters`)、`MechTypeKit.cs`、`MechLobby.cs`、`MechRespawnScreen.cs`;尚未提交 |
+
+### 验证
+
+- 129 个 PlayMode 测试全部通过,是在项目的副本里用命令行跑的。
+- macOS 包能打出来,但没有运行过。
+- 没有人实际试玩过,也没有人听过音效;所有玩法数值都是初始估计。

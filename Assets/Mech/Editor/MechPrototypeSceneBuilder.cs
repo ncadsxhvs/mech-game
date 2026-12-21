@@ -170,18 +170,18 @@ namespace Mech.EditorTools
             match.player = player.GetComponent<Damageable>();
             match.redBots = new[]
             {
-                PlaceBot(botPrefab, "BotMech", new Vector3(0f, 0.05f, 34f), 180f, MechType.Shooter,
+                PlaceBot(botPrefab, "BotMech", new Vector3(0f, 0.05f, 34f), 180f,
                     "skin.dark", "body.vanguard", 12345, true),
-                PlaceBot(botPrefab, "BotMech_2", new Vector3(-5f, 0.05f, 31f), 180f, MechType.Melee,
+                PlaceBot(botPrefab, "BotMech_2", new Vector3(-5f, 0.05f, 31f), 180f,
                     "skin.crimson", "body.reaper", 2222, false),
-                PlaceBot(botPrefab, "BotMech_3", new Vector3(5f, 0.05f, 31f), 180f, MechType.Support,
-                    "skin.dark", "body.nocturne", 3333, false),
+                PlaceBot(botPrefab, "BotMech_3", new Vector3(5f, 0.05f, 31f), 180f,
+                    "skin.dark", "body.seraph", 3333, false),
             };
             match.blueBots = new[]
             {
-                PlaceBot(allyPrefab, "AllyMech_1", new Vector3(-5f, 0.05f, -28f), 0f, MechType.Melee,
-                    "skin.navy", "body.vanguard", 4444, false),
-                PlaceBot(allyPrefab, "AllyMech_2", new Vector3(5f, 0.05f, -28f), 0f, MechType.Support,
+                PlaceBot(allyPrefab, "AllyMech_1", new Vector3(-5f, 0.05f, -28f), 0f,
+                    "skin.navy", "body.reaper", 4444, false),
+                PlaceBot(allyPrefab, "AllyMech_2", new Vector3(5f, 0.05f, -28f), 0f,
                     "skin.navy", "body.seraph", 5555, false),
             };
             BuildDummies(materials, desert);
@@ -1041,7 +1041,6 @@ namespace Mech.EditorTools
             kit.respawn = respawn;
             kit.profiles = profiles;
             kit.startingType = StartingType;
-            kit.nextTypeOnRespawn = look.bot;
             // Everything a pilot can put in a slot in the lobby, whatever the mech's type.
             kit.arsenal = new[] { Rifle(8f), longSword, shortSword, sniper, bazooka, jammer };
             kit.special = special;
@@ -1093,15 +1092,16 @@ namespace Mech.EditorTools
         }
 
         /// <summary>
-        /// Puts a bot in the scene for one seat of the team fight, as the type it starts as, in a skin and a
-        /// body of its own, and with its own seed. A bot that is not present waits switched off.
+        /// Puts a bot in the scene for one seat of the team fight, as a character (and so a type) in a skin of
+        /// its own, and with its own seed. A bot that is not present waits switched off.
         /// </summary>
-        static Damageable PlaceBot(GameObject prefab, string name, Vector3 position, float yaw, MechType type,
+        static Damageable PlaceBot(GameObject prefab, string name, Vector3 position, float yaw,
             string skin, string body, int seed, bool present)
         {
             GameObject bot = PlaceMech(prefab, position, yaw);
             bot.name = name;
-            bot.GetComponent<MechTypeKit>().startingType = type;
+            // The character decides the type.
+            bot.GetComponent<MechTypeKit>().startingType = MechCharacters.TypeOf(body);
             bot.GetComponent<MechBotBrain>().seed = seed;
 
             var skinner = bot.GetComponent<MechSkinner>();
@@ -1773,47 +1773,27 @@ namespace Mech.EditorTools
         }
 
         /// <summary>
-        /// Behind the DESTROYED text while the pilot's mech is down: who did it, and the three types to come
-        /// back as, picked with the type keys.
+        /// Behind the DESTROYED text while the pilot's mech is down: who did it, and how the pilot's character
+        /// fares against it.
         /// </summary>
         static void BuildRespawnScreen(Transform root, MechHud hud, MechMatch match)
         {
             var screen = root.gameObject.AddComponent<MechRespawnScreen>();
             screen.player = hud.playerHealth;
             screen.respawn = hud.playerRespawn;
-            screen.typeKit = hud.typeKit;
             screen.match = match;
 
-            Image panel = Panel("RespawnScreen", root, HudCentre, new Vector2(0f, 26f), new Vector2(840f, 420f),
+            Image panel = Panel("RespawnScreen", root, HudCentre, new Vector2(0f, 86f), new Vector2(840f, 300f),
                 new Color(0f, 0f, 0f, 0.72f));
             screen.panel = panel.gameObject;
             Transform inside = panel.transform;
-            screen.killerText = Label("Killer", inside, HudCentre, new Vector2(0f, -18f), new Vector2(780f, 34f),
+            screen.killerText = Label("Killer", inside, HudCentre, new Vector2(0f, -78f), new Vector2(780f, 34f),
                 string.Empty, 24f, TextAlignmentOptions.Center);
             screen.killerText.textWrappingMode = TextWrappingModes.NoWrap;
-            Label("Heading", inside, HudCentre, new Vector2(0f, -66f), new Vector2(780f, 26f),
-                "RELAUNCH AS", 18f, TextAlignmentOptions.Center).color = new Color(1f, 1f, 1f, 0.6f);
-
-            int types = MechTypes.Playable.Length;
-            screen.typeBoxes = new Image[types];
-            screen.typeNames = new TMP_Text[types];
-            screen.typeNotes = new TMP_Text[types];
-            for (int i = 0; i < types; i++)
-            {
-                MechType type = MechTypes.Playable[i];
-                float x = (i - (types - 1) * 0.5f) * 256f;
-                screen.typeBoxes[i] = Panel($"Type_{type}", inside, HudCentre, new Vector2(x, -112f),
-                    new Vector2(240f, 52f), screen.idleColor);
-                screen.typeNames[i] = Label("Name", screen.typeBoxes[i].transform, HudCentre, Vector2.zero,
-                    new Vector2(228f, 34f), $"F{i + 1}  {MechTypes.Label(type)}", 22f, TextAlignmentOptions.Center);
-                screen.typeNames[i].fontStyle = FontStyles.Bold;
-                screen.typeNames[i].textWrappingMode = TextWrappingModes.NoWrap;
-                screen.typeNames[i].color = MechTypes.Colour(type);
-                screen.typeNotes[i] = Label($"Note_{type}", inside, HudCentre, new Vector2(x, -158f),
-                    new Vector2(240f, 26f), string.Empty, 18f, TextAlignmentOptions.Center);
-                screen.typeNotes[i].fontStyle = FontStyles.Bold;
-                screen.typeNotes[i].textWrappingMode = TextWrappingModes.NoWrap;
-            }
+            screen.matchupText = Label("Matchup", inside, HudCentre, new Vector2(0f, -122f), new Vector2(780f, 30f),
+                string.Empty, 20f, TextAlignmentOptions.Center);
+            screen.matchupText.fontStyle = FontStyles.Bold;
+            screen.matchupText.textWrappingMode = TextWrappingModes.NoWrap;
 
             panel.gameObject.SetActive(false);
         }

@@ -185,26 +185,24 @@ namespace Mech.EditorTools
                 label.color = muted;
             }
 
-            // Mech type: three buttons, each underlined in the colour of its type.
-            Section("TypeLabel", "MECH TYPE", -178f);
-            lobby.typeButtons = new Button[MechTypes.Playable.Length];
-            for (int i = 0; i < MechTypes.Playable.Length; i++)
-            {
-                MechType type = MechTypes.Playable[i];
-                lobby.typeButtons[i] = Choice($"Type_{type}", hangar, topLeft, new Vector2(184f + i * 220f, -226f),
-                    new Vector2(208f, 52f), MechTypes.Label(type), 24f, MechTypes.Colour(type), lobby.idleColor);
-            }
-
-            // Body: one button per shape the mech can wear.
-            Section("BodyLabel", "BODY", -282f);
+            // Character: one tall button each, with its name over its mech type, underlined in the type's colour.
+            Section("CharacterLabel", "CHARACTER", -178f);
             MechBodyEntry[] bodies = lobby.body.bodies;
             lobby.bodyButtons = new Button[bodies.Length];
             float bodyWidth = (648f - (bodies.Length - 1) * 12f) / bodies.Length;
             for (int i = 0; i < bodies.Length; i++)
             {
+                MechType type = MechCharacters.TypeOf(bodies[i].id);
                 lobby.bodyButtons[i] = Choice($"Body_{bodies[i].name}", hangar, topLeft,
-                    new Vector2(80f + bodyWidth * 0.5f + i * (bodyWidth + 12f), -330f), new Vector2(bodyWidth, 52f),
-                    bodies[i].name.ToUpperInvariant(), 19f, Color.clear, lobby.idleColor);
+                    new Vector2(80f + bodyWidth * 0.5f + i * (bodyWidth + 12f), -278f), new Vector2(bodyWidth, 156f),
+                    bodies[i].name.ToUpperInvariant(), 22f, MechTypes.Colour(type), lobby.idleColor);
+                Transform button = lobby.bodyButtons[i].transform;
+                ((RectTransform)button.Find("Label")).anchoredPosition = new Vector2(0f, 18f);
+                TMP_Text typeName = Label("Type", button, centre, new Vector2(0f, -22f), new Vector2(bodyWidth - 12f, 26f),
+                    MechTypes.Label(type), 17f, TextAlignmentOptions.Center);
+                typeName.fontStyle = FontStyles.Bold;
+                typeName.color = MechTypes.Colour(type);
+                typeName.textWrappingMode = TextWrappingModes.NoWrap;
             }
 
             // Skin: one button per paint job, underlined in its armour colour.

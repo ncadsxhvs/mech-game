@@ -397,7 +397,7 @@ namespace Mech.Tests
         // ---- Respawn screen ----
 
         [UnityTest]
-        public IEnumerator DestroyedPilot_SeesWhoDidItAndPicksTheTypeToComeBackAs()
+        public IEnumerator DestroyedPilot_SeesWhoDidItAndHowTheirCharacterFaresAgainstIt()
         {
             yield return LoadBattle(null);
             var screen = Hud<MechRespawnScreen>();
@@ -414,28 +414,23 @@ namespace Mech.Tests
             yield return null;
             Assert.IsTrue(screen.IsShown, "A destroyed pilot sees no respawn screen");
             Assert.AreEqual("Destroyed by ENEMY 1, a SHOOTER", screen.killerText.text);
-            Assert.AreEqual(MechType.Shooter, screen.Picked);
-            Assert.AreEqual(screen.selectedColor, screen.typeBoxes[1].color);
-            Assert.AreEqual(screen.idleColor, screen.typeBoxes[0].color);
-            Assert.AreEqual("F1  MELEE", screen.typeNames[0].text);
-            // Melee beats the shooter that did it, support loses to it.
-            Assert.AreEqual("STRONG", screen.typeNotes[0].text);
-            Assert.AreEqual(string.Empty, screen.typeNotes[1].text);
-            Assert.AreEqual("WEAK", screen.typeNotes[2].text);
+            Assert.AreEqual("Your SHOOTER is an even match for it", screen.matchupText.text);
 
-            // The type key for melee, pressed while down.
-            Assert.IsTrue(kit.Change(MechType.Melee));
-            yield return null;
-            yield return null;
-            Assert.AreEqual(MechType.Melee, screen.Picked);
-            Assert.AreEqual(screen.selectedColor, screen.typeBoxes[0].color);
-            Assert.AreEqual(screen.idleColor, screen.typeBoxes[1].color);
-
+            // There is no changing type any more: the mech comes back as the character it is.
             yield return Until(() => !respawn.IsDown, respawn.respawnDelay + 1f, "The pilot never came back");
             yield return null;
             yield return null;
             Assert.IsFalse(screen.IsShown, "The respawn screen stayed up after the relaunch");
-            Assert.AreEqual(MechType.Melee, kit.Current, "The mech did not come back as the type that was picked");
+            Assert.AreEqual(MechType.Shooter, kit.Current, "The mech should come back as the same character");
+
+            // A melee character is strong against the shooter that destroys it.
+            kit.Apply(MechType.Melee);
+            yield return Until(() => !_playerHealth.IsInvulnerable, 10f, "The pilot stayed protected");
+            Destroy(_playerHealth, enemy);
+            yield return null;
+            yield return null;
+            Assert.AreEqual("Your MELEE is STRONG against it", screen.matchupText.text);
+            Assert.AreEqual(screen.advantageColor, screen.matchupText.color);
         }
     }
 }

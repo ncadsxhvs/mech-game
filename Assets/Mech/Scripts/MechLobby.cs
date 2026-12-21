@@ -10,7 +10,7 @@ using UnityEngine.UI;
 namespace Mech
 {
     /// <summary>
-    /// The lobby, in two pages. In the hangar the pilot picks a mech type, a body, a skin, a weapon for each
+    /// The lobby, in two pages. In the hangar the pilot picks a character (and with it the mech type), a skin, a weapon for each
     /// of the five slots, a special move and the one special item to carry, and sees the mech change as they
     /// do. On the teams page they fill the seats of the two teams with bots, up to three a side, and launch
     /// into the battle. The mech on show is the real player mech, so everything the lobby offers and every
@@ -31,9 +31,7 @@ namespace Mech
         public float turnDegreesPerSecond = 18f;
 
         [Header("Choices")]
-        [Tooltip("One button per playable type, in the order of MechTypes.Playable.")]
-        public Button[] typeButtons = Array.Empty<Button>();
-        [Tooltip("One button per body, in the order of the mech's bodies.")]
+        [Tooltip("One button per character, in the order of the mech's bodies.")]
         public Button[] bodyButtons = Array.Empty<Button>();
         [Tooltip("One button per skin, in the order of the skinner's skins.")]
         public Button[] skinButtons = Array.Empty<Button>();
@@ -140,12 +138,6 @@ namespace Mech
             // A save can name a map that is gone.
             Teams.map = MechMaps.Find(Teams.map).id;
             Teams.length = MechMatchLengths.Find(Teams.length).id;
-
-            for (int i = 0; i < typeButtons.Length && i < MechTypes.Playable.Length; i++)
-            {
-                MechType type = MechTypes.Playable[i];
-                typeButtons[i].onClick.AddListener(() => SelectType(type));
-            }
 
             for (int i = 0; i < bodyButtons.Length && i < body.bodies.Length; i++)
             {
@@ -280,7 +272,7 @@ namespace Mech
         {
             ShowingTeams = false;
             ShowPage();
-            ShowTypeDetails(Choice.type);
+            ShowCharacterDetails();
         }
 
         /// <summary>Shows the page on which the seats of the two teams are filled.</summary>
@@ -335,7 +327,7 @@ namespace Mech
             for (int i = 0; i < mapButtons.Length && i < MechMaps.All.Length; i++)
                 Mark(mapButtons[i], MechMaps.All[i].id == Teams.map);
 
-            if (pilotSeat != null) pilotSeat.text = MechText.F("YOU  -  {0}", MechTypes.Label(Choice.type));
+            if (pilotSeat != null) pilotSeat.text = MechText.F("YOU  -  {0}", MechTypes.Label(Choice.Type));
             MarkSeats(blueSeats, Teams.blueBots);
             MarkSeats(redSeats, Teams.redBots);
 
@@ -374,23 +366,14 @@ namespace Mech
 
         // ---- Picking ----
 
-        public void SelectType(MechType type)
-        {
-            if (kit.FindProfile(type) == null) return;
-            Choice.type = type;
-            Changed();
-            ShowTypeDetails(type);
-        }
-
-        /// <summary>Picks the body the mech wears. It changes the look only.</summary>
+        /// <summary>Picks the character. Its mech type comes with it.</summary>
         public void SelectBody(string id)
         {
             MechBodyEntry entry = body.Find(id);
             if (entry == null) return;
             Choice.body = id;
             Changed();
-            Show(MechText.T(entry.name).ToUpperInvariant(), MechText.T(entry.description) + "\n\n" +
-                MechText.T("A body changes the look only. Every body takes any skin and fights the same."));
+            ShowCharacterDetails();
         }
 
         public void SelectSkin(string id)
@@ -494,7 +477,6 @@ namespace Mech
         MechLoadoutChoice Sanitised(MechLoadoutChoice choice)
         {
             var fallback = new MechLoadoutChoice();
-            if (kit.FindProfile(choice.type) == null) choice.type = fallback.type;
             if (body.Find(choice.body) == null) choice.body = body.bodies.Length > 0 ? body.bodies[0].id : fallback.body;
             if (skinner.Find(choice.skin) == null) choice.skin = skinner.skins.Length > 0 ? skinner.skins[0].id : fallback.skin;
             if (Array.IndexOf(SpecialMoves.All, choice.special) < 0) choice.special = fallback.special;
@@ -520,8 +502,6 @@ namespace Mech
 
         void Refresh()
         {
-            for (int i = 0; i < typeButtons.Length && i < MechTypes.Playable.Length; i++)
-                Mark(typeButtons[i], MechTypes.Playable[i] == Choice.type);
             for (int i = 0; i < bodyButtons.Length && i < body.bodies.Length; i++)
                 Mark(bodyButtons[i], body.bodies[i].id == Choice.body);
             for (int i = 0; i < skinButtons.Length && i < skinner.skins.Length; i++)
@@ -557,7 +537,7 @@ namespace Mech
             for (int i = 0; i < MechTypes.Playable.Length; i++)
             {
                 MechType type = MechTypes.Playable[i];
-                bool picked = type == Choice.type;
+                bool picked = type == Choice.Type;
                 Color colour = MechTypes.Colour(type);
                 if (i < triangleNodes.Length && triangleNodes[i] != null)
                     triangleNodes[i].color = picked ? colour : new Color(colour.r, colour.g, colour.b, 0.22f);
@@ -569,7 +549,7 @@ namespace Mech
 
                 if (i >= triangleArrows.Length || triangleArrows[i] == null) continue;
                 Color tint = picked ? advantageColor
-                    : MechTypes.Beats(type) == Choice.type ? disadvantageColor
+                    : MechTypes.Beats(type) == Choice.Type ? disadvantageColor
                     : arrowColor;
                 foreach (Image part in triangleArrows[i].GetComponentsInChildren<Image>(true)) part.color = tint;
             }
@@ -684,10 +664,13 @@ namespace Mech
             ShowStats();
         }
 
-        void ShowTypeDetails(MechType type)
+        /// <summary>The picked character: who it is, and everything its mech type gives it.</summary>
+        void ShowCharacterDetails()
         {
+            MechType type = Choice.Type;
             MechTypeProfile profile = kit.FindProfile(type);
-            if (profile == null) return;
+            MechBodyEntry entry = body.Find(Choice.body);
+            if (profile == null || entry == null) return;
 
             MechType beats = MechTypes.Beats(type);
             MechType losesTo = MechType.None;
@@ -695,6 +678,7 @@ namespace Mech
                 if (MechTypes.Beats(other) == type) losesTo = other;
 
             var text = new StringBuilder();
+            text.AppendLine(MechText.T(entry.description));
             text.AppendLine(MechTypes.Description(type));
             text.AppendLine();
             text.AppendLine(MechText.F("Armor  {0:0}", profile.maxHealth));
@@ -707,7 +691,7 @@ namespace Mech
                 (MechTypes.AdvantageMultiplier - 1f) * 100f));
             text.Append(MechText.F("Weak against {0}  {1:0}% damage", MechTypes.Label(losesTo),
                 (MechTypes.DisadvantageMultiplier - 1f) * 100f));
-            Show(MechTypes.Label(type), text.ToString());
+            Show(MechText.F("{0}  -  {1}", MechText.T(entry.name).ToUpperInvariant(), MechTypes.Label(type)), text.ToString());
             ShowTypeStats(profile);
         }
 
@@ -745,16 +729,16 @@ namespace Mech
             }
             else
             {
-                MechTypeProfile profile = kit.FindProfile(Choice.type);
+                MechTypeProfile profile = kit.FindProfile(Choice.Type);
                 text.AppendLine(MechText.F("Reach  {0:0.#} m", weapon.reach));
                 text.AppendLine(MechText.F("A swing dashes to the locked target for up to {0:0.#} s",
                     profile.meleeDashSeconds));
                 text.AppendLine(MechText.F("Three hit combo  {0}", Combo(profile)));
-                text.Append(MechText.F("The damage comes from the mech type, {0}", MechTypes.Label(Choice.type)));
+                text.Append(MechText.F("The damage comes from the mech type, {0}", MechTypes.Label(Choice.Type)));
             }
 
             Show(MechText.F("SLOT {0}", slot + 1) + "  " + MechText.T(weapon.name).ToUpperInvariant(), text.ToString());
-            ShowWeaponStats(weapon, kit.FindProfile(Choice.type));
+            ShowWeaponStats(weapon, kit.FindProfile(Choice.Type));
         }
 
         void ShowItemDetails(ItemSlot item)
