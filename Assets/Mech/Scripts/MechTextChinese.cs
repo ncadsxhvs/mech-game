@@ -246,6 +246,12 @@ namespace Mech
             ["Jammer"] = "干扰枪",
             ["Long sword"] = "长剑",
             ["Short sword"] = "短剑",
+            ["Chain blade"] = "锁链刃",
+            ["A blade thrown out on a chain. Wide sweeps that reach nine metres and cut everything in front of the mech, each a little less hard than a sword. The last hit hauls its target in."] =
+                "甩出去的锁链刃。大范围横扫,够得到九米,机体前方的目标全都砍到,每一下比剑轻一点。最后一下把目标拽过来。",
+            ["Each hit does {0:0}% of that"] = "每一下是它的 {0:0}%",
+            ["Sweeps {0:0} degrees to either side"] = "左右各扫 {0:0} 度",
+            ["The last hit hauls its target in"] = "最后一下把目标拽过来",
             ["Automatic rifle. Steady damage at any range, with light homing."] = "自动步枪。任何距离都有稳定的伤害，子弹有轻微追踪。",
             ["Long range rifle. Fast, straight shots that explode on impact."] = "远程步枪。子弹又快又直，命中后爆炸。",
             ["Slow rockets with the biggest blast and the hardest knockback."] = "火箭飞得慢，但爆炸最大，击退最强。",

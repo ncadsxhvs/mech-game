@@ -122,6 +122,20 @@ namespace Mech
             new Cut(Quaternion.Euler(0f, 0f, 84f), 130f, -42f, 0.05f, 14f, 26f),
         };
 
+        /// <summary>
+        /// The combo of a blade on a chain. It is thrown out and swept level round the mech, from the right to
+        /// the left and back again, and then brought down from overhead.
+        /// </summary>
+        static readonly Cut[] Sweeps =
+        {
+            new Cut(Quaternion.Euler(0f, 0f, 8f), 135f, -120f, 0.34f, 2f, 6f),
+            new Cut(Quaternion.Euler(0f, 0f, -6f), -125f, 125f, 0.34f, 2f, 6f),
+            new Cut(Quaternion.Euler(0f, 0f, 84f), 125f, -30f, 0.05f, 16f, 24f),
+        };
+
+        /// <summary>The blade is in the stroke of a cut right now, from the end of the wind-up to where it runs out.</summary>
+        public bool IsCutting { get; private set; }
+
         /// <summary>Where the sword is: the wrist and the way the blade points, both relative to the mech.</summary>
         struct Hold
         {
@@ -300,7 +314,8 @@ namespace Mech
             }
             else if (sword)
             {
-                cut = Cuts[Mathf.Clamp(weapons.ComboIndex, 0, Cuts.Length - 1)];
+                Cut[] combo = weapons.LitSword != null && weapons.LitSword.chain != null ? Sweeps : Cuts;
+                cut = combo[Mathf.Clamp(weapons.ComboIndex, 0, combo.Length - 1)];
                 if (weapons.IsMeleeDashing)
                 {
                     // Flying at the target with the blade already drawn back.
@@ -375,9 +390,12 @@ namespace Mech
                 Reach(_last, _sword);
             }
 
-            if (bladeTrail != null)
+            IsCutting = cutting;
+            WeaponSlot lit = weapons != null ? weapons.LitSword : null;
+            // A blade out on its chain draws its own streak, from where the chain has carried it.
+            bool onChain = lit != null && lit.chain != null && lit.chain.isActiveAndEnabled;
+            if (bladeTrail != null && !onChain)
             {
-                WeaponSlot lit = weapons != null ? weapons.LitSword : null;
                 Transform blade = weapons != null ? weapons.bladePivot : null;
                 bool streak = cutting && lit != null && blade != null && blade.gameObject.activeInHierarchy;
                 Vector3 hilt = streak ? blade.position : Vector3.zero;

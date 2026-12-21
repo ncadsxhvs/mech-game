@@ -1523,5 +1523,113 @@ namespace Mech.Tests
             Assert.That(support.Health, Is.EqualTo(before - _weapons.comboDamage[0] * 0.8f).Within(0.01f),
                 "Support beats melee");
         }
+
+        /// <summary>Puts the chain blade where the long sword is and draws it.</summary>
+        IEnumerator TakeChainBlade()
+        {
+            WeaponSlot chain = _player.GetComponent<MechTypeKit>().FindWeapon("sword.chain");
+            Assert.IsNotNull(chain, "The arsenal has no chain blade");
+            Assert.IsNotNull(chain.chain, "The chain blade has no chain");
+            WeaponSlot[] slots = (WeaponSlot[])_weapons.slots.Clone();
+            slots[LongSword] = chain;
+            _weapons.SetLoadout(slots, LongSword);
+            yield return null;
+            Assert.AreSame(chain, _weapons.Selected);
+        }
+
+        [UnityTest]
+        public IEnumerator ChainBlade_IsThrownOutAndOneSweepCutsEverythingInFrontOfTheMech()
+        {
+            Damageable a = Dummy("TargetDummy_GroupA"), b = Dummy("TargetDummy_GroupB"), c = Dummy("TargetDummy_GroupC");
+            yield return TakeChainBlade();
+            MechChainBlade chain = _weapons.Selected.chain;
+            Assert.IsFalse(chain.IsOut, "In the hand the blade sits on its hilt");
+            Assert.IsTrue(chain.docked.activeInHierarchy, "The blade on the hilt should show while it is held");
+
+            // Six metres short of three dummies standing side by side: out of reach of any sword.
+            _targeting.lockOnSeconds = 100f;
+            _controller.Teleport(new Vector3(-5f, 0.05f, -22f), Quaternion.identity);
+            yield return new WaitForSeconds(0.2f);
+            Assert.That(Vector3.Distance(_player.position, b.transform.position), Is.GreaterThan(5.5f));
+
+            Time.captureFramerate = 60;
+            Vector3 start = _player.position;
+            float furthest = 0f, lowest = float.MaxValue;
+            bool dockedWhileOut = false;
+            _input.QueueMelee();
+            yield return Until(() => _weapons.IsSwinging, 1f, "The swing never started");
+            while (_weapons.IsSwinging)
+            {
+                if (chain.IsOut)
+                {
+                    Vector3 reach = chain.Tip - _player.position;
+                    lowest = Mathf.Min(lowest, reach.y);
+                    reach.y = 0f;
+                    furthest = Mathf.Max(furthest, reach.magnitude);
+                    dockedWhileOut |= chain.docked.activeInHierarchy;
+                    Assert.IsTrue(chain.thrown.gameObject.activeInHierarchy, "The chain should show while the blade is out");
+                }
+
+                yield return null;
+            }
+
+            Time.captureFramerate = 0;
+
+            Assert.That(furthest, Is.GreaterThan(6.5f), "The blade should fly out to the end of its chain");
+            Assert.That(furthest, Is.LessThan(_weapons.Selected.reach + 0.6f), "The blade cannot go further than its chain");
+            Assert.That(lowest, Is.GreaterThan(0f), "The chain must not go through the ground");
+            Assert.IsFalse(dockedWhileOut, "The blade cannot be on the hilt and out on the chain at once");
+            Assert.That(Vector3.Distance(start, _player.position), Is.LessThan(0.05f), "Nothing is locked, so the mech stays put");
+
+            float expected = _weapons.comboDamage[0] * _weapons.Selected.damageScale;
+            foreach (Damageable dummy in new[] { a, b, c })
+                Assert.That(dummy.maxHealth - dummy.Health, Is.EqualTo(expected).Within(0.01f),
+                    $"One sweep should cut {dummy.name}, a little less hard than a sword");
+
+            yield return new WaitForSeconds(_weapons.retractSeconds + 0.2f);
+            Assert.IsFalse(chain.IsOut, "The chain should reel the blade back in");
+            Assert.IsTrue(chain.docked.activeInHierarchy, "The blade should be back on the hilt");
+        }
+
+        [UnityTest]
+        public IEnumerator ChainBlade_LastHitOfTheComboHaulsAMechIn()
+        {
+            yield return TakeChainBlade();
+
+            // A mech that stands still, seven metres ahead.
+            GameObject bot = Resources.FindObjectsOfTypeAll<MechBotBrain>()
+                .Select(brain => brain.gameObject).First(mech => mech.name == "BotMech");
+            bot.SetActive(true);
+            bot.GetComponent<MechBotBrain>().enabled = false;
+            var botInput = bot.GetComponent<MechInput>();
+            botInput.Move = Vector2.zero;
+            botInput.FireHeld = botInput.BoostHeld = botInput.JumpHeld = false;
+            var botHealth = bot.GetComponent<Damageable>();
+            var botController = bot.GetComponent<MechController>();
+            _targeting.lockOnSeconds = 100f;
+            _controller.Teleport(new Vector3(0f, 0.05f, -40f), Quaternion.identity);
+            botController.Teleport(new Vector3(0f, 0.05f, -33f), Quaternion.Euler(0f, 180f, 0f));
+            yield return Until(() => !botHealth.IsInvulnerable && botController.IsGrounded, 5f, "The bot never became a target");
+
+            float Apart() => Vector3.Distance(_player.position, bot.transform.position);
+
+            // The first two cuts knock it away like any sword.
+            float start = Apart();
+            yield return Swing();
+            yield return Swing();
+            yield return new WaitForSeconds(0.1f);
+            Assert.That(Apart(), Is.GreaterThan(start), "An ordinary cut should knock the mech away");
+            Assert.That(Apart(), Is.LessThan(_weapons.Selected.reach - 0.3f), "The mech should still be within reach of the chain");
+
+            // The third hooks it and hauls it in.
+            float before = Apart();
+            float health = botHealth.Health;
+            Assert.AreEqual(1, _weapons.ComboIndex);
+            yield return Swing();
+            Assert.That(botHealth.Health, Is.LessThan(health), "The last cut never landed");
+            yield return new WaitForSeconds(0.6f);
+            Assert.That(Apart(), Is.LessThan(before - 2f), "The last cut should haul the mech toward the one who made it");
+            Assert.That(Apart(), Is.GreaterThan(1f), "The mech should not be hauled through the one who made the cut");
+        }
     }
 }

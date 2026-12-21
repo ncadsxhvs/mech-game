@@ -203,6 +203,7 @@ namespace Mech.EditorTools
             public readonly Material spFlash, spPulse;
             public readonly Material camouflage, flashGrenade, flashBurst, repairBurst;
             public readonly Material bladeTrail;
+            public readonly Material swordViolet, chainLink;
 
             public Materials()
             {
@@ -210,6 +211,12 @@ namespace Mech.EditorTools
                 dummyAccent = Create("DummyAccent", LitShader, new Color(0.15f, 0.15f, 0.18f), EnableFlash);
                 swordBlue = Create("SwordBlue", UnlitShader, new Color(0.1f, 0.4f, 3.2f));
                 swordRed = Create("SwordRed", UnlitShader, new Color(3.2f, 0.35f, 0.3f));
+                swordViolet = Create("SwordViolet", UnlitShader, new Color(1.9f, 0.5f, 3.4f));
+                chainLink = Create("ChainLink", LitShader, new Color(0.34f, 0.35f, 0.4f), m =>
+                {
+                    m.SetFloat("_Smoothness", 0.55f);
+                    m.SetFloat("_Metallic", 0.8f);
+                });
                 shot = Create("Shot", UnlitShader, new Color(3f, 2.3f, 0.5f));
                 thruster = Create("Thruster", UnlitShader, new Color(0.5f, 1.8f, 3f));
                 impact = Create("Impact", UnlitShader, new Color(3f, 2.6f, 1.6f));
@@ -673,6 +680,90 @@ namespace Mech.EditorTools
             };
         }
 
+        /// <summary>
+        /// A blade on a chain. In the hand it sits on its hilt. A swing throws it out to the end of the chain,
+        /// which <see cref="MechChainBlade"/> lays out link by link behind the wrist.
+        /// </summary>
+        static WeaponSlot ChainBlade(Materials materials, float reach, float bladeLength, Transform mech,
+            Transform hand, Transform hilt)
+        {
+            const float HeadLength = 0.9f;
+            const int Links = 16;
+            Quaternion alongTheBlade = Quaternion.Euler(90f, 0f, 0f);
+
+            // What is thrown: the links and the blade. It is not under the hand, because the chain lags the
+            // hand, and it is laid out in the world.
+            var root = new GameObject("Blade_ChainBlade");
+            root.transform.SetParent(mech, false);
+            var chain = root.AddComponent<MechChainBlade>();
+            var thrown = new GameObject("Thrown").transform;
+            thrown.SetParent(root.transform, false);
+
+            var links = new Transform[Links];
+            for (int i = 0; i < Links; i++)
+            {
+                // Metal links, and between them links of the same light as the blade, so the chain reads at a
+                // distance and in the dark.
+                GameObject link = Visual(PrimitiveType.Cube, "Link", thrown,
+                    i % 2 == 0 ? materials.chainLink : materials.swordViolet);
+                link.transform.localScale = i % 2 == 0 ? new Vector3(0.16f, 0.06f, 1f) : new Vector3(0.07f, 0.07f, 1f);
+                link.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
+                links[i] = link.transform;
+            }
+
+            // A broad, flat beam with a point, on a short metal shank the chain is fixed to.
+            var head = new GameObject("Head").transform;
+            head.SetParent(thrown, false);
+            GameObject shank = Visual(PrimitiveType.Cube, "Shank", head, materials.chainLink);
+            shank.transform.localPosition = new Vector3(0f, 0f, 0.07f);
+            shank.transform.localScale = new Vector3(0.2f, 0.07f, 0.14f);
+            GameObject beam = Visual(PrimitiveType.Cylinder, "Beam", head, materials.swordViolet);
+            beam.transform.localPosition = new Vector3(0f, 0f, 0.14f + (HeadLength - 0.14f) * 0.42f);
+            beam.transform.localRotation = alongTheBlade;
+            beam.transform.localScale = new Vector3(0.24f, (HeadLength - 0.14f) * 0.42f, 0.05f);
+            GameObject tip = Visual(PrimitiveType.Sphere, "Tip", head, materials.swordViolet);
+            tip.transform.localPosition = new Vector3(0f, 0f, HeadLength * 0.86f);
+            tip.transform.localScale = new Vector3(0.24f, 0.05f, HeadLength * 0.28f);
+            thrown.gameObject.SetActive(false);
+            root.SetActive(false);
+
+            var carried = new GameObject("Held_ChainBlade");
+            carried.transform.SetParent(hand, false);
+            hilt.SetParent(carried.transform, false);
+            // The blade docked on the hilt.
+            GameObject stub = Visual(PrimitiveType.Cylinder, "Stub", carried.transform, materials.swordViolet);
+            stub.transform.localPosition = Emitter + Vector3.forward * 0.22f;
+            stub.transform.localRotation = alongTheBlade;
+            stub.transform.localScale = new Vector3(0.15f, 0.22f, 0.04f);
+
+            chain.thrown = thrown;
+            chain.links = links;
+            chain.head = head;
+            chain.docked = stub;
+            chain.headLength = HeadLength;
+            chain.length = bladeLength - HeadLength;
+
+            return new WeaponSlot
+            {
+                id = "sword.chain",
+                name = "Chain blade",
+                description = "A blade thrown out on a chain. Wide sweeps that reach nine metres and cut everything " +
+                              "in front of the mech, each a little less hard than a sword. The last hit hauls its target in.",
+                kind = WeaponKind.Sword,
+                color = new Color(0.75f, 0.45f, 1f),
+                carried = carried,
+                reach = reach,
+                // It cuts from range: the dash only closes the distance the chain cannot.
+                lungeStopDistance = reach - 2f,
+                swingBlade = root,
+                bladeLength = bladeLength,
+                arcDegrees = 110f,
+                damageScale = 0.75f,
+                finisherPull = 22f,
+                chain = chain,
+            };
+        }
+
         /// <summary>Painted armour plate: slightly glossy, and able to flash when hit.</summary>
         static Material Armour(string name, Color color) => Materials.Create(name, LitShader, color, m =>
         {
@@ -774,6 +865,11 @@ namespace Mech.EditorTools
                 1.8f, LongReach - 0.7f, 0.5f, bladePivot, rig.handR, rig.handR.Find("Hilt_Long"));
             WeaponSlot shortSword = Sword("Short sword", new Color(1f, 0.3f, 0.25f), look.swordRed,
                 LongReach * 0.25f, 0.95f, 0.55f, 0.2f, bladePivot, rig.handR, rig.handR.Find("Hilt_Short"));
+            const float ChainReach = 9f;
+            WeaponSlot chainBlade = ChainBlade(materials, ChainReach, ChainReach - 0.7f, mech.transform, rig.handR,
+                rig.handR.Find("Hilt_Chain"));
+            chainBlade.chain.animator = rig;
+            chainBlade.chain.trail = rig.bladeTrail;
             longSword.id = "sword.long";
             longSword.description = "Long beam sword. Wide sweeps that reach four metres.";
             shortSword.id = "sword.short";
@@ -903,6 +999,7 @@ namespace Mech.EditorTools
             weapons.targeting = targeting;
             weapons.muzzle = muzzle;
             weapons.bladePivot = bladePivot;
+            chainBlade.chain.weapons = weapons;
 
             var flash = mech.AddComponent<HitFlash>();
             flash.visualRoot = visual;
@@ -1042,7 +1139,7 @@ namespace Mech.EditorTools
             kit.profiles = profiles;
             kit.startingType = StartingType;
             // Everything a pilot can put in a slot in the lobby, whatever the mech's type.
-            kit.arsenal = new[] { Rifle(8f), longSword, shortSword, sniper, bazooka, jammer };
+            kit.arsenal = new[] { Rifle(8f), longSword, shortSword, sniper, bazooka, jammer, chainBlade };
             kit.special = special;
             special.kit = kit;
             special.move = starting.special;

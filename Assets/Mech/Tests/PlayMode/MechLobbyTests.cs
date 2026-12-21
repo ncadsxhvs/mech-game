@@ -219,13 +219,19 @@ namespace Mech.Tests
         [UnityTest]
         public IEnumerator SlotArrows_OfferOnlyWeaponsNotCarriedElsewhere()
         {
-            // Slot 4 holds the sniper. Everything else but the jammer is in another slot.
+            // Slot 4 holds the sniper. Everything else but the jammer and the chain blade is in another slot.
             Click(_lobby.slotNext[3]);
             yield return null;
             Assert.AreEqual("gun.jammer", SlotIds()[3]);
             Assert.AreEqual("JAMMER", _lobby.slotNames[3].text);
             Assert.AreEqual(3, _lobby.weapons.SelectedIndex, "The mech does not hold the weapon just picked");
             StringAssert.Contains("JAMMER", _lobby.detailTitle.text);
+
+            Click(_lobby.slotNext[3]);
+            yield return null;
+            Assert.AreEqual("sword.chain", SlotIds()[3]);
+            Assert.AreEqual("CHAIN BLADE", _lobby.slotNames[3].text);
+            StringAssert.Contains("hauls its target in", _lobby.detailBody.text);
 
             Click(_lobby.slotNext[3]);
             yield return null;
