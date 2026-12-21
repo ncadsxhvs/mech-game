@@ -91,6 +91,24 @@ namespace Mech
             _spawnRotation = transform.rotation;
         }
 
+        /// <summary>
+        /// Stands the mech still where it is, as on a stand: it no longer moves, falls or answers its controls,
+        /// and goes wherever what it stands on is taken. For a mech on show.
+        /// </summary>
+        public void Park()
+        {
+            if (_controller == null) _controller = GetComponent<CharacterController>();
+            _horizontalVelocity = Vector3.zero;
+            _verticalVelocity = 0f;
+            _lungeUntil = 0f;
+            IsGrounded = true;
+            IsDashing = false;
+            IsAscending = false;
+            if (boostEffect != null) boostEffect.SetActive(false);
+            _controller.enabled = false;
+            enabled = false;
+        }
+
         void Update()
         {
             float dt = Time.deltaTime;

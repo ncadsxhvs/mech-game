@@ -44,6 +44,8 @@ namespace Mech
         [Header("Weapons")]
         [Tooltip("Ammo count for a gun, the weapon's name for a sword.")]
         public TMP_Text ammoText;
+        [Tooltip("The name of the weapon in use, beside its ammo.")]
+        public TMP_Text weaponName;
         public RectTransform reloadFill;
         [Tooltip("One box per weapon slot, in slot order.")]
         public Image[] weaponSlotBoxes;
@@ -300,6 +302,8 @@ namespace Mech
                 _loadoutChanged = false;
                 _shownWeapon = weapons.SelectedIndex;
                 ShowWeaponSlots();
+                if (weaponName != null)
+                    weaponName.text = weapon != null && !weapon.IsEmpty ? MechText.T(weapon.name).ToUpperInvariant() : string.Empty;
             }
 
             if (ammoText == null) return;
@@ -307,7 +311,8 @@ namespace Mech
                 return;
             if (!gun)
             {
-                ammoText.text = weapon != null ? MechText.T(weapon.name).ToUpperInvariant() : string.Empty;
+                // A blade has nothing to count: its name stands beside this, or here when there is no label for it.
+                ammoText.text = weaponName != null || weapon == null ? string.Empty : MechText.T(weapon.name).ToUpperInvariant();
                 return;
             }
 

@@ -210,7 +210,7 @@ namespace Mech
                 button.onClick.AddListener(PlayClick);
 
             if (teamsButton != null) teamsButton.onClick.AddListener(ShowTeams);
-            if (backButton != null) backButton.onClick.AddListener(ShowHangar);
+            if (backButton != null) backButton.onClick.AddListener(BackFromTeams);
             if (launchButton != null) launchButton.onClick.AddListener(Launch);
 
             // A module that was added from code has no actions to listen to until it is given the defaults.
@@ -222,7 +222,26 @@ namespace Mech
         {
             ShownSlot = FirstFilledSlot();
             Changed();
-            ShowHangar();
+            // Started from the main screen, the pilot is here for the teams and came past the hangar.
+            _cameForTeams = MechSession.StartAtTeams;
+            MechSession.StartAtTeams = false;
+            if (_cameForTeams)
+            {
+                // The way back from here is to the main screen, and the button says so.
+                TMP_Text back = backButton != null ? backButton.GetComponentInChildren<TMP_Text>() : null;
+                if (back != null) back.text = MechText.T("<  MAIN MENU");
+                ShowTeams();
+            }
+            else ShowHangar();
+        }
+
+        bool _cameForTeams;
+
+        /// <summary>Back from the teams: to the hangar, or to the main screen for a pilot who came straight from it.</summary>
+        public void BackFromTeams()
+        {
+            if (_cameForTeams) ToMenu();
+            else ShowHangar();
         }
 
         void Update()
@@ -238,7 +257,7 @@ namespace Mech
             else if (Keyboard.current.escapeKey.wasPressedThisFrame)
             {
                 // Esc goes back: from the teams to the hangar, from the hangar to the main menu.
-                if (ShowingTeams) ShowHangar();
+                if (ShowingTeams) BackFromTeams();
                 else ToMenu();
             }
         }

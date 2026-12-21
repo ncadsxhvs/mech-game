@@ -84,7 +84,9 @@ namespace Mech.Tests
         {
             _controller.Teleport(_bot.transform.position + new Vector3(0f, 0f, -distance), Quaternion.identity);
             yield return Until(() => _botTargeting.Candidate == _health, 8f, "The bot never picked up the player");
+            _input.AutoLockHeld = true;
             yield return Until(() => _targeting.Current == _botHealth, 4f, "The player never locked the bot");
+            _input.AutoLockHeld = false;
         }
 
         /// <summary>Presses the item key and waits for the mech to act on it.</summary>
@@ -326,7 +328,9 @@ namespace Mech.Tests
             yield return Until(() => !_blind.IsBlinded, 1.5f, "The blindness never ended");
             yield return null;
             Assert.IsFalse(_hud.flashOverlay.enabled);
+            _input.AutoLockHeld = true;
             yield return Until(() => _targeting.Current == _botHealth, 3f, "The player should be able to lock again");
+            _input.AutoLockHeld = false;
         }
 
         [UnityTest]

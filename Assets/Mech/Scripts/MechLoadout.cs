@@ -165,6 +165,12 @@ namespace Mech
         /// <summary>The teams the lobby launched with. Null when the battle was not started from the lobby.</summary>
         public static MechTeams Teams { get; set; }
 
+        /// <summary>
+        /// The lobby opens on its teams page the next time it loads, as when the pilot starts a game from the
+        /// main screen with the mech they already have. Going back from there leads to the main screen again.
+        /// </summary>
+        public static bool StartAtTeams { get; set; }
+
         static string TeamsSaveKey => SaveKey + ".teams";
 
         // The editor can keep statics alive from one play session to the next.
