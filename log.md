@@ -36,7 +36,7 @@ Details, numbers and known gaps are in `plan.md`.
 | 2026-12-20 | Hangar main screen | The main screen is the mech in a hangar bay: bay doors part, a lift brings the mech up through the deck, and three gantries pull away, once per run and skippable. Store tabs along the top (placeholders), hangar pages along the bottom, and on the left the mech's card, three daily missions that count real battles and pay credits, and PLAY, which goes straight to the teams. Dragging turns the mech all the way round. | `1d9ca92`, PR #9 |
 | 2026-12-20 | Lock only on request | The pilot's mech tracks and locks nothing by itself: a lock needs the auto lock button held for 0.3 s, or the lock button. Bots still pick targets up themselves. | `1d9ca92`, PR #9 |
 | 2026-12-20 | Weapon names on screen | The battle HUD names the weapon in use beside its ammo, and the main screen's mech card names the weapon in the mech's hand. | `1d9ca92`, PR #9 |
-| 2026-12-21 | Characters carry the mech type | The four bodies are characters, and each comes with its type: Vanguard and Nocturne shooter, Seraph support, Reaper melee. The type picker, the F1 to F3 type keys and the type choice on the respawn screen are gone; bots keep their character for the whole battle. | `MechBody.cs` (`MechCharacters`), `MechTypeKit.cs`, `MechLobby.cs`, `MechRespawnScreen.cs`; not committed yet |
+| 2026-12-21 | Characters carry the mech type | The four bodies are characters, and each comes with its type: Vanguard and Nocturne shooter, Seraph support, Reaper melee. The type picker, the F1 to F3 type keys and the type choice on the respawn screen are gone; bots keep their character for the whole battle. | `027794a` |
 
 ## Verification
 
@@ -82,7 +82,7 @@ Details, numbers and known gaps are in `plan.md`.
 | 2026-12-20 | 机库主界面 | 主界面是机库里的机体:大门打开,升降台把机体从甲板下送上来,三座整备架撤走,每次启动播一次,可跳过。顶部是商城类占位按钮,底部是机库的页面,左侧是角色卡片、三个按真实对战计数并发点数的每日任务,以及直接到队伍页的 PLAY。拖动可以旋转机体。 | `1d9ca92`,PR #9 |
 | 2026-12-20 | 只在按键时锁定 | 玩家的机体不会自己追踪或锁定:要按住锁定键 0.3 秒,或者按 Tab。电脑仍然自己找目标。 | `1d9ca92`,PR #9 |
 | 2026-12-20 | 显示武器名字 | 对战 HUD 在弹药旁显示当前武器的名字,主界面的角色卡片显示机体手里武器的名字。 | `1d9ca92`,PR #9 |
-| 2026-12-21 | 类型跟着角色走 | 四种机身成为角色,各带一种类型:Vanguard 和 Nocturne 是射击型,Seraph 是支援型,Reaper 是近战型。类型选择、F1 到 F3 类型键和重生界面上的类型选择都取消了;电脑整场保持同一个角色。 | `MechBody.cs`(`MechCharacters`)、`MechTypeKit.cs`、`MechLobby.cs`、`MechRespawnScreen.cs`;尚未提交 |
+| 2026-12-21 | 类型跟着角色走 | 四种机身成为角色,各带一种类型:Vanguard 和 Nocturne 是射击型,Seraph 是支援型,Reaper 是近战型。类型选择、F1 到 F3 类型键和重生界面上的类型选择都取消了;电脑整场保持同一个角色。 | `027794a` |
 
 ### 验证
 
