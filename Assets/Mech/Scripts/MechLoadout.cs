@@ -8,9 +8,11 @@ namespace Mech
     [Serializable]
     public sealed class MechLoadoutChoice
     {
-        public MechType type = MechType.Shooter;
-        [Tooltip("Id of the body the mech wears.")]
+        [Tooltip("Id of the character: the body the mech wears, which also decides its type.")]
         public string body = "body.vanguard";
+
+        /// <summary>The mech type, which comes with the character.</summary>
+        public MechType Type => MechCharacters.TypeOf(body);
         public string skin = "skin.white";
         [Tooltip("One weapon id per slot. An empty string leaves the slot empty.")]
         public string[] weapons = { "gun.rifle", "sword.long", "sword.short", "gun.sniper", "gun.bazooka" };
@@ -20,7 +22,6 @@ namespace Mech
 
         public MechLoadoutChoice Clone() => new MechLoadoutChoice
         {
-            type = type,
             body = body,
             skin = skin,
             weapons = (string[])weapons.Clone(),

@@ -297,7 +297,7 @@ namespace Mech.Tests
             _brain.enabled = false;
             var botController = _bot.GetComponent<MechController>();
             var special = _player.GetComponent<MechSpecial>();
-            Assert.IsTrue(_player.GetComponent<MechTypeKit>().Change(MechType.Support));
+            Assert.IsTrue(_player.GetComponent<MechTypeKit>().Apply(MechType.Support));
             _playerController.Teleport(_bot.transform.position + new Vector3(0f, 0f, -9f), Quaternion.identity);
             yield return new WaitForSeconds(0.3f);
 
@@ -348,7 +348,7 @@ namespace Mech.Tests
             var botController = _bot.GetComponent<MechController>();
             Assert.AreEqual(MechType.Shooter, _botHealth.type, "The bot starts as a shooter");
 
-            Assert.IsTrue(_player.GetComponent<MechTypeKit>().Change(MechType.Support));
+            Assert.IsTrue(_player.GetComponent<MechTypeKit>().Apply(MechType.Support));
             _playerController.Teleport(_bot.transform.position + new Vector3(0f, 0f, -16f), Quaternion.identity);
             _playerInput.AutoLockHeld = true;
             yield return Until(() => _playerTargeting.Current == _botHealth, 3f, "The player never locked on to the bot");
@@ -399,9 +399,11 @@ namespace Mech.Tests
         }
 
         [UnityTest]
-        public IEnumerator DestroyedBot_ComesBackAsTheNextType()
+        public IEnumerator DestroyedBot_ComesBackAsTheSameCharacter()
         {
             Assert.AreEqual(MechType.Shooter, _botHealth.type);
+            string character = _bot.GetComponent<MechBody>().Current;
+            Assert.AreEqual(_botHealth.type, MechCharacters.TypeOf(character), "The bot's type should be its character's");
             _brain.enabled = false;
             _botHealth.ApplyDamage(new DamageInfo
             {
@@ -411,35 +413,9 @@ namespace Mech.Tests
             Assert.IsTrue(_botRespawn.IsDown);
 
             yield return Until(() => !_botRespawn.IsDown, _botRespawn.respawnDelay + 1f, "The bot never respawned");
-            Assert.AreEqual(MechType.Support, _botHealth.type);
-            Assert.AreEqual(170f, _botHealth.maxHealth);
-            Assert.AreEqual(170f, _botHealth.Health);
-            Assert.AreEqual("Jammer", _bot.GetComponent<MechWeapons>().slots[3].name);
-            Assert.IsTrue(_bot.GetComponent<MechTypeKit>().Profile.mark.activeInHierarchy);
-        }
-
-        [UnityTest]
-        public IEnumerator TypeChosenWhileDestroyed_TakesEffectWhenTheMechComesBack()
-        {
-            _brain.enabled = false;
-            _playerHealth.ApplyDamage(new DamageInfo
-            {
-                amount = _playerHealth.maxHealth, direction = Vector3.forward, source = _bot,
-            });
-            yield return null;
-            Assert.IsTrue(_playerRespawn.IsDown);
-
-            _playerInput.QueueType(0);
-            yield return null;
-            yield return null;
-            Assert.IsTrue(_playerRespawn.IsDown, "Choosing a type must not bring a destroyed mech back early");
-            Assert.IsFalse(_playerHealth.IsAlive);
-            Assert.AreEqual(MechType.Shooter, _playerHealth.type);
-
-            yield return Until(() => !_playerRespawn.IsDown, _playerRespawn.respawnDelay + 1f,
-                "The player never respawned");
-            Assert.AreEqual(MechType.Melee, _playerHealth.type);
-            Assert.AreEqual(240f, _playerHealth.Health);
+            Assert.AreEqual(MechType.Shooter, _botHealth.type, "A character keeps its type for the whole battle");
+            Assert.AreEqual(character, _bot.GetComponent<MechBody>().Current);
+            Assert.AreEqual(_botHealth.maxHealth, _botHealth.Health);
         }
 
         [UnityTest]

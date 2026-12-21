@@ -3,7 +3,28 @@ using UnityEngine;
 
 namespace Mech
 {
-    /// <summary>One body a mech can wear: its own shape on the shared skeleton. It changes no numbers.</summary>
+    /// <summary>
+    /// The characters of the game. Each is one body, and the body decides the mech type: a pilot picks a
+    /// character and gets its type with it.
+    /// </summary>
+    public static class MechCharacters
+    {
+        /// <summary>The type of the character with a body id. A body nobody knows fights as a shooter.</summary>
+        public static MechType TypeOf(string bodyId)
+        {
+            switch (bodyId)
+            {
+                case "body.reaper": return MechType.Melee;
+                case "body.seraph": return MechType.Support;
+                // Vanguard is the prototype's all-rounder, and Nocturne the shooter proper.
+                case "body.vanguard":
+                case "body.nocturne":
+                default: return MechType.Shooter;
+            }
+        }
+    }
+
+    /// <summary>One character: its own shape on the shared skeleton. Its mech type is <see cref="MechCharacters.TypeOf"/>.</summary>
     [Serializable]
     public sealed class MechBodyEntry
     {

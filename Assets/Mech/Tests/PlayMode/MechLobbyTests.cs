@@ -101,7 +101,7 @@ namespace Mech.Tests
             CollectionAssert.AreEqual(
                 new[] { "gun.rifle", "sword.long", "sword.short", "gun.sniper", "gun.bazooka" }, SlotIds());
 
-            Assert.AreEqual(3, _lobby.typeButtons.Length);
+            Assert.AreEqual(4, _lobby.bodyButtons.Length);
             Assert.AreEqual(4, _lobby.skinButtons.Length);
             Assert.AreEqual(3, _lobby.specialButtons.Length);
             Assert.AreEqual(3, _lobby.itemButtons.Length);
@@ -109,7 +109,7 @@ namespace Mech.Tests
             Assert.AreEqual("item.stealth", _lobby.items.Item.id);
             CollectionAssert.AreEqual(new[] { "RIFLE", "LONG SWORD", "SHORT SWORD", "SNIPER", "BAZOOKA" },
                 _lobby.slotNames.Select(label => label.text).ToArray());
-            Assert.AreEqual("SHOOTER", _lobby.detailTitle.text);
+            Assert.AreEqual("VANGUARD  -  SHOOTER", _lobby.detailTitle.text);
             StringAssert.Contains("Armor  200", _lobby.detailBody.text);
             Assert.AreEqual(CursorLockMode.None, Cursor.lockState);
             yield break;
@@ -129,7 +129,7 @@ namespace Mech.Tests
             }
 
             // Every choice is long enough to read in the details box too.
-            foreach (Button button in _lobby.typeButtons.Concat(_lobby.skinButtons).Concat(_lobby.specialButtons)
+            foreach (Button button in _lobby.bodyButtons.Concat(_lobby.skinButtons).Concat(_lobby.specialButtons)
                          .Concat(_lobby.slotPlates))
             {
                 Click(button);
@@ -144,20 +144,31 @@ namespace Mech.Tests
         }
 
         [UnityTest]
-        public IEnumerator ClickingAType_ChangesTheMechOnShow()
+        public IEnumerator ClickingACharacter_GivesTheMechOnShowItsType()
         {
-            Click(_lobby.typeButtons[0]);
+            // Each character's button says which type comes with it.
+            string[] types = { "SHOOTER", "SHOOTER", "SUPPORT", "MELEE" };
+            for (int i = 0; i < types.Length; i++)
+                Assert.AreEqual(types[i], _lobby.bodyButtons[i].transform.Find("Type").GetComponent<TMP_Text>().text,
+                    _lobby.body.bodies[i].name);
+
+            Click(_lobby.bodyButtons[3]);          // reaper, the melee character
             yield return null;
 
-            Assert.AreEqual(MechType.Melee, _lobby.Choice.type);
+            Assert.AreEqual(MechType.Melee, _lobby.Choice.Type);
             Assert.AreEqual(MechType.Melee, _lobby.kit.Current);
             Assert.AreEqual(240f, _lobby.kit.GetComponent<Damageable>().maxHealth);
-            Assert.AreEqual("MELEE", _lobby.detailTitle.text);
+            Assert.AreEqual("REAPER  -  MELEE", _lobby.detailTitle.text);
             // The pilot's own weapons stay, whatever the type.
             CollectionAssert.AreEqual(
                 new[] { "gun.rifle", "sword.long", "sword.short", "gun.sniper", "gun.bazooka" }, SlotIds());
-            Assert.AreEqual(_lobby.selectedColor, _lobby.typeButtons[0].image.color);
-            Assert.AreEqual(_lobby.idleColor, _lobby.typeButtons[1].image.color);
+            Assert.AreEqual(_lobby.selectedColor, _lobby.bodyButtons[3].image.color);
+            Assert.AreEqual(_lobby.idleColor, _lobby.bodyButtons[1].image.color);
+
+            Click(_lobby.bodyButtons[1]);          // nocturne, a shooter
+            yield return null;
+            Assert.AreEqual(MechType.Shooter, _lobby.kit.Current);
+            Assert.AreEqual("NOCTURNE  -  SHOOTER", _lobby.detailTitle.text);
         }
 
         [UnityTest]
@@ -192,7 +203,7 @@ namespace Mech.Tests
 
             Assert.AreEqual("body.reaper", _lobby.Choice.body);
             Assert.AreEqual("body.reaper", _lobby.body.Current);
-            Assert.AreEqual("REAPER", _lobby.detailTitle.text);
+            Assert.AreEqual("REAPER  -  MELEE", _lobby.detailTitle.text);
             Assert.AreEqual(_lobby.selectedColor, _lobby.bodyButtons[3].image.color);
             Assert.AreEqual(_lobby.idleColor, _lobby.bodyButtons[0].image.color, "Only one body is worn");
             foreach (MechBodyEntry entry in _lobby.body.bodies)
@@ -332,7 +343,6 @@ namespace Mech.Tests
         [UnityTest]
         public IEnumerator Launch_BringsThePickedMechIntoTheBattle()
         {
-            Click(_lobby.typeButtons[2]);          // support
             Click(_lobby.skinButtons[3]);          // navy
             Click(_lobby.bodyButtons[2]);          // seraph
             Click(_lobby.specialButtons[0]);       // blade rush
@@ -409,7 +419,7 @@ namespace Mech.Tests
             Assert.IsFalse(_lobby.teamsPage.activeSelf, "The lobby should open in the hangar");
             Assert.AreEqual("HANGAR", _lobby.title.text);
 
-            Click(_lobby.typeButtons[0]);          // melee
+            Click(_lobby.bodyButtons[3]);          // reaper, melee
             yield return null;
             Click(_lobby.teamsButton);
             yield return null;
@@ -460,7 +470,7 @@ namespace Mech.Tests
             Assert.IsTrue(_lobby.hangarPage.activeSelf);
             Assert.IsFalse(_lobby.teamsPage.activeSelf);
             Assert.AreEqual("HANGAR", _lobby.title.text);
-            Assert.AreEqual("MELEE", _lobby.detailTitle.text);
+            Assert.AreEqual("REAPER  -  MELEE", _lobby.detailTitle.text);
             AssertEverythingFits();
 
             // A fresh start of the game remembers the seats.
@@ -604,7 +614,7 @@ namespace Mech.Tests
         [UnityTest]
         public IEnumerator TheLobby_RemembersTheLastChoice()
         {
-            Click(_lobby.typeButtons[0]);
+            Click(_lobby.bodyButtons[3]);
             Click(_lobby.skinButtons[1]);
             Click(_lobby.specialButtons[2]);
             Click(_lobby.slotNext[4]);             // bazooka -> jammer
@@ -626,7 +636,7 @@ namespace Mech.Tests
         {
             PlayerPrefs.SetString(TestSaveKey, JsonUtility.ToJson(new MechLoadoutChoice
             {
-                type = MechType.None,
+                body = "body.gone",
                 skin = "skin.gone",
                 weapons = new[] { "gun.gone", "gun.rifle", "gun.rifle", "", "sword.short" },
                 special = (SpecialMove)42,
@@ -654,7 +664,7 @@ namespace Mech.Tests
             Assert.AreEqual(200f / 240f, _lobby.statFills[0].anchorMax.x, 0.001f);
             Assert.IsTrue(_lobby.statRows.All(row => row.activeSelf));
 
-            Click(_lobby.typeButtons[0]);
+            Click(_lobby.bodyButtons[3]);
             yield return null;
             Assert.AreEqual("240", _lobby.statValues[0].text);
             Assert.AreEqual(1f, _lobby.statFills[0].anchorMax.x, 0.001f, "The best there is does not fill its bar");
@@ -717,7 +727,7 @@ namespace Mech.Tests
             Assert.AreEqual(_lobby.arrowColor, Tint(support));
             Assert.AreEqual("An arrow points at the type it beats: +25% damage", _lobby.triangleCaption.text);
 
-            Click(_lobby.typeButtons[support]);
+            Click(_lobby.bodyButtons[2]);          // seraph
             yield return null;
             Assert.AreEqual(MechTypes.Colour(MechType.Support), _lobby.triangleNodes[support].color);
             Assert.Less(_lobby.triangleNodes[shooter].color.a, 0.5f);

@@ -237,7 +237,7 @@ namespace Mech.Tests
             AssertScreenIsChinese("Hangar");
 
             // Every choice, so every name and every description is seen.
-            IEnumerable<Button> choices = lobby.typeButtons.Concat(lobby.bodyButtons).Concat(lobby.skinButtons)
+            IEnumerable<Button> choices = lobby.bodyButtons.Concat(lobby.skinButtons)
                 .Concat(lobby.specialButtons).Concat(lobby.itemButtons).Concat(lobby.slotPlates);
             foreach (Button button in choices)
             {
