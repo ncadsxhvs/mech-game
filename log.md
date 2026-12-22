@@ -40,7 +40,7 @@ Details, numbers and known gaps are in `plan.md`.
 | 2026-12-21 | Chain blade | A seventh weapon for the hangar: a blade thrown out on a chain. Level sweeps that reach 9 m and cut everything within 110 degrees to either side, at 75% of sword damage, and the last hit of the combo hauls its target in. The chain trails the wrist link by link and lies on the ground, and the blade docks on its own hilt in the hand. | `9f6ef15` |
 | 2026-12-21 | Map detail and atmosphere | Every scene is graded: bloom around lights, colour grade, vignette and anti-aliasing. Neon City gains wet textured roads with puddles, shopfronts with awnings, roof parapets and antennas, trees, signals, lit machines, steaming grates and rain around the camera. | `4ea7018` |
 | 2026-12-21 | Radar, weapon icons and map preview | A radar above the armour gauge shows the map from above, turned to the camera, with a dot per unit. Every weapon has an icon rendered from its own model, shown in the HUD slots and the hangar. The teams page shows the picked map from above. | `4ea7018` |
-| 2026-12-22 | Online rooms | PLAY ONLINE on the main screen opens the online page: make a room and send its six letter code, or type a friend's code to join. Up to three against three; the one who made the room picks seats, team size, bots, map and match length, and launches. Connections go through Unity Relay over WebSockets, so the Web build on Unity Play and desktop builds play together. | not committed yet |
+| 2026-12-22 | Online rooms | PLAY ONLINE on the main screen opens the online page: make a room and send its six letter code, or type a friend's code to join. Up to three against three; the one who made the room picks seats, team size, bots, map and match length, and launches. Connections go through Unity Relay over WebSockets, so the Web build on Unity Play and desktop builds play together. | `04495cf` |
 
 ## Verification
 
@@ -91,7 +91,7 @@ Details, numbers and known gaps are in `plan.md`.
 | 2026-12-21 | 锁链刃 | 机库里的第七把武器:甩出去的锁链刃。水平横扫,够得到 9 米,左右各 110 度内的目标全都砍到,伤害是剑的 75%,连击的最后一下把目标拽过来。锁链一节一节跟着手腕甩动,会贴在地面上,收回后刀刃停在手里的握柄上。 | `9f6ef15` |
 | 2026-12-21 | 地图细节和氛围 | 每个场景都加了后期:灯光周围的辉光、调色、暗角和抗锯齿。Neon City 多了带纹理的湿路面和水洼、带雨棚的店面、屋顶女儿墙和天线、行道树、信号灯、发光的售货机、冒蒸汽的井盖,以及跟着镜头的雨。 | `4ea7018` |
 | 2026-12-21 | 雷达、武器图标和地图预览 | 装甲条上方的雷达显示俯视的地图,随镜头转动,每个单位一个点。每把武器有一张用自己的模型渲染出来的图标,显示在 HUD 的武器格和机库里。队伍页显示选中地图的俯视图。 | `4ea7018` |
-| 2026-12-22 | 联网房间 | 主界面的"在线对战"打开联网页:建一个房间,把六位房间码发给朋友,或者输入朋友的房间码加入。最多 3 对 3;建房的人安排座位、队伍人数、电脑、地图和比赛长度,然后出击。连接走 Unity Relay 的 WebSocket,所以 Unity Play 上的网页版和电脑版可以一起玩。 | 尚未提交 |
+| 2026-12-22 | 联网房间 | 主界面的"在线对战"打开联网页:建一个房间,把六位房间码发给朋友,或者输入朋友的房间码加入。最多 3 对 3;建房的人安排座位、队伍人数、电脑、地图和比赛长度,然后出击。连接走 Unity Relay 的 WebSocket,所以 Unity Play 上的网页版和电脑版可以一起玩。 | `04495cf` |
 
 ### 验证
 
