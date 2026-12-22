@@ -63,6 +63,7 @@ namespace Mech
             ["Free the aim"] = "解除锁定",
             ["Special move"] = "必杀技",
             ["Special item"] = "特殊道具",
+            ["Unlock enemy chest"] = "解锁敌方宝箱",
             ["Weapon 1"] = "武器 1",
             ["Weapon 2"] = "武器 2",
             ["Weapon 3"] = "武器 3",
@@ -155,6 +156,15 @@ namespace Mech
             ["Time ran out with the teams level."] = "时间到，双方比分相同。",
             ["Time ran out with your team in front."] = "时间到，我方领先。",
             ["Time ran out with the red team in front."] = "时间到，红队领先。",
+            ["Your team unlocked the enemy chest."] = "你的队伍解锁了敌方宝箱。",
+            ["The red team unlocked your chest."] = "红队解锁了你方宝箱。",
+            ["UNLOCKING THE ENEMY CHEST  {0:0.0}"] = "正在解锁敌方宝箱  {0:0.0}",
+            ["UNLOCK STOPPED - KNOCKED DOWN"] = "解锁中断 - 被击倒",
+            ["UNLOCK STOPPED - DESTROYED"] = "解锁中断 - 被击毁",
+            ["UNLOCK STOPPED - TOO FAR FROM THE CHEST"] = "解锁中断 - 离宝箱太远",
+            ["{0}  UNLOCK THE ENEMY CHEST"] = "{0}  解锁敌方宝箱",
+            ["ENEMY UNLOCKING YOUR CHEST  {0:0.0}"] = "敌人正在解锁你方宝箱  {0:0.0}",
+            ["ALLY UNLOCKING THE ENEMY CHEST  {0:0.0}"] = "队友正在解锁敌方宝箱  {0:0.0}",
 
             // ---- Lobby ----
             ["HANGAR"] = "机库",
@@ -331,6 +341,9 @@ namespace Mech
             // ---- Maps ----
             ["Neon City"] = "霓虹都市",
             ["Dune Sea"] = "沙海",
+            ["Frost Rift"] = "霜裂谷",
+            ["Ice canyon lanes: two routes cross at Mid, flanks lead past X and Y. Unlock the enemy chest to win."] =
+                "冰峡谷里的通道：两条路线在中央交汇，两侧的侧翼经过 X 点和 Y 点。解锁敌方宝箱即可获胜。",
             ["Night streets between lit towers."] = "灯火通明的高楼之间的夜色街道。",
             ["Open sand, mesas and old ruins under the sun."] = "烈日下开阔的沙地、岩山和古老的遗迹。",
 

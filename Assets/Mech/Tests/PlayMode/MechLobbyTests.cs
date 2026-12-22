@@ -530,6 +530,30 @@ namespace Mech.Tests
         }
 
         [UnityTest]
+        public IEnumerator PickingTheRift_LaunchesIntoTheCanyon()
+        {
+            Click(_lobby.teamsButton);
+            yield return null;
+            Click(_lobby.mapButtons[2]);
+            yield return null;
+            Assert.AreEqual("map.rift", _lobby.Teams.map);
+            Assert.AreEqual(_lobby.selectedColor, _lobby.mapButtons[2].image.color);
+            StringAssert.Contains("Frost Rift", _lobby.detailBody.text);
+            Assert.IsNotNull(_lobby.mapPreview.sprite, "The canyon has no picture");
+            AssertEverythingFits();
+
+            Click(_lobby.launchButton);
+            yield return Until(() => SceneManager.GetActiveScene().name == "MechRift", 10f,
+                "Launch did not load the canyon");
+            yield return null;
+            yield return null;
+            GameObject player = GameObject.Find("PlayerMech");
+            Assert.IsNotNull(player);
+            player.GetComponent<MechInput>().readFromDevices = false;
+            Assert.IsNotNull(GameObject.Find("Rift"));
+        }
+
+        [UnityTest]
         public IEnumerator MatchLength_IsPickedSavedAndCarriedIntoTheBattle()
         {
             Click(_lobby.teamsButton);

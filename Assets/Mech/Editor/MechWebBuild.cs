@@ -23,6 +23,7 @@ namespace Mech.EditorTools
             "Assets/Scenes/MechLobby.unity",
             "Assets/Scenes/MechPrototype.unity",
             "Assets/Scenes/MechDesert.unity",
+            "Assets/Scenes/MechRift.unity",
         };
 
         [MenuItem("Mech/Build Web Player")]

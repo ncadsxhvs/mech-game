@@ -237,7 +237,7 @@ namespace Mech.EditorTools
             settings.invertButton = Toggle(Row(controls, "Invert", "INVERT LOOKING UP AND DOWN", -282f), -282f);
             Note(controls, "KEYBOARD AND MOUSE  -  CLICK A KEY, THEN PRESS THE NEW ONE. ESC GIVES UP.", -336f);
 
-            const int Rows = 9;
+            const int Rows = 10;
             settings.keyButtons = new Button[MechKeys.Count];
             for (int i = 0; i < MechKeys.Count; i++)
             {

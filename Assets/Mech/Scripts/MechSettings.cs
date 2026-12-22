@@ -126,6 +126,7 @@ namespace Mech
             data.effects = Mathf.Clamp01(data.effects);
             if (Array.IndexOf(MechText.Languages, data.language) < 0) data.language = MechText.English;
             data.sensitivity = data.sensitivity <= 0f ? 1f : Mathf.Clamp(data.sensitivity, MinSensitivity, MaxSensitivity);
+            if (data.keys != null && data.keys.Length < MechKeys.Count) data.keys = MechKeys.Extend(data.keys);
             if (data.keys == null || data.keys.Length != MechKeys.Count)
             {
                 data.keys = MechKeys.Defaults();
@@ -180,6 +181,7 @@ namespace Mech
         Weapon3,
         Weapon4,
         Weapon5,
+        Unlock,
     }
 
     /// <summary>Which key or mouse button each control of the mech is on, and what to call it on screen.</summary>
@@ -189,7 +191,7 @@ namespace Mech
         {
             "Forward", "Back", "Left", "Right", "Jump / ascend", "Boost dash", "Attack", "Sword swing",
             "Lock on (hold)", "Aim at nearest", "Free the aim", "Special move", "Special item",
-            "Weapon 1", "Weapon 2", "Weapon 3", "Weapon 4", "Weapon 5",
+            "Weapon 1", "Weapon 2", "Weapon 3", "Weapon 4", "Weapon 5", "Unlock enemy chest",
         };
 
         static readonly string[] DefaultPaths =
@@ -197,8 +199,45 @@ namespace Mech
             "<Keyboard>/w", "<Keyboard>/s", "<Keyboard>/a", "<Keyboard>/d", "<Keyboard>/space",
             "<Keyboard>/leftShift", "<Mouse>/leftButton", "<Keyboard>/f", "<Mouse>/rightButton", "<Keyboard>/tab",
             "<Keyboard>/q", "<Keyboard>/r", "<Keyboard>/z",
-            "<Keyboard>/1", "<Keyboard>/2", "<Keyboard>/3", "<Keyboard>/4", "<Keyboard>/5",
+            "<Keyboard>/1", "<Keyboard>/2", "<Keyboard>/3", "<Keyboard>/4", "<Keyboard>/5", "<Keyboard>/t",
         };
+
+        // Keys a control added after a save was written can fall back on, in order, when its own default is
+        // already taken by something the pilot moved there.
+        static readonly string[] SpareKeys =
+        {
+            "<Keyboard>/t", "<Keyboard>/g", "<Keyboard>/v", "<Keyboard>/b", "<Keyboard>/h", "<Keyboard>/y",
+        };
+
+        /// <summary>
+        /// The keys of a save written before some controls existed, with those controls added on their default
+        /// keys, or on a spare key when the pilot already put something on the default. The keys the pilot set
+        /// are kept. Null when the save cannot be read this way.
+        /// </summary>
+        public static string[] Extend(string[] saved)
+        {
+            if (saved == null || saved.Length == 0 || saved.Length >= DefaultPaths.Length) return null;
+            var keys = new string[DefaultPaths.Length];
+            Array.Copy(saved, keys, saved.Length);
+            for (int i = saved.Length; i < keys.Length; i++)
+            {
+                string pick = DefaultPaths[i];
+                if (Array.IndexOf(keys, pick) >= 0)
+                {
+                    pick = null;
+                    foreach (string spare in SpareKeys)
+                        if (Array.IndexOf(keys, spare) < 0)
+                        {
+                            pick = spare;
+                            break;
+                        }
+                }
+
+                keys[i] = pick ?? DefaultPaths[i];
+            }
+
+            return keys;
+        }
 
         public static int Count => DefaultPaths.Length;
 

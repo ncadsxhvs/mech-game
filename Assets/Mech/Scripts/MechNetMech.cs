@@ -33,6 +33,7 @@ namespace Mech
         internal MechSpecial special;
         internal MechRespawn respawn;
         internal MechBotBrain brain;
+        internal MechUnlocker unlocker;
 
         Transform View => controller != null ? controller.view : null;
 
@@ -53,6 +54,7 @@ namespace Mech
             special = GetComponent<MechSpecial>();
             respawn = GetComponent<MechRespawn>();
             brain = GetComponent<MechBotBrain>();
+            unlocker = GetComponent<MechUnlocker>();
         }
 
         /// <summary>Who flies the mech. A bot is flown by its brain, a pilot by their input.</summary>
@@ -60,6 +62,7 @@ namespace Mech
         {
             local = here;
             bool thinks = here && asBot;
+            if (unlocker != null) unlocker.remote = !here;
             if (brain != null)
             {
                 brain.enabled = thinks && !respawn.IsDown;
@@ -151,6 +154,8 @@ namespace Mech
             byte lockState = 0;
             if (targeting != null && targeting.IsLocked) lockState |= 1;
             if (targeting != null && targeting.Focus != null) lockState |= 2;
+            // Work on the other team's chest rides along with the lock.
+            if (unlocker != null && unlocker.Unlocking) lockState |= 4;
             writer.WriteValueSafe(lockState);
         }
 
@@ -203,6 +208,7 @@ namespace Mech
             if (special != null) special.SyncCharge(charge01);
             if (targeting != null)
                 targeting.Mirror(battle.MechAt(lockSeat), (lockState & 1) != 0, (lockState & 2) != 0);
+            if (unlocker != null) unlocker.Mirror((lockState & 4) != 0);
             SelectWeapon();
         }
 

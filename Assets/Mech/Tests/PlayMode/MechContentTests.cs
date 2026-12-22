@@ -282,9 +282,9 @@ namespace Mech.Tests
         }
 
         [UnityTest]
-        public IEnumerator BothMaps_PlayMusicUnderTheFight()
+        public IEnumerator EveryMap_PlaysMusicUnderTheFight()
         {
-            foreach (string path in new[] { CityPath, DesertPath })
+            foreach (string path in new[] { CityPath, DesertPath, "Assets/Scenes/MechRift.unity" })
             {
                 yield return Load(path);
                 _bot.SetActive(false);
