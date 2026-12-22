@@ -42,6 +42,9 @@ namespace Mech
 
         public int MySeat => _mySeat;
 
+        /// <summary>This game is the host's, which keeps the clock and the result.</summary>
+        public bool IsHost => _host;
+
         /// <summary>The mech that stands for a seat, or null.</summary>
         public Damageable MechAt(int seat) =>
             seat >= 0 && seat < _mechs.Length && _mechs[seat] != null ? _mechs[seat].self : null;
@@ -69,6 +72,12 @@ namespace Mech
             _host = net.IsHostGame;
             _map = new MechSeatMap(mySeat);
             _match = GetComponent<MechMatch>();
+
+            // The chests belong to the bases: the south one to team A, the north one to team B. This screen
+            // shows its own pilot's team as blue, so for team B they change hands.
+            if (MyTeam == 1)
+                foreach (MechChest chest in MechChest.All)
+                    chest.owner = chest.owner == Team.Blue ? Team.Red : Team.Blue;
 
             Damageable[] places = Places();
             var poses = new Pose[places.Length];
@@ -443,11 +452,13 @@ namespace Mech
             int battle = _room.battle;
             float elapsed = _match.Elapsed;
             bool onTime = _match.EndedOnTime;
+            bool onChest = _match.EndedOnChest;
             _net.SendToClients(EndMessage, writer =>
             {
                 writer.WriteValueSafe(battle);
                 writer.WriteValueSafe(winner);
                 writer.WriteValueSafe(onTime);
+                writer.WriteValueSafe(onChest);
                 writer.WriteValueSafe(elapsed);
                 writer.WriteValueSafe(score[0]);
                 writer.WriteValueSafe(score[1]);
@@ -459,6 +470,7 @@ namespace Mech
             reader.ReadValueSafe(out int battle);
             reader.ReadValueSafe(out int winner);
             reader.ReadValueSafe(out bool onTime);
+            reader.ReadValueSafe(out bool onChest);
             reader.ReadValueSafe(out float elapsed);
             reader.ReadValueSafe(out int scoreA);
             reader.ReadValueSafe(out int scoreB);
@@ -466,7 +478,7 @@ namespace Mech
             int[] scores = { scoreA, scoreB };
             _match.Sync(elapsed, scores[MyTeam], scores[1 - MyTeam]);
             _match.Conclude(winner < 0 ? MechMatch.Outcome.Draw
-                : winner == MyTeam ? MechMatch.Outcome.BlueWins : MechMatch.Outcome.RedWins, onTime);
+                : winner == MyTeam ? MechMatch.Outcome.BlueWins : MechMatch.Outcome.RedWins, onTime, onChest);
         }
     }
 }

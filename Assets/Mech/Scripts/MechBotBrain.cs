@@ -5,7 +5,8 @@ namespace Mech
     /// <summary>
     /// Plays a mech by writing to its <see cref="MechInput"/>, exactly as a human's devices would.
     /// Keeps a preferred distance, strafes, dodges with boost dashes, climbs after high targets,
-    /// fires in bursts and closes in for melee combos.
+    /// fires in bursts and closes in for melee combos. On a map of lanes it follows the lanes to an enemy it
+    /// cannot see.
     /// </summary>
     [DefaultExecutionOrder(-90)]
     [RequireComponent(typeof(Damageable))]
@@ -43,7 +44,8 @@ namespace Mech
         public float climbHeightDifference = 2.5f;
         [Tooltip("How far ahead the bot feels for walls, in metres.")]
         public float obstacleLookAhead = 3.5f;
-        [Tooltip("After this many seconds without a clear view of its enemy the bot flies up to find one.")]
+        [Tooltip("After this many seconds without a clear view of its enemy the bot flies up to find one. " +
+                 "Not on a map of lanes, where it follows the lanes instead.")]
         public float climbWhenBlindSeconds = 2f;
         [Range(0f, 1f)]
         [Tooltip("The bot only starts optional thruster moves above this gauge level.")]
@@ -69,6 +71,13 @@ namespace Mech
         public Vector2 meleeCooldownSeconds = new Vector2(2.5f, 4.5f);
         public float comboPressInterval = 0.3f;
 
+        [Header("Chest")]
+        [Tooltip("Optional. With it the bot goes for the other team's chest when it comes near it.")]
+        public MechUnlocker unlocker;
+        [Tooltip("Within this many metres of the other team's chest the bot makes for it and unlocks it, " +
+                 "still shooting back while it works.")]
+        public float chestInterest = 30f;
+
         [Tooltip("Seed for the bot's decisions, so a given fight can be reproduced.")]
         public int seed = 12345;
 
@@ -85,6 +94,11 @@ namespace Mech
         float _stuckSeconds;
         float _blindSeconds;
         float _avoidSign;
+        Vector3? _routeStep;
+        float _nextRouteAt;
+        Vector3? _chestStep;
+        float _nextChestRouteAt;
+        const float RouteSeconds = 0.35f;
         readonly RaycastHit[] _hits = new RaycastHit[8];
 
         static readonly float[] AvoidAngles = { 45f, -45f, 90f, -90f, 135f, -135f };
@@ -108,6 +122,8 @@ namespace Mech
             _stuckSeconds = 0f;
             _blindSeconds = 0f;
             _avoidSign = 0f;
+            _routeStep = null;
+            _nextRouteAt = 0f;
         }
 
         void OnDisable()
@@ -123,13 +139,23 @@ namespace Mech
             Enemy = FindEnemy();
             // The lock follows the enemy the bot picked, not whatever else is closer to its line of fire.
             if (targeting != null) targeting.Only = Enemy;
-            if (Enemy == null)
+            MechChest chest = ChestToTake();
+            if (Enemy == null && chest == null)
             {
                 ReleaseControls();
                 return;
             }
 
             float dt = Time.deltaTime;
+            if (Enemy == null)
+            {
+                // Nobody left to fight: the chest is open to take.
+                AimAlong(chest.transform.position + Vector3.up - aim.position, dt);
+                input.FireHeld = false;
+                TakeChest(chest, dt);
+                return;
+            }
+
             Vector3 toEnemy = Enemy.AimPoint - aim.position;
             AimAlong(toEnemy, dt);
 
@@ -140,8 +166,20 @@ namespace Mech
             // Sight only needs the enemy to be tracked. The finished lock is what makes the shots home.
             bool visible = targeting != null && targeting.Candidate == Enemy;
 
-            Move(distance, visible);
-            UseThrusters(dt, distance, heightDifference, visible);
+            if (chest != null)
+            {
+                // Near the other team's chest the bot goes for it and shoots back from there. No sword: a
+                // lunge would carry it away from the chest.
+                TakeChest(chest, dt);
+                Shoot(toEnemy, visible);
+                UseSpecial(toEnemy.magnitude, visible);
+                return;
+            }
+
+            Vector3? detour = visible ? null : Detour();
+            Move(distance, visible, detour);
+            // Following the lanes is not being lost: no need to fly up to look for the enemy.
+            UseThrusters(dt, distance, heightDifference, visible || detour.HasValue);
             Shoot(toEnemy, visible);
             Melee(toEnemy.magnitude, visible);
             UseSpecial(toEnemy.magnitude, visible);
@@ -191,12 +229,83 @@ namespace Mech
             aim.rotation = _aimRotation;
         }
 
-        void Move(float distance, bool visible)
+        /// <summary>
+        /// The other team's chest, when the bot should go for it: it is near, nobody else of the team works on
+        /// it, and there is a match to win. Null otherwise, and always on a map without chests.
+        /// </summary>
+        MechChest ChestToTake()
+        {
+            if (unlocker == null || MechChest.All.Count == 0) return null;
+            MechChest chest = MechChest.EnemyOf(_self.team);
+            if (chest == null) return null;
+            if (unlocker.Unlocking) return chest;
+            if (!unlocker.Ready || (chest.Unlocker != null && chest.Unlocker != unlocker)) return null;
+            Vector3 offset = chest.transform.position - transform.position;
+            offset.y = 0f;
+            return offset.sqrMagnitude <= chestInterest * chestInterest ? chest : null;
+        }
+
+        /// <summary>Walks to the chest along the lanes, starts work on it there, and keeps still while working.</summary>
+        void TakeChest(MechChest chest, float dt)
+        {
+            if (unlocker.Unlocking || unlocker.CanStart)
+            {
+                if (!unlocker.Unlocking) input.QueueUnlock();
+                input.Move = Vector2.zero;
+                input.BoostHeld = false;
+                input.JumpHeld = false;
+                return;
+            }
+
+            Vector3 goal = chest.Approach;
+            if (Time.time >= _nextChestRouteAt)
+            {
+                MechRoutes routes = MechRoutes.Current;
+                _chestStep = routes != null ? routes.NextStep(transform.position, goal) : null;
+                _nextChestRouteAt = Time.time + RouteSeconds;
+            }
+
+            Vector3 offset = goal - transform.position;
+            offset.y = 0f;
+            Move(offset.magnitude, false, _chestStep ?? goal);
+            UseThrusters(dt, offset.magnitude, goal.y - transform.position.y, true);
+        }
+
+        /// <summary>
+        /// Where to head instead of straight at an enemy out of sight, on a map of lanes. Null on an open map,
+        /// or when the way to the enemy is straight and clear.
+        /// </summary>
+        Vector3? Detour()
+        {
+            MechRoutes routes = MechRoutes.Current;
+            if (routes == null) return _routeStep = null;
+            if (Time.time >= _nextRouteAt)
+            {
+                _routeStep = routes.NextStep(transform.position, Enemy.transform.position);
+                _nextRouteAt = Time.time + RouteSeconds;
+            }
+
+            return _routeStep;
+        }
+
+        void Move(float distance, bool visible, Vector3? detour)
         {
             if (Time.time >= _strafeSwitchAt)
             {
                 _strafeSign = -_strafeSign;
                 _strafeSwitchAt = Time.time + Range(strafeSwitchSeconds);
+            }
+
+            if (detour.HasValue)
+            {
+                // The aim stays on the enemy, through the rock, so the way along the lane is turned into the
+                // aim's frame.
+                Vector3 way = detour.Value - transform.position;
+                way.y = 0f;
+                Quaternion aimYaw = Quaternion.Euler(0f, aim.eulerAngles.y, 0f);
+                Vector3 local = Quaternion.Inverse(aimYaw) * way.normalized;
+                input.Move = SteerAroundObstacles(new Vector2(local.x, local.z));
+                return;
             }
 
             // Forward is toward the enemy because the mech moves relative to its aim.

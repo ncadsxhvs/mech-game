@@ -174,7 +174,11 @@ namespace Mech
                 : outcome == MechMatch.Outcome.RedWins ? loseColor
                 : drawColor;
             resultScore.text = $"{match.BlueScore}  -  {match.RedScore}";
-            resultDetail.text = !match.EndedOnTime
+            resultDetail.text = match.EndedOnChest
+                ? MechText.T(outcome == MechMatch.Outcome.BlueWins
+                    ? "Your team unlocked the enemy chest."
+                    : "The red team unlocked your chest.")
+                : !match.EndedOnTime
                 ? outcome == MechMatch.Outcome.BlueWins
                     ? MechText.F("Your team was first to {0}.", match.scoreLimit)
                     : MechText.F("The red team was first to {0}.", match.scoreLimit)

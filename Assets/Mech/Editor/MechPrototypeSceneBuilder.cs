@@ -20,6 +20,15 @@ namespace Mech.EditorTools
     {
         public const string ScenePath = "Assets/Scenes/MechPrototype.unity";
         public const string DesertScenePath = "Assets/Scenes/MechDesert.unity";
+        public const string RiftScenePath = "Assets/Scenes/MechRift.unity";
+
+        /// <summary>The battle maps, in the order of <see cref="MechMaps.All"/>.</summary>
+        internal enum Arena
+        {
+            City,
+            Desert,
+            Rift,
+        }
 
         const string MaterialFolder = "Assets/Mech/Materials";
         const string PrefabFolder = "Assets/Mech/Prefabs";
@@ -141,37 +150,66 @@ namespace Mech.EditorTools
             GameObject allyPrefab = BuildMechPrefab(AllyLook(materials, playerLook.projectile, skins), heavy, materials);
 
             // One battle scene per map, all with the same mechs, targets and HUD.
-            BuildBattle(scene, ScenePath, false, playerPrefab, botPrefab, allyPrefab, materials);
+            BuildBattle(scene, ScenePath, Arena.City, playerPrefab, botPrefab, allyPrefab, materials);
             BuildBattle(EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single), DesertScenePath,
-                true, playerPrefab, botPrefab, allyPrefab, materials);
+                Arena.Desert, playerPrefab, botPrefab, allyPrefab, materials);
+            BuildBattle(EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single), RiftScenePath,
+                Arena.Rift, playerPrefab, botPrefab, allyPrefab, materials);
 
             MechLobbySceneBuilder.Build(playerPrefab);
             MechShellBuilder.BuildMenuScene(playerPrefab);
             AddToBuildSettings();
             AssetDatabase.SaveAssets();
-            Debug.Log($"Mech prototype scenes built at {ScenePath} and {DesertScenePath}");
+            Debug.Log($"Mech prototype scenes built at {ScenePath}, {DesertScenePath} and {RiftScenePath}");
         }
 
         /// <summary>
         /// Builds one battle into an empty scene and saves it: the map, the mechs of both teams, the practice
-        /// targets and the HUD. Both maps have a flat strip down the middle, so the mechs and most targets
-        /// stand on the same spots in each.
+        /// targets and the HUD. The city and the desert have a flat strip down the middle, so the mechs and most
+        /// targets stand on the same spots in each. The canyon is lanes with a base at each end, and has its own.
         /// </summary>
-        static void BuildBattle(Scene scene, string path, bool desert, GameObject playerPrefab, GameObject botPrefab,
+        static void BuildBattle(Scene scene, string path, Arena arena, GameObject playerPrefab, GameObject botPrefab,
             GameObject allyPrefab, Materials materials)
         {
-            if (desert) MechDesertBuilder.Build();
-            else MechCityBuilder.Build();
+            switch (arena)
+            {
+                case Arena.Desert: MechDesertBuilder.Build(); break;
+                case Arena.Rift: MechRiftBuilder.Build(); break;
+                default: MechCityBuilder.Build(); break;
+            }
+
             // The map from above, before anything that is not part of it stands on it.
-            MechMap map = MechMaps.All[desert ? 1 : 0];
-            Sprite mapPicture = desert
-                ? MechIconBuilder.MapPicture(map.picture, MechCityBuilder.HalfSize, 0.9f, 1f)
-                : MechIconBuilder.MapPicture(map.picture, MechCityBuilder.HalfSize, 0.5f, 1.5f);
-            UnityEngine.Rendering.VolumeProfile look = MechAtmosphere.Profile(desert ? "Look_DuneSea" : "Look_NeonCity",
-                desert ? MechAtmosphere.DesertDay : MechAtmosphere.NeonNight);
+            MechMap map = MechMaps.All[(int)arena];
+            float mapHalfSize = arena == Arena.Rift ? MechRiftBuilder.HalfSize : MechCityBuilder.HalfSize;
+            Sprite mapPicture = arena switch
+            {
+                Arena.Desert => MechIconBuilder.MapPicture(map.picture, mapHalfSize, 0.9f, 1f),
+                Arena.Rift => MechIconBuilder.MapPicture(map.picture, mapHalfSize, 1.1f, 0.95f),
+                _ => MechIconBuilder.MapPicture(map.picture, mapHalfSize, 0.5f, 1.5f),
+            };
+            UnityEngine.Rendering.VolumeProfile look = arena switch
+            {
+                Arena.Desert => MechAtmosphere.Profile("Look_DuneSea", MechAtmosphere.DesertDay),
+                Arena.Rift => MechAtmosphere.Profile("Look_FrostRift", MechAtmosphere.FrostDay),
+                _ => MechAtmosphere.Profile("Look_NeonCity", MechAtmosphere.NeonNight),
+            };
             BuildMusic("Music_Exciting", 0.22f);
 
-            GameObject player = PlaceMech(playerPrefab, new Vector3(0f, 0.05f, -25f), 0f);
+            // Where everyone starts. In the city and the desert the teams face each other down the middle. In
+            // the canyon each team starts at its base, looking down its route A, with its bots beside it.
+            bool rift = arena == Arena.Rift;
+            Vector3 lift = Vector3.up * 0.05f;
+            Vector3 playerAt = rift ? MechRiftBuilder.BlueSpawn + lift : new Vector3(0f, 0.05f, -25f);
+            float blueYaw = rift ? MechRiftBuilder.BlueYaw : 0f, redYaw = rift ? MechRiftBuilder.RedYaw : 180f;
+            Vector3 redAt = rift ? MechRiftBuilder.RedSpawn + lift : new Vector3(0f, 0.05f, 34f);
+            Vector3[] redBesides = rift
+                ? new[] { new Vector3(-3f, 0.05f, 66f), new Vector3(-3f, 0.05f, 74f) }
+                : new[] { new Vector3(-5f, 0.05f, 31f), new Vector3(5f, 0.05f, 31f) };
+            Vector3[] blueBesides = rift
+                ? new[] { new Vector3(3f, 0.05f, -74f), new Vector3(3f, 0.05f, -66f) }
+                : new[] { new Vector3(-5f, 0.05f, -28f), new Vector3(5f, 0.05f, -28f) };
+
+            GameObject player = PlaceMech(playerPrefab, playerAt, blueYaw);
             MechCamera cameraRig = BuildCamera(player);
             MechAtmosphere.Attach(cameraRig.GetComponent<Camera>(), look);
             WirePlayer(player, cameraRig);
@@ -183,22 +221,18 @@ namespace Mech.EditorTools
             match.player = player.GetComponent<Damageable>();
             match.redBots = new[]
             {
-                PlaceBot(botPrefab, "BotMech", new Vector3(0f, 0.05f, 34f), 180f,
-                    "skin.dark", "body.vanguard", 12345, true),
-                PlaceBot(botPrefab, "BotMech_2", new Vector3(-5f, 0.05f, 31f), 180f,
-                    "skin.crimson", "body.reaper", 2222, false),
-                PlaceBot(botPrefab, "BotMech_3", new Vector3(5f, 0.05f, 31f), 180f,
-                    "skin.dark", "body.seraph", 3333, false),
+                PlaceBot(botPrefab, "BotMech", redAt, redYaw, "skin.dark", "body.vanguard", 12345, true),
+                PlaceBot(botPrefab, "BotMech_2", redBesides[0], redYaw, "skin.crimson", "body.reaper", 2222, false),
+                PlaceBot(botPrefab, "BotMech_3", redBesides[1], redYaw, "skin.dark", "body.seraph", 3333, false),
             };
             match.blueBots = new[]
             {
-                PlaceBot(allyPrefab, "AllyMech_1", new Vector3(-5f, 0.05f, -28f), 0f,
-                    "skin.navy", "body.reaper", 4444, false),
-                PlaceBot(allyPrefab, "AllyMech_2", new Vector3(5f, 0.05f, -28f), 0f,
-                    "skin.navy", "body.seraph", 5555, false),
+                PlaceBot(allyPrefab, "AllyMech_1", blueBesides[0], blueYaw, "skin.navy", "body.reaper", 4444, false),
+                PlaceBot(allyPrefab, "AllyMech_2", blueBesides[1], blueYaw, "skin.navy", "body.seraph", 5555, false),
             };
-            BuildDummies(materials, desert);
-            BuildHud(player, cameraRig, match, mapPicture);
+            if (rift) BuildRiftDummies(materials);
+            else BuildDummies(materials, arena == Arena.Desert);
+            BuildHud(player, cameraRig, match, mapPicture, mapHalfSize);
             MechShellBuilder.BuildBattleMenu(match, player.GetComponent<MechInput>());
 
             EditorSceneManager.SaveScene(scene, path);
@@ -1025,6 +1059,11 @@ namespace Mech.EditorTools
             var respawn = mech.AddComponent<MechRespawn>();
             respawn.controller = controller;
             respawn.visualRoot = visual;
+            // Work on the other team's chest, on the maps that have chests.
+            var unlocker = mech.AddComponent<MechUnlocker>();
+            unlocker.input = input;
+            unlocker.knockdown = knockdown;
+            unlocker.respawn = respawn;
             // The SP gauge and the special move of whichever type the mech is.
             var special = mech.AddComponent<MechSpecial>();
             special.input = input;
@@ -1118,6 +1157,7 @@ namespace Mech.EditorTools
                 brain.targeting = targeting;
                 brain.aim = aim;
                 brain.special = special;
+                brain.unlocker = unlocker;
                 special.view = aim;
                 disabledWhileDown.Add(brain);
             }
@@ -1349,6 +1389,31 @@ namespace Mech.EditorTools
                 MechType.Support);
         }
 
+        /// <summary>
+        /// The canyon's practice targets: at Mid, at both objectives, patrolling the blue link and flying over
+        /// the crossing, with the heavy gun group ahead of the spawn point along route A and one of each type
+        /// behind it, all in the lanes the pilot can walk to from the blue base.
+        /// </summary>
+        static void BuildRiftDummies(Materials materials)
+        {
+            Transform parent = new GameObject("Targets").transform;
+            Dummy("TargetDummy_Center", parent, MechRiftBuilder.Mid, Vector3.zero, materials);
+            Dummy("TargetDummy_Right", parent, new Vector3(4.5f, 0f, -4.5f), Vector3.zero, materials);
+            Dummy("TargetDummy_Patrol", parent, new Vector3(-6f, 0f, -49f), new Vector3(12f, 0f, 0f), materials);
+            Dummy("TargetDummy_Flying", parent, new Vector3(-4f, 9f, 2f), new Vector3(10f, 4f, 0f), materials);
+            Dummy("TargetDummy_X", parent, MechRiftBuilder.ObjectiveX, Vector3.zero, materials);
+            Dummy("TargetDummy_Y", parent, MechRiftBuilder.ObjectiveY, Vector3.zero, materials);
+            // The group for the heavy guns, as in the other maps: A and B half a metre apart, C further off.
+            Dummy("TargetDummy_GroupA", parent, new Vector3(-17f, 0f, -70f), Vector3.zero, materials);
+            Dummy("TargetDummy_GroupB", parent, new Vector3(-17f, 0f, -71.4f), Vector3.zero, materials);
+            Dummy("TargetDummy_GroupC", parent, new Vector3(-17f, 0f, -73.9f), Vector3.zero, materials);
+            Dummy("TargetDummy_Melee", parent, new Vector3(14f, 0f, -70f), Vector3.zero, materials, MechType.Melee);
+            Dummy("TargetDummy_Shooter", parent, new Vector3(16f, 0f, -67.5f), Vector3.zero, materials,
+                MechType.Shooter);
+            Dummy("TargetDummy_Support", parent, new Vector3(17.4f, 0f, -72.5f), Vector3.zero, materials,
+                MechType.Support);
+        }
+
         static void Dummy(string name, Transform parent, Vector3 position, Vector3 patrolOffset, Materials materials,
             MechType type = MechType.None)
         {
@@ -1400,7 +1465,8 @@ namespace Mech.EditorTools
 
         // ---- HUD ----
 
-        static void BuildHud(GameObject player, MechCamera cameraRig, MechMatch match, Sprite mapPicture)
+        static void BuildHud(GameObject player, MechCamera cameraRig, MechMatch match, Sprite mapPicture,
+            float mapHalfSize)
         {
             var canvasObject = new GameObject("HUD", typeof(RectTransform));
             var canvas = canvasObject.AddComponent<Canvas>();
@@ -1684,9 +1750,10 @@ namespace Mech.EditorTools
             BuildLegend(root, hud, roster);
             BuildKillFeed(root, match);
             BuildThreats(root, hud, match);
-            BuildRadar(root, hud, player, mapPicture);
+            BuildRadar(root, hud, player, mapPicture, mapHalfSize);
             BuildHitConfirm(root, hud);
             BuildAlerts(root, hud);
+            BuildChestHud(root, player);
 
             // A flashbang whites out everything, the HUD included, so this goes on top of it all.
             var flash = (RectTransform)new GameObject("FlashOverlay", typeof(RectTransform)).transform;
@@ -1718,7 +1785,37 @@ namespace Mech.EditorTools
         /// The pilot's team, top left: a row per ally with its callsign, its type and its armour. It shows
         /// what the tags over the allies show, for the allies that are out of the picture too.
         /// </summary>
-        static void BuildRadar(Transform root, MechHud hud, GameObject player, Sprite mapPicture)
+        /// <summary>
+        /// The chest lines: under the aim, the key to press by the other team's chest and the bar of the
+        /// unlock; at the top, under the score, the warning while an enemy works on the pilot's own chest. On a
+        /// map without chests nothing of it ever shows.
+        /// </summary>
+        static void BuildChestHud(Transform root, GameObject player)
+        {
+            var chestHud = root.gameObject.AddComponent<MechChestHud>();
+            chestHud.player = player.GetComponent<Damageable>();
+            chestHud.unlocker = player.GetComponent<MechUnlocker>();
+
+            // Below the mech's feet and above the gauges, on a dark backing so it reads over snow and over the mech.
+            RectTransform panel = Panel("ChestPrompt", root, HudCentre, new Vector2(0f, -300f), new Vector2(620f, 64f),
+                new Color(0f, 0f, 0f, 0.5f)).rectTransform;
+            chestHud.panel = panel.gameObject;
+            chestHud.prompt = Label("Text", panel, new Vector2(0.5f, 1f), new Vector2(0f, -20f), new Vector2(600f, 32f),
+                string.Empty, 24f, TextAlignmentOptions.Center);
+            chestHud.prompt.textWrappingMode = TextWrappingModes.NoWrap;
+            chestHud.barFill = Bar("Bar", panel, new Vector2(0.5f, 0f), new Vector2(0f, 14f), new Vector2(560f, 10f),
+                new Color(1f, 1f, 1f, 0.15f), new Color(1f, 0.62f, 0.2f), out _);
+            chestHud.bar = chestHud.barFill.parent.gameObject;
+            panel.gameObject.SetActive(false);
+
+            chestHud.news = Label("ChestNews", root, new Vector2(0.5f, 1f), new Vector2(0f, -142f),
+                new Vector2(900f, 34f), string.Empty, 24f, TextAlignmentOptions.Center);
+            chestHud.news.textWrappingMode = TextWrappingModes.NoWrap;
+            chestHud.news.fontStyle = FontStyles.Bold;
+            chestHud.news.gameObject.SetActive(false);
+        }
+
+        static void BuildRadar(Transform root, MechHud hud, GameObject player, Sprite mapPicture, float mapHalfSize)
         {
             const float Radius = 88f;
             var bottomLeft = new Vector2(0f, 0f);
@@ -1761,7 +1858,7 @@ namespace Mech.EditorTools
             radar.turn = turn;
             radar.map = (RectTransform)map.transform;
             radar.dotTemplate = dot;
-            radar.mapHalfSize = MechCityBuilder.HalfSize;
+            radar.mapHalfSize = mapHalfSize;
             radar.radius = Radius;
         }
 
@@ -2046,7 +2143,8 @@ namespace Mech.EditorTools
         /// <summary>The game starts in the main menu, so that scene comes first in the build, then the lobby and the battles.</summary>
         static void AddToBuildSettings()
         {
-            string[] ours = { MechShellBuilder.MenuScenePath, MechLobbySceneBuilder.ScenePath, ScenePath, DesertScenePath };
+            string[] ours = { MechShellBuilder.MenuScenePath, MechLobbySceneBuilder.ScenePath, ScenePath, DesertScenePath,
+                RiftScenePath };
             List<EditorBuildSettingsScene> scenes = EditorBuildSettings.scenes
                 .Where(scene => !ours.Contains(scene.path))
                 .ToList();

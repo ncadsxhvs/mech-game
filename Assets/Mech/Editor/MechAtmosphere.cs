@@ -39,6 +39,12 @@ namespace Mech.EditorTools
             tint = new Color(1f, 0.97f, 0.92f), vignette = 0.2f,
         };
 
+        public static readonly Grade FrostDay = new Grade
+        {
+            bloom = 0.4f, bloomThreshold = 1.15f, exposure = 0f, contrast = 12f, saturation = 0f,
+            tint = new Color(0.95f, 0.98f, 1.03f), vignette = 0.22f,
+        };
+
         public static readonly Grade Hangar = new Grade
         {
             bloom = 0.6f, bloomThreshold = 1.1f, exposure = 0f, contrast = 8f, saturation = 4f,
@@ -174,6 +180,51 @@ namespace Mech.EditorTools
             renderer.lengthScale = 9f;
             renderer.velocityScale = 0f;
             renderer.sharedMaterial = Particles("Rain", Color.white, dot);
+            renderer.shadowCastingMode = ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+        }
+
+        /// <summary>
+        /// Snow drifting down around the camera, in a box that follows whoever is watching like the rain does.
+        /// Flakes are slow and wander, so they read as snow and not as rain.
+        /// </summary>
+        public static void Snow(Transform parent, Texture2D dot)
+        {
+            var snow = new GameObject("Snow", typeof(ParticleSystem));
+            snow.transform.SetParent(parent, false);
+            snow.AddComponent<MechFollowView>().offset = new Vector3(0f, 12f, 0f);
+
+            var system = snow.GetComponent<ParticleSystem>();
+            ParticleSystem.MainModule main = system.main;
+            main.loop = true;
+            main.prewarm = true;
+            main.startLifetime = 7f;
+            main.startSpeed = 2.6f;
+            main.startSize = new ParticleSystem.MinMaxCurve(0.07f, 0.16f);
+            main.startColor = new Color(1f, 1f, 1f, 0.85f);
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.maxParticles = 2600;
+            main.gravityModifier = 0f;
+
+            ParticleSystem.EmissionModule emission = system.emission;
+            emission.rateOverTime = 360f;
+
+            ParticleSystem.ShapeModule shape = system.shape;
+            shape.shapeType = ParticleSystemShapeType.Box;
+            shape.scale = new Vector3(44f, 44f, 0.1f);
+            shape.rotation = new Vector3(90f, 0f, 0f);
+            snow.transform.rotation = Quaternion.Euler(0f, 0f, 12f);
+
+            // Each flake sways on the air as it falls.
+            ParticleSystem.NoiseModule noise = system.noise;
+            noise.enabled = true;
+            noise.strength = 0.8f;
+            noise.frequency = 0.35f;
+            noise.scrollSpeed = 0.2f;
+
+            var renderer = snow.GetComponent<ParticleSystemRenderer>();
+            renderer.renderMode = ParticleSystemRenderMode.Billboard;
+            renderer.sharedMaterial = Particles("Snow", Color.white, dot);
             renderer.shadowCastingMode = ShadowCastingMode.Off;
             renderer.receiveShadows = false;
         }

@@ -62,6 +62,14 @@ namespace Mech
                 scene = "MechDesert",
                 picture = "Map_DuneSea",
             },
+            new MechMap
+            {
+                id = "map.rift",
+                name = "Frost Rift",
+                description = "Ice canyon lanes: two routes cross at Mid, flanks lead past X and Y. Unlock the enemy chest to win.",
+                scene = "MechRift",
+                picture = "Map_FrostRift",
+            },
         };
 
         public static MechMap Default => All[0];

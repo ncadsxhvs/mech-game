@@ -52,6 +52,9 @@ namespace Mech
         /// <summary>The clock ended the match, not the score.</summary>
         public bool EndedOnTime { get; private set; }
 
+        /// <summary>A team unlocked the other team's chest, which ended the match.</summary>
+        public bool EndedOnChest { get; private set; }
+
         /// <summary>The match was decided. Nothing scores after this.</summary>
         public event Action Ended;
 
@@ -90,11 +93,23 @@ namespace Mech
         }
 
         /// <summary>Ends the match the way the host's game says it ended.</summary>
-        public void Conclude(Outcome outcome, bool onTime)
+        public void Conclude(Outcome outcome, bool onTime, bool onChest = false)
         {
             if (IsOver || outcome == Outcome.Undecided) return;
             EndedOnTime = onTime;
+            EndedOnChest = onChest;
             End(outcome);
+        }
+
+        /// <summary>
+        /// A mech of a team finished unlocking the other team's chest: its team wins at once, whatever the score.
+        /// Not in practice, where there is nobody to win against, nor where another game keeps the result.
+        /// </summary>
+        public void ChestUnlocked(Team team)
+        {
+            if (IsOver || keptElsewhere || !IsContest) return;
+            EndedOnChest = true;
+            End(team == Team.Blue ? Outcome.BlueWins : Outcome.RedWins);
         }
 
         /// <summary>Mechs in the fight on the pilot's side, the pilot included.</summary>
