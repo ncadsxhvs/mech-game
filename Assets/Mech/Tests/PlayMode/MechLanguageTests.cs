@@ -134,6 +134,9 @@ namespace Mech.Tests
             foreach (TMP_Text label in UnityEngine.Object.FindObjectsByType<TMP_Text>())
             {
                 if (!label.gameObject.activeInHierarchy || !label.enabled || string.IsNullOrEmpty(label.text)) continue;
+                // What the pilot typed is theirs, in whatever letters they like.
+                TMP_InputField field = label.GetComponentInParent<TMP_InputField>();
+                if (field != null && field.textComponent == label) continue;
                 string where = $"{screen}: {label.transform.parent.name}/{label.name}";
                 Match english = Regex.Match(WithoutWhatStaysLatin(label.text), "[A-Za-z]{2,}");
                 Assert.IsFalse(english.Success, $"{where} still says \"{english.Value}\" in: {label.text}");
@@ -270,6 +273,40 @@ namespace Mech.Tests
             Click(lobby.mapButtons[0]);
             yield return null;
             AssertScreenIsChinese("Teams, practice");
+        }
+
+        [UnityTest]
+        public IEnumerator Chinese_LeavesNoEnglishOnTheOnlinePage()
+        {
+            SetLanguage(MechText.Chinese);
+            // The name goes into the seat. A pilot who picked a Latin name sees it as they typed it.
+            string oldName = PlayerPrefs.GetString(MechNet.NameKey, string.Empty);
+            MechNet.PilotName = "飞鹰";
+            MechSession.StartOnline = true;
+            yield return LoadScene(LobbyPath);
+            yield return null;
+            var lobby = UnityEngine.Object.FindAnyObjectByType<MechLobby>();
+            Assert.IsTrue(lobby.ShowingOnline);
+            AssertScreenIsChinese("Online, out of a room");
+
+            MechNet.HostDirect(7842, lobby.Choice.Clone());
+            yield return Until(() => MechNet.InRoom, 10f, "The room was not made");
+            yield return null;
+            try
+            {
+                AssertScreenIsChinese("Online, in a room");
+                lobby.online.botsButton.onClick.Invoke();
+                yield return null;
+                AssertScreenIsChinese("Online, in a room without bots");
+            }
+            finally
+            {
+                MechNet.Leave(null, false);
+                PlayerPrefs.SetString(MechNet.NameKey, oldName);
+            }
+
+            yield return null;
+            AssertScreenIsChinese("Online, after leaving");
         }
 
         [UnityTest]

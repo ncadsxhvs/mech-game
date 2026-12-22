@@ -18,6 +18,8 @@ namespace Mech
     {
         [Tooltip("Starts a game with the mech as it is: on to the teams.")]
         public Button playButton;
+        [Tooltip("Goes to the lobby's online page, where rooms are made and joined.")]
+        public Button onlineButton;
         [Tooltip("On to the page where the mech is rebuilt.")]
         public Button modifyButton;
         public Button settingsButton;
@@ -75,6 +77,7 @@ namespace Mech
             AudioListener.pause = false;
 
             playButton.onClick.AddListener(Play);
+            if (onlineButton != null) onlineButton.onClick.AddListener(PlayOnline);
             if (modifyButton != null) modifyButton.onClick.AddListener(Modify);
             settingsButton.onClick.AddListener(OpenSettings);
             quitButton.onClick.AddListener(MechSession.Quit);
@@ -221,6 +224,15 @@ namespace Mech
         {
             if (!MechSession.CanLoadScene(MechSession.LobbyScene)) return;
             MechSession.StartAtTeams = true;
+            MechSession.LoadScene(MechSession.LobbyScene);
+        }
+
+        /// <summary>On to the online page: rooms with friends.</summary>
+        public void PlayOnline()
+        {
+            if (!MechSession.CanLoadScene(MechSession.LobbyScene)) return;
+            MechSession.StartAtTeams = false;
+            MechSession.StartOnline = true;
             MechSession.LoadScene(MechSession.LobbyScene);
         }
 

@@ -94,6 +94,36 @@ Send the link and the password to the testers you invite, each in a separate mes
 Unity Play has no per-person invitations, so anyone who holds both the link and the password can play.
 To end the beta or to shut out a leaked password, change the password or switch the game to Private.
 
+## Playing online
+
+The game has private rooms for up to three against three, and the Web build on Unity Play joins the same rooms as a desktop build.
+
+1. On the main screen click **PLAY ONLINE** and type a pilot name.
+2. One player clicks **CREATE ROOM** and sends the six letter room code to the others.
+3. The others type the code and click **JOIN**.
+4. The player who made the room picks seats, team size, bots, map and match length, then clicks **LAUNCH**.
+
+Rooms run on Unity Gaming Services: anonymous sign-in with Unity Authentication, and Unity Relay to carry the traffic over WebSockets.
+There is no game server to run; the game of the player who made the room hosts the match.
+
+### Unity Gaming Services setup
+
+The project is already linked to a Unity Cloud project, and Relay worked in testing.
+If rooms fail with "Could not reach the online service", check these in the editor and on https://cloud.unity.com:
+
+- **Edit > Project Settings > Services** shows the project as linked to your organization.
+- The cloud project has **Relay** turned on.
+- Anonymous sign-in is turned on under **Authentication**.
+
+Relay and Authentication have free monthly allowances that a small closed beta should stay inside.
+Check the current numbers on Unity's pricing page before inviting more players.
+
+### Limits of this version
+
+- The player who made the room hosts the match: when they leave, the room closes for everybody.
+- Nobody can join a match that has started, and a dropped player cannot reconnect.
+- Each player's game decides its own hits, so a modified game can cheat. Keep rooms to people you invite.
+
 ## Updating a published game
 
 1. Build, test and zip again with steps 1 to 3.

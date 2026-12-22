@@ -57,6 +57,46 @@ namespace Mech
 
         float _elapsed;
 
+        [Tooltip("The clock and the result are kept by another game: the host of an online match. This game " +
+                 "counts the score as mechs go down and is told the rest.")]
+        public bool keptElsewhere;
+
+        /// <summary>Seconds the match has run.</summary>
+        public float Elapsed => _elapsed;
+
+        readonly System.Collections.Generic.Dictionary<Damageable, string> _names =
+            new System.Collections.Generic.Dictionary<Damageable, string>();
+
+        /// <summary>Gives a mech the name of its pilot, which the HUD then uses instead of its seat.</summary>
+        public void Name(Damageable mech, string name)
+        {
+            if (mech == null) return;
+            if (string.IsNullOrEmpty(name)) _names.Remove(mech);
+            else _names[mech] = name;
+        }
+
+        /// <summary>The name of the pilot of a mech, when it was given one. Null for a bot or a seat.</summary>
+        public string PilotName(Damageable mech) =>
+            mech != null && _names.TryGetValue(mech, out string pilot) ? pilot : null;
+
+        /// <summary>What the host's game says the clock and the score are.</summary>
+        public void Sync(float elapsed, int blueScore, int redScore)
+        {
+            _elapsed = elapsed;
+            if (blueScore == BlueScore && redScore == RedScore) return;
+            BlueScore = blueScore;
+            RedScore = redScore;
+            ScoreChanged?.Invoke();
+        }
+
+        /// <summary>Ends the match the way the host's game says it ended.</summary>
+        public void Conclude(Outcome outcome, bool onTime)
+        {
+            if (IsOver || outcome == Outcome.Undecided) return;
+            EndedOnTime = onTime;
+            End(outcome);
+        }
+
         /// <summary>Mechs in the fight on the pilot's side, the pilot included.</summary>
         public int BlueCount => (player != null ? 1 : 0) + CountPresent(blueBots);
         public int RedCount => CountPresent(redBots);
@@ -71,6 +111,7 @@ namespace Mech
         {
             if (IsOver || timeLimit <= 0f || !IsContest) return;
             _elapsed += Time.deltaTime;
+            if (keptElsewhere) return;
             if (_elapsed < timeLimit) return;
             EndedOnTime = true;
             End(BlueScore > RedScore ? Outcome.BlueWins : RedScore > BlueScore ? Outcome.RedWins : Outcome.Draw);
@@ -129,6 +170,7 @@ namespace Mech
         {
             if (mech == null) return null;
             if (mech == player) return MechText.T("YOU");
+            if (_names.TryGetValue(mech, out string pilot)) return pilot;
             int seat = Array.IndexOf(blueBots, mech);
             if (seat >= 0) return MechText.F("ALLY {0}", seat + 1);
             seat = Array.IndexOf(redBots, mech);
@@ -149,7 +191,7 @@ namespace Mech
             if (mech.team == Team.Red) BlueScore++;
             else RedScore++;
             ScoreChanged?.Invoke();
-            if (scoreLimit <= 0 || !IsContest) return;
+            if (keptElsewhere || scoreLimit <= 0 || !IsContest) return;
             if (BlueScore >= scoreLimit) End(Outcome.BlueWins);
             else if (RedScore >= scoreLimit) End(Outcome.RedWins);
         }

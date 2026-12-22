@@ -21,6 +21,10 @@ namespace Mech
         [Tooltip("Seconds a jamming hit keeps the thruster gauge from refilling.")]
         public float jamRefillDelay = 2.5f;
 
+        [Tooltip("The mech does not come back on its own. In an online match the host's game says when, and " +
+                 "every other game waits for it.")]
+        public bool waitsForWord;
+
         public bool IsDown { get; private set; }
         public int Deaths { get; private set; }
         /// <summary>Seconds until the mech comes back, zero while it is alive.</summary>
@@ -56,7 +60,20 @@ namespace Mech
 
         void Update()
         {
-            if (IsDown && Time.time >= _respawnAt) Respawn();
+            if (IsDown && !waitsForWord && Time.time >= _respawnAt) Respawn();
+        }
+
+        /// <summary>Brings a destroyed mech back now, without waiting for its time.</summary>
+        public void ComeBack()
+        {
+            if (IsDown) Respawn();
+        }
+
+        /// <summary>Moves the place the mech launches from and comes back to.</summary>
+        public void SetSpawn(Vector3 position, Quaternion rotation)
+        {
+            _spawnPosition = position;
+            _spawnRotation = rotation;
         }
 
         void OnDamaged(DamageInfo info)

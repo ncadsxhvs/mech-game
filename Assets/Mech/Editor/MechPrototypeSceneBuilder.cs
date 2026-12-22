@@ -1039,11 +1039,10 @@ namespace Mech.EditorTools
 
             var disabledWhileDown = new List<Behaviour> { controller, weapons, targeting, rig, special };
 
-            // A flashbang can blind any mech. Only the player's mech carries a special item so far: one kind at a
-            // time, picked in the lobby from these.
+            // A flashbang can blind any mech. Every mech can carry a special item, one kind at a time, picked in
+            // the lobby from these: bots never use theirs, but a pilot in an online fight flies one of their mechs.
             mech.AddComponent<MechBlind>();
-            MechItems items = null;
-            if (!look.bot)
+            MechItems items;
             {
                 items = mech.AddComponent<MechItems>();
                 items.input = input;
@@ -1110,6 +1109,7 @@ namespace Mech.EditorTools
                 controller.view = aim;
                 targeting.view = aim;
                 weapons.view = aim;
+                items.view = aim;
 
                 var brain = mech.AddComponent<MechBotBrain>();
                 brain.input = input;
@@ -1451,6 +1451,7 @@ namespace Mech.EditorTools
             RectTransform tagsRoot = Rect("AllyTags", root, centre, Vector2.zero, Vector2.zero);
             teamHud.allyTags = new RectTransform[match.blueBots.Length];
             teamHud.allyHealthFills = new RectTransform[match.blueBots.Length];
+            teamHud.allyNames = new TMP_Text[match.blueBots.Length];
             for (int i = 0; i < match.blueBots.Length; i++)
             {
                 RectTransform allyTag = Rect($"AllyTag{i + 1}", tagsRoot, centre, Vector2.zero, new Vector2(84f, 40f));
@@ -1461,6 +1462,11 @@ namespace Mech.EditorTools
                 allyName.fontStyle = FontStyles.Bold;
                 allyName.color = teamBlue;
                 allyName.textWrappingMode = TextWrappingModes.NoWrap;
+                // A pilot's name online can be longer than the word ALLY.
+                allyName.enableAutoSizing = true;
+                allyName.fontSizeMin = 11f;
+                allyName.fontSizeMax = 19f;
+                teamHud.allyNames[i] = allyName;
                 teamHud.allyHealthFills[i] = Bar("Armour", allyTag, centre, new Vector2(0f, -11f),
                     new Vector2(68f, 6f), new Color(1f, 1f, 1f, 0.2f), teamBlue, out _);
                 allyTag.gameObject.SetActive(false);

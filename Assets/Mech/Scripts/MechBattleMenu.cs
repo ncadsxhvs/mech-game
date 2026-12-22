@@ -51,11 +51,11 @@ namespace Mech
 
             resumeButton.onClick.AddListener(Resume);
             settingsButton.onClick.AddListener(OpenSettings);
-            lobbyButton.onClick.AddListener(() => Leave(MechSession.LobbyScene));
-            menuButton.onClick.AddListener(() => Leave(MechSession.MenuScene));
+            lobbyButton.onClick.AddListener(ToLobby);
+            menuButton.onClick.AddListener(ToMenu);
             rematchButton.onClick.AddListener(Rematch);
-            resultLobbyButton.onClick.AddListener(() => Leave(MechSession.LobbyScene));
-            resultMenuButton.onClick.AddListener(() => Leave(MechSession.MenuScene));
+            resultLobbyButton.onClick.AddListener(ToLobby);
+            resultMenuButton.onClick.AddListener(ToMenu);
             settings.Closed += OnSettingsClosed;
 
             pausePanel.SetActive(false);
@@ -108,6 +108,8 @@ namespace Mech
             IsPaused = true;
             Stop(true);
             ShowControls();
+            // Online, only the host can take everybody back to the room. The others can only leave it.
+            lobbyButton.gameObject.SetActive(!MechNet.InRoom || MechNet.IsHost);
             pausePanel.SetActive(true);
         }
 
@@ -144,10 +146,12 @@ namespace Mech
 
         void Stop(bool silence)
         {
+            if (input != null) input.Suspended = true;
+            // An online fight goes on for everybody else, so it goes on here too.
+            if (MechNet.InRoom) return;
             Time.timeScale = 0f;
             // The fight falls silent while paused. Music and the buttons ignore this.
             AudioListener.pause = silence;
-            if (input != null) input.Suspended = true;
         }
 
         // ---- Result ----
@@ -179,11 +183,44 @@ namespace Mech
                     : outcome == MechMatch.Outcome.BlueWins
                         ? "Time ran out with your team in front."
                         : "Time ran out with the red team in front.");
+            // Online, the host decides what comes next for everybody.
+            bool decides = !MechNet.InRoom || MechNet.IsHost;
+            rematchButton.gameObject.SetActive(decides);
+            resultLobbyButton.gameObject.SetActive(decides);
+            if (!decides) resultDetail.text += "\n" + MechText.T("Waiting for the host.");
             resultPanel.SetActive(true);
         }
 
-        /// <summary>The same fight again, from the start.</summary>
-        public void Rematch() => Leave(SceneManager.GetActiveScene().name);
+        /// <summary>The same fight again, from the start. Online, for everybody in the room.</summary>
+        public void Rematch()
+        {
+            if (!MechNet.InRoom)
+            {
+                Leave(SceneManager.GetActiveScene().name);
+                return;
+            }
+
+            if (MechNet.IsHost) MechNet.Instance.Rematch();
+        }
+
+        /// <summary>Back to the lobby. Online, the host takes everybody back to the room.</summary>
+        public void ToLobby()
+        {
+            if (!MechNet.InRoom)
+            {
+                Leave(MechSession.LobbyScene);
+                return;
+            }
+
+            if (MechNet.IsHost) MechNet.Instance.ReturnToRoom();
+        }
+
+        /// <summary>To the main menu. Online, that leaves the room; a host closes it.</summary>
+        public void ToMenu()
+        {
+            if (MechNet.InRoom) MechNet.Leave(null, false);
+            Leave(MechSession.MenuScene);
+        }
 
         void Leave(string scene)
         {
