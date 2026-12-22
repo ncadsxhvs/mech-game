@@ -27,6 +27,8 @@ namespace Mech
         [Header("Allies")]
         [Tooltip("One tag per blue bot, in the order of the match's blue bots.")]
         public RectTransform[] allyTags = System.Array.Empty<RectTransform>();
+        [Tooltip("The word on each tag. Says ALLY, or the pilot's name when a friend flies the mech online.")]
+        public TMP_Text[] allyNames = System.Array.Empty<TMP_Text>();
         [Tooltip("The health bar of each tag. Its right anchor is the ally's health from 0 to 1.")]
         public RectTransform[] allyHealthFills = System.Array.Empty<RectTransform>();
         [Tooltip("How far above an ally's aim point its tag floats, in metres.")]
@@ -113,6 +115,12 @@ namespace Mech
         {
             RectTransform tag = allyTags[index];
             if (tag == null) return;
+            if (index < allyNames.Length && allyNames[index] != null && match != null)
+            {
+                string pilot = ally != null ? match.PilotName(ally) : null;
+                string word = pilot ?? MechText.T("ALLY");
+                if (allyNames[index].text != word) allyNames[index].text = word;
+            }
 
             bool visible = false;
             // A destroyed ally is hidden until it comes back, and so is one behind the camera.

@@ -74,6 +74,20 @@ namespace Mech
 
         void OnDisable() => Track(null);
 
+        [Tooltip("The lock is whatever the game that flies this mech says it is, see Mirror. Set for a mech " +
+                 "flown from another machine in an online match.")]
+        public bool mirrored;
+
+        /// <summary>Takes over the lock of the game that flies this mech.</summary>
+        public void Mirror(Damageable target, bool locked, bool focused)
+        {
+            if (target != null && !target.CanBeTargeted) target = null;
+            Track(target);
+            if (target == null) return;
+            _focused = focused;
+            if (locked) _progress = 1f;
+        }
+
         /// <summary>Blinded by a flashbang: nothing can be tracked or locked until the sight comes back.</summary>
         bool IsBlinded => _blind != null && _blind.IsBlinded;
 
@@ -82,6 +96,12 @@ namespace Mech
             if (IsBlinded)
             {
                 Track(null);
+                return;
+            }
+
+            if (mirrored)
+            {
+                if (Candidate != null && !Candidate.CanBeTargeted) Track(null);
                 return;
             }
 

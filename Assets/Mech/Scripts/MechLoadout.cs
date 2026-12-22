@@ -176,6 +176,9 @@ namespace Mech
         /// </summary>
         public static bool StartAtTeams { get; set; }
 
+        /// <summary>The lobby opens on its online page the next time it loads.</summary>
+        public static bool StartOnline { get; set; }
+
         static string TeamsSaveKey => SaveKey + ".teams";
 
         // The editor can keep statics alive from one play session to the next.
@@ -184,6 +187,7 @@ namespace Mech
         {
             Choice = null;
             Teams = null;
+            StartOnline = false;
             SaveKey = DefaultSaveKey;
         }
 

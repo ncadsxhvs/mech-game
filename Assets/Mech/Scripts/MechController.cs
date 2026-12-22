@@ -303,6 +303,22 @@ namespace Mech
             _verticalVelocity = 0f;
         }
 
+        /// <summary>
+        /// Moves the mech a little, around whatever is in the way. For pulling a mech flown from another
+        /// machine towards where that machine says it is.
+        /// </summary>
+        public void Nudge(Vector3 offset)
+        {
+            if (_controller != null && _controller.enabled) _controller.Move(offset);
+        }
+
+        /// <summary>Sets the thruster gauge to what the game that flies this mech says it is.</summary>
+        public void SyncBoost(float boost01, bool overheated)
+        {
+            Boost = Mathf.Clamp01(boost01) * boostCapacity;
+            Overheated = overheated;
+        }
+
         public void Teleport(Vector3 position, Quaternion rotation)
         {
             _controller.enabled = false;

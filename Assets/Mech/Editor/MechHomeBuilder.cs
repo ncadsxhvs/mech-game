@@ -378,6 +378,9 @@ namespace Mech.EditorTools
                 Color.clear, new Color(0.92f, 0.42f, 0.14f));
             Caption("PlayHint", all, BottomLeft, new Vector2(250f, 100f), new Vector2(420f, 24f), "or press Enter", 16f,
                 TextAlignmentOptions.Center, Muted);
+            // Rooms with friends, above the game against bots.
+            menu.onlineButton = Choice("Online", all, BottomLeft, new Vector2(250f, 268f), new Vector2(420f, 72f),
+                "PLAY ONLINE", 30f, Color.clear, new Color(0.18f, 0.42f, 0.72f));
 
             // ---- Bottom: the hangar's own pages.
             RectTransform bottom = Band("BottomBar", all, false, 72f, Plate);

@@ -122,6 +122,12 @@ namespace Mech
             Charge = 0f;
         }
 
+        /// <summary>Sets the gauge to what the game that flies this mech says it is.</summary>
+        public void SyncCharge(float charge01)
+        {
+            if (!IsPerforming) Charge = Mathf.Clamp01(charge01) * capacity;
+        }
+
         public void AddCharge(float amount)
         {
             if (amount > 0f) Charge = Mathf.Min(capacity, Charge + amount);

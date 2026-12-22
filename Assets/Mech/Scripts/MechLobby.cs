@@ -129,6 +129,13 @@ namespace Mech
         /// <summary>The teams page is up instead of the hangar.</summary>
         public bool ShowingTeams { get; private set; }
 
+        [Header("Online")]
+        [Tooltip("The page for online rooms.")]
+        public MechOnlinePage online;
+
+        /// <summary>The online page is up.</summary>
+        public bool ShowingOnline { get; private set; }
+
         void Awake()
         {
             // A battle leaves the pointer captured.
@@ -201,13 +208,13 @@ namespace Mech
                 lengthButtons[i].onClick.AddListener(() => SelectLength(id));
             }
 
-            if (menuButton != null) menuButton.onClick.AddListener(ToMenu);
+            if (menuButton != null) menuButton.onClick.AddListener(BackFromHangar);
 
             // Every button clicks, on both pages.
             foreach (Button button in GetComponentsInChildren<Button>(true))
                 button.onClick.AddListener(PlayClick);
 
-            if (teamsButton != null) teamsButton.onClick.AddListener(ShowTeams);
+            if (teamsButton != null) teamsButton.onClick.AddListener(Forward);
             if (backButton != null) backButton.onClick.AddListener(BackFromTeams);
             if (launchButton != null) launchButton.onClick.AddListener(Launch);
 
@@ -220,6 +227,16 @@ namespace Mech
         {
             ShownSlot = FirstFilledSlot();
             Changed();
+            // Back from an online fight, or on the way into one: the room is on the online page.
+            bool online = MechSession.StartOnline || MechNet.InRoom;
+            MechSession.StartOnline = false;
+            if (online)
+            {
+                MechSession.StartAtTeams = false;
+                ShowOnline();
+                return;
+            }
+
             // Started from the main screen, the pilot is here for the teams and came past the hangar.
             _cameForTeams = MechSession.StartAtTeams;
             MechSession.StartAtTeams = false;
@@ -246,17 +263,20 @@ namespace Mech
         {
             if (turntable != null) turntable.Rotate(0f, turnDegreesPerSecond * Time.deltaTime, 0f, Space.World);
             if (Keyboard.current == null) return;
+            if (ShowingOnline && online != null && online.IsTyping) return;
             // Enter goes forward: from the hangar to the teams, from the teams into the battle.
-            if (Keyboard.current.enterKey.wasPressedThisFrame)
+            if (Keyboard.current.enterKey.wasPressedThisFrame || Keyboard.current.numpadEnterKey.wasPressedThisFrame)
             {
-                if (ShowingTeams) Launch();
-                else ShowTeams();
+                if (ShowingOnline) online.Launch();
+                else if (ShowingTeams) Launch();
+                else Forward();
             }
             else if (Keyboard.current.escapeKey.wasPressedThisFrame)
             {
                 // Esc goes back: from the teams to the hangar, from the hangar to the main menu.
-                if (ShowingTeams) BackFromTeams();
-                else ToMenu();
+                if (ShowingOnline) online.Back();
+                else if (ShowingTeams) BackFromTeams();
+                else BackFromHangar();
             }
         }
 
@@ -277,6 +297,7 @@ namespace Mech
         public void ShowHangar()
         {
             ShowingTeams = false;
+            ShowingOnline = false;
             ShowPage();
             ShowCharacterDetails();
         }
@@ -285,19 +306,68 @@ namespace Mech
         public void ShowTeams()
         {
             ShowingTeams = true;
+            ShowingOnline = false;
             ShowPage();
             RefreshTeams();
         }
 
+        /// <summary>Shows the page for online rooms. The room hears about the mech as it is now.</summary>
+        public void ShowOnline()
+        {
+            if (online == null) return;
+            ShowingTeams = false;
+            ShowingOnline = true;
+            ShowPage();
+            if (MechNet.InRoom) MechNet.Instance.SendLoadout(Choice);
+            online.Refresh();
+        }
+
+        /// <summary>Forward from the hangar: back to the room for a pilot in one, otherwise on to the teams.</summary>
+        public void Forward()
+        {
+            if (MechNet.InRoom) ShowOnline();
+            else ShowTeams();
+        }
+
+        /// <summary>Back from the hangar: to the room for a pilot in one, otherwise to the main menu.</summary>
+        public void BackFromHangar()
+        {
+            if (MechNet.InRoom) ShowOnline();
+            else ToMenu();
+        }
+
+        /// <summary>The name of a character, by the id of its body.</summary>
+        public string CharacterName(string id)
+        {
+            if (body != null)
+                foreach (MechBodyEntry entry in body.bodies)
+                    if (entry.id == id) return entry.name;
+            return id;
+        }
+
+        /// <summary>Puts a title and a text in the panel on the right.</summary>
+        public void ShowDetails(string title, string body) => Show(title, body);
+
+        /// <summary>Colours a choice as picked or not.</summary>
+        public void MarkChoice(Button button, bool selected) => Mark(button, selected);
+
         void ShowPage()
         {
-            if (hangarPage != null) hangarPage.SetActive(!ShowingTeams);
+            if (hangarPage != null) hangarPage.SetActive(!ShowingTeams && !ShowingOnline);
             if (teamsPage != null) teamsPage.SetActive(ShowingTeams);
-            if (title != null) title.text = MechText.T(ShowingTeams ? "TEAMS" : "HANGAR");
+            if (online != null) online.gameObject.SetActive(ShowingOnline);
+            bool inRoom = MechNet.InRoom;
+            SetButtonText(teamsButton, inRoom ? "ROOM  >" : "TEAMS  >");
+            SetButtonText(menuButton, inRoom ? "<  ROOM" : "<  MAIN MENU");
+            if (title != null) title.text = MechText.T(ShowingOnline ? "ONLINE" : ShowingTeams ? "TEAMS" : "HANGAR");
             if (subtitle != null)
-                subtitle.text = MechText.T(ShowingTeams
+                subtitle.text = MechText.T(ShowingOnline
+                    ? "Play with friends: make a room and send its code, or join one."
+                    : ShowingTeams
                     ? "Up to three against three. Fill the seats with bots, then launch."
-                    : "Build your mech, then pick the teams.");
+                    : inRoom
+                        ? "Build your mech, then go back to the room."
+                        : "Build your mech, then pick the teams.");
         }
 
         /// <summary>Puts a bot in an empty seat, or takes the bot out of a taken one.</summary>
@@ -576,6 +646,12 @@ namespace Mech
             if (triangleCaption != null)
                 triangleCaption.text = MechText.F("An arrow points at the type it beats: +{0:0}% damage",
                     (MechTypes.AdvantageMultiplier - 1f) * 100f);
+        }
+
+        static void SetButtonText(Button button, string english)
+        {
+            TMP_Text label = button != null ? button.GetComponentInChildren<TMP_Text>() : null;
+            if (label != null) label.text = MechText.T(english);
         }
 
         void Mark(Button button, bool selected)

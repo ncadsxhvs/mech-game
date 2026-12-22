@@ -77,6 +77,16 @@ namespace Mech
         /// <summary>A hit from this unit landed on another one. The amount is what the victim actually lost.</summary>
         public event Action<DamageInfo> DamageDealt;
 
+        /// <summary>
+        /// Set in an online match. Sees every hit before it lands, with the type bonus already counted, and
+        /// returns true to take it over: the host's game then decides what the hit does and says so to every
+        /// game, see <see cref="ApplyDecided"/>. Returns false to let the hit land here as usual.
+        /// </summary>
+        public static Func<Damageable, DamageInfo, bool> Decide { get; set; }
+
+        /// <summary>Set in an online match: a repair goes to the host's game, which tells everybody.</summary>
+        public static event Action<Damageable> Healed;
+
         static readonly List<Damageable> s_Active = new List<Damageable>();
 
         /// <summary>Every enabled Damageable in the loaded scenes.</summary>
@@ -99,8 +109,35 @@ namespace Mech
                 info.amount *= MechTypes.DamageMultiplier(attacker.type, type);
             }
 
+            // The shot stops here as it would anyway, but what it did is for the host to say.
+            if (Decide != null && Decide(this, info)) return true;
+
             info.amount = Mathf.Min(info.amount, Health);
-            Health -= info.amount;
+            Land(info, Health - info.amount, attacker);
+            return true;
+        }
+
+        /// <summary>
+        /// A hit the host of an online match decided: what it took and what armour is left. It lands whatever
+        /// this game thinks of it.
+        /// </summary>
+        public void ApplyDecided(DamageInfo info, float healthLeft)
+        {
+            if (!IsAlive) return;
+            Damageable attacker = null;
+            if (info.source != null && info.source != gameObject) info.source.TryGetComponent(out attacker);
+            Land(info, Mathf.Clamp(healthLeft, 0f, maxHealth), attacker);
+        }
+
+        /// <summary>The armour the host of an online match says a standing unit has, as after a repair.</summary>
+        public void SyncHealth(float health)
+        {
+            if (IsAlive && health > 0f) Health = Mathf.Min(maxHealth, health);
+        }
+
+        void Land(DamageInfo info, float healthLeft, Damageable attacker)
+        {
+            Health = healthLeft;
             Damaged?.Invoke(info);
             AnyDamaged?.Invoke(this, info);
             if (attacker != null) attacker.DamageDealt?.Invoke(info);
@@ -109,8 +146,6 @@ namespace Mech
                 Died?.Invoke(this);
                 AnyDestroyed?.Invoke(this, info);
             }
-
-            return true;
         }
 
         /// <summary>
@@ -185,7 +220,9 @@ namespace Mech
         /// <summary>Repairs a unit that is still standing, up to its full armour.</summary>
         public void Heal(float amount)
         {
-            if (IsAlive && amount > 0f) Health = Mathf.Min(maxHealth, Health + amount);
+            if (!IsAlive || amount <= 0f) return;
+            Health = Mathf.Min(maxHealth, Health + amount);
+            Healed?.Invoke(this);
         }
 
         /// <summary>Changes how much armour the unit has and fills it up.</summary>
