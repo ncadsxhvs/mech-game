@@ -6,7 +6,8 @@ namespace Mech
     /// <summary>
     /// Lock-on. A pilot's mech tracks and locks nothing by itself: left alone it has no target. Holding the auto
     /// lock button locks at once on the target nearest the aim point, or with none on screen on the one nearest
-    /// the mech, which the camera then turns to and stays on. The lock lasts only while the button is held:
+    /// the mech, and the camera turns to put the aim on it and keeps it there. The lock lasts only while the
+    /// button is held:
     /// letting go drops it, and a target lost while it is held is not replaced until the button is pressed
     /// again. A bot's mech is <see cref="passive"/>: it tracks the target closest to the centre of its view with
     /// no button at all, and locks it after <see cref="lockOnSeconds"/>.
@@ -43,8 +44,8 @@ namespace Mech
         public bool IsLocked => Candidate != null && _progress >= 1f;
 
         /// <summary>
-        /// The target that was off screen when the lock was taken. The camera keeps it in the middle of the
-        /// screen until the lock is let go or the target is destroyed or gets away.
+        /// The pilot's locked target. The camera keeps it under the aim point in the middle of the screen until
+        /// the lock is let go or the target is destroyed or gets away.
         /// </summary>
         public Damageable Focus => _focused ? Candidate : null;
 
@@ -123,10 +124,10 @@ namespace Mech
         }
 
         /// <summary>
-        /// Locks on at once, without the wait. Takes the target on screen that is closest to the aim point in
-        /// the middle of the view. With no target on screen it takes the one closest to the mech instead,
-        /// wherever it is, and turns the view to it the way the lock button does. Null, and nothing changes,
-        /// when there is no target at all.
+        /// Locks on at once, without the wait, and turns the view to put the aim on the target. Takes the target
+        /// on screen that is closest to the aim point in the middle of the view. With no target on screen it
+        /// takes the one closest to the mech instead, wherever it is, and turns the mech to it as well. Null, and
+        /// nothing changes, when there is no target at all.
         /// </summary>
         public Damageable LockNow()
         {
@@ -141,9 +142,8 @@ namespace Mech
                 target = _candidates[0];
             }
 
-            bool keepFocus = _focused && target == Candidate;
             Track(target);
-            _focused = offScreen || keepFocus;
+            _focused = true;
             _progress = 1f;
             if (offScreen && _controller != null) _controller.Face(target.AimPoint - transform.position, 0.5f);
             return target;
