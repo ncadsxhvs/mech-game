@@ -39,6 +39,11 @@ namespace Mech
         public string scene;
         /// <summary>Name of the picture of the map from above, which the radar and the lobby show.</summary>
         public string picture;
+        /// <summary>
+        /// The map is fought as a resource raid: five a side, every seat filled, nobody comes back, and the
+        /// bigger haul wins. Not offered in online rooms yet.
+        /// </summary>
+        public bool raid;
     }
 
     /// <summary>Every map the game has. The first is the one fought on unless the pilot picks another.</summary>
@@ -70,7 +75,27 @@ namespace Mech
                 scene = "MechRift",
                 picture = "Map_FrostRift",
             },
+            new MechMap
+            {
+                id = "map.basin",
+                name = "Ore Basin",
+                description = "Resource raid, 5 vs 5: mark ore deposits to learn their worth, call mining crews, " +
+                              "and nobody comes back. The bigger haul wins.",
+                scene = "MechBasin",
+                picture = "Map_OreBasin",
+                raid = true,
+            },
         };
+
+        /// <summary>The maps an online room can be fought on.</summary>
+        public static readonly MechMap[] Online = System.Array.FindAll(All, map => !map.raid);
+
+        /// <summary>The online map with an id, or the default one when there is none.</summary>
+        public static MechMap FindOnline(string id)
+        {
+            MechMap map = Find(id);
+            return map.raid ? Default : map;
+        }
 
         public static MechMap Default => All[0];
 

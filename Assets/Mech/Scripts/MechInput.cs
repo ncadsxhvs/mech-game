@@ -58,10 +58,8 @@ namespace Mech
         /// <summary>True only during the frame the button went down.</summary>
         public bool JumpPressed { get; private set; }
         public bool MeleePressed { get; private set; }
-        public bool LockPressed { get; private set; }
         /// <summary>True for the one frame in which the auto lock button has been held long enough.</summary>
         public bool AutoLockPressed { get; private set; }
-        public bool LockReleasePressed { get; private set; }
         public bool SpecialPressed { get; private set; }
 
         /// <summary>Weapon slot asked for this frame, counted from zero. -1 when none was.</summary>
@@ -73,13 +71,16 @@ namespace Mech
         /// <summary>The key that uses the special item was pressed this frame.</summary>
         public bool ItemPressed { get; private set; }
 
-        /// <summary>The key that starts unlocking the other team's chest was pressed this frame.</summary>
+        /// <summary>The interact key was pressed this frame: it unlocks the enemy chest, marks a deposit or calls a crew.</summary>
         public bool UnlockPressed { get; private set; }
+
+        /// <summary>The key that votes to end a raid early was pressed this frame.</summary>
+        public bool VotePressed { get; private set; }
 
         /// <summary>Number keys that pick a weapon slot directly.</summary>
         public const int WeaponSlotKeys = 5;
 
-        InputAction _move, _lookMouse, _lookStick, _jump, _boost, _fire, _melee, _lock, _lockRelease, _special;
+        InputAction _move, _lookMouse, _lookStick, _jump, _boost, _fire, _melee, _special;
         InputAction _autoLock;
         float _autoLockHeldFor;
         bool _autoLockFired;
@@ -89,18 +90,19 @@ namespace Mech
         bool _queuedItem;
         InputAction _unlock;
         bool _queuedUnlock;
+        InputAction _vote;
+        bool _queuedVote;
         InputAction[] _actions;
-        bool _queuedJump, _queuedMelee, _queuedLock, _queuedLockRelease, _queuedSpecial;
+        bool _queuedJump, _queuedMelee, _queuedSpecial;
         int _queuedWeapon = -1, _queuedCycle;
 
         public void QueueJump() => _queuedJump = true;
         public void QueueMelee() => _queuedMelee = true;
-        public void QueueLock() => _queuedLock = true;
-        public void QueueLockRelease() => _queuedLockRelease = true;
         public void QueueSpecial() => _queuedSpecial = true;
         public void QueueWeapon(int slot) => _queuedWeapon = slot;
         public void QueueItem() => _queuedItem = true;
         public void QueueUnlock() => _queuedUnlock = true;
+        public void QueueVote() => _queuedVote = true;
         public void QueueWeaponCycle(int direction) => _queuedCycle = direction;
 
         void Awake()
@@ -123,8 +125,6 @@ namespace Mech
             _fire = Button("Fire", MechKeys.Default(MechKey.Fire), "<Gamepad>/rightTrigger");
             _melee = Button("Melee", MechKeys.Default(MechKey.Melee), "<Gamepad>/buttonWest");
             _autoLock = Button("AutoLock", MechKeys.Default(MechKey.AutoLock), "<Gamepad>/leftShoulder");
-            _lock = Button("LockOn", MechKeys.Default(MechKey.Lock), "<Gamepad>/rightStickPress");
-            _lockRelease = Button("LockRelease", MechKeys.Default(MechKey.FreeAim), "<Gamepad>/leftStickPress");
             _special = Button("Special", MechKeys.Default(MechKey.Special), "<Gamepad>/buttonNorth");
 
             _weaponNext = Button("WeaponNext", "<Gamepad>/dpad/right");
@@ -135,15 +135,17 @@ namespace Mech
 
             _item = Button("Item", MechKeys.Default(MechKey.Item), "<Gamepad>/rightShoulder");
             _unlock = Button("Unlock", MechKeys.Default(MechKey.Unlock), "<Gamepad>/dpad/up");
+            _vote = Button("Vote", MechKeys.Default(MechKey.Vote), "<Gamepad>/dpad/down");
 
             var actions = new System.Collections.Generic.List<InputAction>
             {
-                _move, _lookMouse, _lookStick, _jump, _boost, _fire, _melee, _lock, _lockRelease, _special,
+                _move, _lookMouse, _lookStick, _jump, _boost, _fire, _melee, _special,
                 _autoLock, _weaponNext, _weaponPrevious,
             };
             actions.AddRange(_weaponSlots);
             actions.Add(_item);
             actions.Add(_unlock);
+            actions.Add(_vote);
             _actions = actions.ToArray();
             ApplyKeys();
         }
@@ -161,11 +163,10 @@ namespace Mech
             _fire.ApplyBindingOverride(0, MechKeys.Path(MechKey.Fire));
             _melee.ApplyBindingOverride(0, MechKeys.Path(MechKey.Melee));
             _autoLock.ApplyBindingOverride(0, MechKeys.Path(MechKey.AutoLock));
-            _lock.ApplyBindingOverride(0, MechKeys.Path(MechKey.Lock));
-            _lockRelease.ApplyBindingOverride(0, MechKeys.Path(MechKey.FreeAim));
             _special.ApplyBindingOverride(0, MechKeys.Path(MechKey.Special));
             _item.ApplyBindingOverride(0, MechKeys.Path(MechKey.Item));
             _unlock.ApplyBindingOverride(0, MechKeys.Path(MechKey.Unlock));
+            _vote.ApplyBindingOverride(0, MechKeys.Path(MechKey.Vote));
             for (int i = 0; i < _weaponSlots.Length; i++)
                 _weaponSlots[i].ApplyBindingOverride(0, MechKeys.Path(MechKey.Weapon1 + i));
         }
@@ -209,10 +210,7 @@ namespace Mech
 
             JumpPressed = _queuedJump;
             MeleePressed = _queuedMelee;
-            LockPressed = _queuedLock;
-            LockReleasePressed = _queuedLockRelease;
             AutoLockPressed = LongPress(AutoLockHeld);
-            _queuedLockRelease = false;
             SpecialPressed = _queuedSpecial;
             _queuedSpecial = false;
             WeaponPressed = _queuedWeapon;
@@ -221,7 +219,9 @@ namespace Mech
             _queuedItem = false;
             UnlockPressed = _queuedUnlock;
             _queuedUnlock = false;
-            _queuedJump = _queuedMelee = _queuedLock = false;
+            VotePressed = _queuedVote;
+            _queuedVote = false;
+            _queuedJump = _queuedMelee = false;
             _queuedWeapon = -1;
             _queuedCycle = 0;
 
@@ -233,12 +233,12 @@ namespace Mech
             Move = Vector2.zero;
             LookDelta = Vector2.zero;
             JumpHeld = BoostHeld = FireHeld = AutoLockHeld = false;
-            JumpPressed = MeleePressed = LockPressed = AutoLockPressed = LockReleasePressed = SpecialPressed = false;
-            ItemPressed = UnlockPressed = false;
-            _queuedUnlock = false;
+            JumpPressed = MeleePressed = AutoLockPressed = SpecialPressed = false;
+            ItemPressed = UnlockPressed = VotePressed = false;
+            _queuedUnlock = _queuedVote = false;
             WeaponPressed = -1;
             WeaponCycle = 0;
-            _queuedJump = _queuedMelee = _queuedLock = _queuedLockRelease = _queuedSpecial = _queuedItem = false;
+            _queuedJump = _queuedMelee = _queuedSpecial = _queuedItem = false;
             _queuedWeapon = -1;
             _queuedCycle = 0;
             _autoLockHeldFor = 0f;
@@ -298,8 +298,6 @@ namespace Mech
 
             if (_jump.WasPressedThisFrame()) _queuedJump = true;
             if (mouseActive && _melee.WasPressedThisFrame()) _queuedMelee = true;
-            if (_lock.WasPressedThisFrame()) _queuedLock = true;
-            if (_lockRelease.WasPressedThisFrame()) _queuedLockRelease = true;
             if (mouseActive && _special.WasPressedThisFrame()) _queuedSpecial = true;
 
             for (int i = 0; i < _weaponSlots.Length; i++)
@@ -309,6 +307,7 @@ namespace Mech
 
             if (mouseActive && _item.WasPressedThisFrame()) _queuedItem = true;
             if (mouseActive && _unlock.WasPressedThisFrame()) _queuedUnlock = true;
+            if (mouseActive && _vote.WasPressedThisFrame()) _queuedVote = true;
 
         }
 

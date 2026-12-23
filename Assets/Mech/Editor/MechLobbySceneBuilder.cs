@@ -441,6 +441,13 @@ namespace Mech.EditorTools
                     $"{length.name.ToUpperInvariant()}  -  {length.scoreLimit}", 22f, Color.clear, lobby.idleColor);
             }
 
+            // A raid runs on its own clock: this line stands where the lengths are.
+            lobby.raidLength = Label("RaidLength", teams, topLeft, new Vector2(404f, -826f), new Vector2(648f, 52f),
+                string.Empty, 22f, TextAlignmentOptions.Center);
+            lobby.raidLength.fontStyle = FontStyles.Bold;
+            lobby.raidLength.textWrappingMode = TextWrappingModes.NoWrap;
+            lobby.raidLength.gameObject.SetActive(false);
+
             lobby.backButton = Choice("Back", teams, topLeft, new Vector2(196f, -922f), new Vector2(232f, 52f),
                 "<  HANGAR", 22f, Color.clear, lobby.idleColor);
             Label("BackHint", teams, topLeft, new Vector2(426f, -922f), new Vector2(200f, 26f),
@@ -547,13 +554,13 @@ namespace Mech.EditorTools
             }
 
             RightHeading("MapLabel", "MAP", -580f);
-            online.mapButtons = new Button[MechMaps.All.Length];
-            float mapWidth = (440f - (MechMaps.All.Length - 1) * 12f) / MechMaps.All.Length;
-            for (int i = 0; i < MechMaps.All.Length; i++)
+            online.mapButtons = new Button[MechMaps.Online.Length];
+            float mapWidth = (440f - (MechMaps.Online.Length - 1) * 12f) / MechMaps.Online.Length;
+            for (int i = 0; i < MechMaps.Online.Length; i++)
             {
-                online.mapButtons[i] = Choice($"Map_{MechMaps.All[i].name}", inside, topRight,
+                online.mapButtons[i] = Choice($"Map_{MechMaps.Online[i].name}", inside, topRight,
                     new Vector2(-480f + mapWidth * 0.5f + i * (mapWidth + 12f), -628f), new Vector2(mapWidth, 52f),
-                    MechMaps.All[i].name.ToUpperInvariant(), 20f, Color.clear, lobby.idleColor);
+                    MechMaps.Online[i].name.ToUpperInvariant(), 20f, Color.clear, lobby.idleColor);
             }
 
             RightHeading("LengthLabel", "MATCH", -690f);

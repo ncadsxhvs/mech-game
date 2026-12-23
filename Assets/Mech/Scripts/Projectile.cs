@@ -113,6 +113,7 @@ namespace Mech
                 boostDrain = _stats.boostDrain,
                 special = _stats.special,
                 source = _owner,
+                precise = true,
             };
             // A hit that does nothing, such as one on a team mate, does nothing to the neighbours either.
             if (!struck.ApplyDamage(hit)) return;
@@ -121,6 +122,7 @@ namespace Mech
             {
                 // Same damage and the same push, away from the blast instead of along the shot.
                 DamageInfo splash = hit;
+                splash.precise = false;
                 splash.point = other.ClosestPointTo(point);
                 Vector3 away = other.AimPoint - point;
                 if (away.sqrMagnitude > 0.0001f) splash.direction = away.normalized;

@@ -78,6 +78,16 @@ namespace Mech
                  "still shooting back while it works.")]
         public float chestInterest = 30f;
 
+        [Header("Resource raid")]
+        [Tooltip("Optional. With it the bot marks deposits and calls mining crews in a resource raid.")]
+        public MechMarker marker;
+        [Tooltip("In a raid the bot only fights enemies this close, unless it was just shot. Further off, it works the deposits.")]
+        public float raidEngageRange = 30f;
+        [Tooltip("In a raid, for this many seconds after being hit the bot fights back at its full awareness range.")]
+        public float raidShotAtSeconds = 4f;
+        [Tooltip("In a raid the bot goes to help a crew of its team that was hit within this many metres.")]
+        public float crewDefenceRange = 120f;
+
         [Tooltip("Seed for the bot's decisions, so a given fight can be reproduced.")]
         public int seed = 12345;
 
@@ -99,6 +109,12 @@ namespace Mech
         Vector3? _chestStep;
         float _nextChestRouteAt;
         const float RouteSeconds = 0.35f;
+        MechOreNode _raidNode;
+        float _shotAt = float.NegativeInfinity;
+        Vector3? _raidGoal;
+        float _nextRaidPlanAt;
+        static readonly System.Collections.Generic.List<MechBotBrain> s_Bots =
+            new System.Collections.Generic.List<MechBotBrain>();
         readonly RaycastHit[] _hits = new RaycastHit[8];
 
         static readonly float[] AvoidAngles = { 45f, -45f, 90f, -90f, 135f, -135f };
@@ -124,10 +140,18 @@ namespace Mech
             _avoidSign = 0f;
             _routeStep = null;
             _nextRouteAt = 0f;
+            _raidNode = null;
+            _raidGoal = null;
+            _nextRaidPlanAt = 0f;
+            _shotAt = float.NegativeInfinity;
+            if (!s_Bots.Contains(this)) s_Bots.Add(this);
+            if (_self != null) _self.Damaged += OnShot;
         }
 
         void OnDisable()
         {
+            s_Bots.Remove(this);
+            if (_self != null) _self.Damaged -= OnShot;
             ReleaseControls();
             if (targeting != null) targeting.Only = null;
         }
@@ -136,9 +160,13 @@ namespace Mech
         {
             if (input == null || controller == null || aim == null) return;
 
-            Enemy = FindEnemy();
+            MechRaid raid = marker != null ? MechRaid.Current : null;
+            // In a raid the deposits come first: the bot fights what comes close, or whoever shoots at it.
+            bool shotAt = Time.time - _shotAt < raidShotAtSeconds;
+            Enemy = FindEnemy(raid != null && !shotAt ? raidEngageRange : awarenessRange);
             // The lock follows the enemy the bot picked, not whatever else is closer to its line of fire.
             if (targeting != null) targeting.Only = Enemy;
+            if (raid != null && Raid(raid, shotAt, Time.deltaTime)) return;
             MechChest chest = ChestToTake();
             if (Enemy == null && chest == null)
             {
@@ -201,10 +229,10 @@ namespace Mech
             if (aim != null) aim.rotation = _aimRotation;
         }
 
-        Damageable FindEnemy()
+        Damageable FindEnemy(float range)
         {
             Damageable nearest = null;
-            float nearestSqr = awarenessRange * awarenessRange;
+            float nearestSqr = range * range;
             var all = Damageable.Active;
             for (int i = 0; i < all.Count; i++)
             {
@@ -227,6 +255,165 @@ namespace Mech
             _aimRotation = Quaternion.RotateTowards(_aimRotation, Quaternion.LookRotation(direction),
                 aimTurnSpeed * dt);
             aim.rotation = _aimRotation;
+        }
+
+        // ---- Resource raid ----
+
+        /// <summary>
+        /// The bot's turn in a resource raid. True when it took care of everything this frame; false when it
+        /// has an enemy near and fights as in any other match.
+        /// </summary>
+        bool Raid(MechRaid raid, bool shotAt, float dt)
+        {
+            if (raid.IsOver)
+            {
+                ReleaseControls();
+                return true;
+            }
+
+            if (marker.Marking)
+            {
+                // A mark breaks if the mech moves: stand and shoot back from where it is.
+                HoldStill();
+                ShootAtEnemy(dt);
+                return true;
+            }
+
+            // Close to a deposit with work to do, the bot finishes the job unless it is shot at, firing at the
+            // enemy on the way. Anywhere else an enemy that close is a fight.
+            if (Enemy != null && (shotAt || !NearWork(raid))) return false;
+            if (Enemy == null) input.FireHeld = false;
+
+            // A deposit that was mined out or is not out this round is no goal.
+            if (_raidNode != null && (_raidNode.Spent || !_raidNode.isActiveAndEnabled)) _nextRaidPlanAt = 0f;
+            if (Time.time >= _nextRaidPlanAt) PlanRaid(raid);
+            if (_raidGoal == null)
+            {
+                ReleaseControls();
+                return true;
+            }
+
+            // At a deposit with work to do there: stop, then press the key.
+            if (_raidNode != null && _raidNode.InReach(transform.position) &&
+                marker.Available(out MechOreNode here) != MechMarker.Use.None && here == _raidNode)
+            {
+                HoldStill();
+                ShootAtEnemy(dt);
+                Vector3 velocity = controller.Velocity;
+                velocity.y = 0f;
+                if (velocity.sqrMagnitude < 0.25f && controller.IsGrounded) input.QueueUnlock();
+                return true;
+            }
+
+            Vector3 goal = _raidGoal.Value;
+            Vector3 way = goal - transform.position;
+            float height = way.y;
+            way.y = 0f;
+            if (Enemy != null) ShootAtEnemy(dt);
+            else AimAlong(way.sqrMagnitude > 0.01f ? way : aim.forward, dt);
+            Move(way.magnitude, false, goal);
+            UseThrusters(dt, way.magnitude, height, true);
+            return true;
+        }
+
+        /// <summary>Within this many metres of its deposit, a bot with work there does not stop to fight.</summary>
+        const float WorkRange = 20f;
+
+        bool NearWork(MechRaid raid)
+        {
+            if (_raidNode == null || !_raidNode.isActiveAndEnabled || _raidNode.Spent) return false;
+            if ((_raidNode.transform.position - transform.position).sqrMagnitude > WorkRange * WorkRange) return false;
+            Team team = _self.team;
+            return raid.CanMark(team, _raidNode) || raid.CanCallCrew(team, _raidNode);
+        }
+
+        void ShootAtEnemy(float dt)
+        {
+            if (Enemy == null)
+            {
+                input.FireHeld = false;
+                return;
+            }
+
+            Vector3 toEnemy = Enemy.AimPoint - aim.position;
+            AimAlong(toEnemy, dt);
+            Shoot(toEnemy, targeting != null && targeting.Candidate == Enemy);
+        }
+
+        void OnShot(DamageInfo info)
+        {
+            if (info.amount > 0f) _shotAt = Time.time;
+        }
+
+        void HoldStill()
+        {
+            input.Move = Vector2.zero;
+            input.BoostHeld = false;
+            input.JumpHeld = false;
+        }
+
+        /// <summary>
+        /// Decides where the bot heads next in a raid: to a crew of its team under fire, to a deposit its team
+        /// marked to call a crew onto it, to a deposit to mark that no other bot of the team is after, or else
+        /// on patrol from deposit to deposit, where enemy crews may be at work.
+        /// </summary>
+        void PlanRaid(MechRaid raid)
+        {
+            _nextRaidPlanAt = Time.time + 1f;
+            Team team = _self.team;
+
+            foreach (MechMiningCrew crew in MechMiningCrew.All)
+            {
+                if (crew.Team != team || Time.time - crew.LastHitAt > 6f) continue;
+                if ((crew.transform.position - transform.position).sqrMagnitude > crewDefenceRange * crewDefenceRange)
+                    continue;
+                _raidNode = null;
+                _raidGoal = crew.transform.position;
+                return;
+            }
+
+            MechOreNode best = null;
+            float bestScore = float.MinValue;
+            foreach (MechOreNode node in MechOreNode.All)
+            {
+                bool call = raid.CanCallCrew(team, node);
+                bool mark = !call && raid.CanMark(team, node);
+                if (!call && !mark) continue;
+                if (ClaimedByTeammate(node)) continue;
+                float distance = Vector3.Distance(node.transform.position, transform.position);
+                // Calling a crew comes first; among marks, the richer the colour the better, the nearer the better.
+                float worth = call ? 100f : node.core ? 8f : 1f + (int)node.Tier * 1.5f;
+                float score = worth * 40f - distance;
+                if (score <= bestScore) continue;
+                bestScore = score;
+                best = node;
+            }
+
+            if (best == null && (_raidNode == null || _raidNode.Spent || Arrived(_raidNode)))
+            {
+                // Nothing to do: patrol to a deposit, any but the one the bot stands at.
+                var choices = new System.Collections.Generic.List<MechOreNode>();
+                foreach (MechOreNode node in MechOreNode.All)
+                    if (!node.Spent && node != _raidNode) choices.Add(node);
+                best = choices.Count > 0 ? choices[_random.Next(choices.Count)] : null;
+            }
+            else if (best == null)
+            {
+                best = _raidNode;
+            }
+
+            _raidNode = best;
+            _raidGoal = best != null ? best.ApproachFrom(transform.position) : (Vector3?)null;
+        }
+
+        bool Arrived(MechOreNode node) => node.InReach(transform.position);
+
+        bool ClaimedByTeammate(MechOreNode node)
+        {
+            foreach (MechBotBrain bot in s_Bots)
+                if (bot != this && bot._raidNode == node && bot._self.team == _self.team && bot._self.IsAlive)
+                    return true;
+            return false;
         }
 
         /// <summary>

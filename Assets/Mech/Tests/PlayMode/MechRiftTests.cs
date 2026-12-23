@@ -336,9 +336,11 @@ namespace Mech.Tests
         public void Keys_SavedBeforeTheUnlockKeyGetItWithoutLosingTheirOwn()
         {
             string[] defaults = MechKeys.Defaults();
-            string[] old = defaults.Take(defaults.Length - 1).ToArray();
+            // A save from before the interact key, and so from before every key after it too.
+            string[] old = defaults.Take((int)MechKey.Unlock).ToArray();
             string[] extended = MechKeys.Extend(old);
             Assert.AreEqual("<Keyboard>/t", extended[(int)MechKey.Unlock]);
+            Assert.AreEqual("<Keyboard>/v", extended[(int)MechKey.Vote]);
 
             // The pilot had already put the special item on T: the new key goes somewhere free.
             old[(int)MechKey.Item] = "<Keyboard>/t";
@@ -346,6 +348,55 @@ namespace Mech.Tests
             Assert.AreEqual("<Keyboard>/t", extended[(int)MechKey.Item], "The pilot's own key was changed");
             Assert.AreNotEqual("<Keyboard>/t", extended[(int)MechKey.Unlock]);
             Assert.AreEqual(extended.Length, extended.Distinct().Count(), "Two controls share a key");
+        }
+
+        [Test]
+        public void Keys_SavedWithTheOldLockKeysLoseThemAndKeepTheirOwn()
+        {
+            const string key = "mech.settings.tests.layout";
+            // A save from before the lock keys went: Tab and Q came right after the auto lock button, and the
+            // pilot had put the special item on G.
+            var old = new System.Collections.Generic.List<string>
+            {
+                "<Keyboard>/w", "<Keyboard>/s", "<Keyboard>/a", "<Keyboard>/d", "<Keyboard>/space",
+                "<Keyboard>/leftShift", "<Mouse>/leftButton", "<Keyboard>/f", "<Mouse>/rightButton", "<Keyboard>/tab",
+                "<Keyboard>/q", "<Keyboard>/r", "<Keyboard>/g",
+                "<Keyboard>/1", "<Keyboard>/2", "<Keyboard>/3", "<Keyboard>/4", "<Keyboard>/5", "<Keyboard>/t",
+                "<Keyboard>/v",
+            };
+            string before = MechSettings.SaveKey;
+            try
+            {
+                foreach (int length in new[] { 20, 18 })
+                {
+                    MechSettings.SaveKey = key;
+                    var saved = new MechSettingsData { keys = old.Take(length).ToArray() };
+                    // Saves of that time did not record their layout at all.
+                    string json = System.Text.RegularExpressions.Regex.Replace(JsonUtility.ToJson(saved), ",?\"keyLayout\":\\d+", "");
+                    PlayerPrefs.SetString(key, json);
+                    MechSettings.Reload();
+
+                    string[] keys = MechSettings.Data.keys;
+                    Assert.AreEqual(MechKeys.Count, keys.Length, $"{length} keys");
+                    Assert.AreEqual("<Mouse>/rightButton", keys[(int)MechKey.AutoLock]);
+                    Assert.AreEqual("<Keyboard>/r", keys[(int)MechKey.Special], $"{length} keys: special move");
+                    Assert.AreEqual("<Keyboard>/g", keys[(int)MechKey.Item], $"{length} keys: the pilot's own key");
+                    Assert.AreEqual("<Keyboard>/5", keys[(int)MechKey.Weapon5]);
+                    Assert.AreEqual("<Keyboard>/t", keys[(int)MechKey.Unlock]);
+                    Assert.AreEqual("<Keyboard>/v", keys[(int)MechKey.Vote]);
+                    CollectionAssert.DoesNotContain(keys, "<Keyboard>/tab");
+
+                    // Saved again, it is read as it is.
+                    MechSettings.Save();
+                    MechSettings.Reload();
+                    Assert.AreEqual("<Keyboard>/g", MechSettings.Data.keys[(int)MechKey.Item], "A new save was moved over again");
+                }
+            }
+            finally
+            {
+                MechSettings.DeleteSaved();
+                MechSettings.SaveKey = before;
+            }
         }
 
         [UnityTest]

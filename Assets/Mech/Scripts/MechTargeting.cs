@@ -6,10 +6,10 @@ namespace Mech
     /// <summary>
     /// Lock-on. A pilot's mech tracks and locks nothing by itself: left alone it has no target. Holding the auto
     /// lock button locks at once on the target nearest the aim point, or with none on screen on the one nearest
-    /// the mech. Pressing the lock button focuses on the nearest target, wherever it is around the mech: the
-    /// camera turns to it and stays on it, and every further press moves on to the next nearest. A target taken
-    /// that way is only locked after it has been tracked for <see cref="lockOnSeconds"/>. A bot's mech is
-    /// <see cref="passive"/>: it also tracks the target closest to the centre of its view with no button at all.
+    /// the mech, which the camera then turns to and stays on. The lock lasts only while the button is held:
+    /// letting go drops it, and a target lost while it is held is not replaced until the button is pressed
+    /// again. A bot's mech is <see cref="passive"/>: it tracks the target closest to the centre of its view with
+    /// no button at all, and locks it after <see cref="lockOnSeconds"/>.
     /// </summary>
     public sealed class MechTargeting : MonoBehaviour
     {
@@ -21,7 +21,7 @@ namespace Mech
                  "a pilot's mech only takes a target when the pilot asks for one.")]
         public bool passive;
 
-        [Tooltip("How long a target has to be tracked before the lock completes.")]
+        [Tooltip("How long a bot has to track a target before its lock completes.")]
         public float lockOnSeconds = 1f;
         public float acquireRange = 60f;
         [Tooltip("A locked target is kept until it is this far away.")]
@@ -43,8 +43,8 @@ namespace Mech
         public bool IsLocked => Candidate != null && _progress >= 1f;
 
         /// <summary>
-        /// The target the lock button put the aim on. The camera keeps it in the middle of the screen until the
-        /// focus is released or the target is destroyed or gets away.
+        /// The target that was off screen when the lock was taken. The camera keeps it in the middle of the
+        /// screen until the lock is let go or the target is destroyed or gets away.
         /// </summary>
         public Damageable Focus => _focused ? Candidate : null;
 
@@ -106,22 +106,12 @@ namespace Mech
             }
 
             if (Candidate != null && (!IsStillValid(Candidate) || (Only != null && Candidate != Only))) Track(null);
-            if (input != null && input.LockReleasePressed) _focused = false;
+            // A pilot's lock lasts only while the button is held.
+            if (!passive && Candidate != null && (input == null || !input.AutoLockHeld)) Track(null);
 
             if (input != null && input.AutoLockPressed)
             {
                 LockNow();
-            }
-            else if (input != null && input.LockPressed)
-            {
-                Damageable target = NextNearest();
-                if (target != null)
-                {
-                    Track(target);
-                    _focused = true;
-                    // The mech turns to its new target along with the view.
-                    if (_controller != null) _controller.Face(target.AimPoint - transform.position, 0.5f);
-                }
             }
             else if (passive && !_focused && (Candidate == null || (!IsLocked && !CanAcquire(Candidate))))
             {
@@ -223,20 +213,8 @@ namespace Mech
         }
 
         /// <summary>
-        /// The nearest target the mech can see in any direction. While one is already focused, the next nearest
-        /// after it, going back to the nearest after the furthest.
-        /// </summary>
-        Damageable NextNearest()
-        {
-            Collect(true);
-            if (_candidates.Count == 0) return null;
-            int index = _focused ? _candidates.IndexOf(Candidate) : -1;
-            return _candidates[(index + 1) % _candidates.Count];
-        }
-
-        /// <summary>
-        /// Fills the candidate list, best first: by how close to the middle of the view they are, or for the
-        /// lock button by how near to the mech they are.
+        /// Fills the candidate list, best first: by how close to the middle of the view they are, or when the
+        /// lock is taken with nothing on screen by how near to the mech they are.
         /// </summary>
         void Collect(bool nearestFirst = false)
         {
@@ -257,8 +235,8 @@ namespace Mech
         }
 
         /// <summary>
-        /// Distance to a target the lock button can pick: an enemy in range and in sight, in any direction.
-        /// Negative when it cannot be picked.
+        /// Distance to a target the lock can take when nothing is on screen: an enemy in range and in sight, in
+        /// any direction. Negative when it cannot be picked.
         /// </summary>
         float Nearness(Damageable candidate)
         {

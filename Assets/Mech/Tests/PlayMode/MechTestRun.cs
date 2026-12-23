@@ -26,6 +26,8 @@ namespace Mech.Tests
             MechMissions.DeleteSaved();
             // The hangar bay is already open: no test waits for its doors unless it is about them.
             MechHangarIntro.Seen = true;
+            // Hits land at their listed damage, so the tests can count it. The grade tests switch grading on.
+            DamageGrades.Fixed = true;
         }
 
         [OneTimeTearDown]

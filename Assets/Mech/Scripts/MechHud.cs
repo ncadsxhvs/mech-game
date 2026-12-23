@@ -240,14 +240,17 @@ namespace Mech
             }
 
             if (destroyedText == null) return;
-            bool down = playerRespawn != null && playerRespawn.IsDown;
+            bool down = playerRespawn != null && playerRespawn.ShowsDown;
             if (destroyedText.gameObject.activeSelf != down) destroyedText.gameObject.SetActive(down);
             if (!down) return;
 
-            int seconds = Mathf.CeilToInt(playerRespawn.RespawnCountdown);
+            // In a raid nobody comes back.
+            int seconds = MechRaid.Current != null ? -1 : Mathf.CeilToInt(playerRespawn.RespawnCountdown);
             if (seconds == _shownCountdown) return;
             _shownCountdown = seconds;
-            destroyedText.text = MechText.F("DESTROYED\n<size=50%>Relaunching in {0}</size>", seconds);
+            destroyedText.text = seconds < 0
+                ? MechText.T("DESTROYED\n<size=50%>Out until the battle ends</size>")
+                : MechText.F("DESTROYED\n<size=50%>Relaunching in {0}</size>", seconds);
         }
 
         void UpdateType()

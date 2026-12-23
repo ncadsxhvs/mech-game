@@ -22,7 +22,9 @@ namespace Mech
         void OnDestroyed(Damageable victim, DamageInfo info)
         {
             if (match == null || match.player == null || victim.practice || info.source != match.player.gameObject) return;
-            if (victim.team != match.player.team) MechMissions.Add(MechMissions.Kills);
+            // Mechs only: a raid's mining rig is not a mech.
+            if (victim.team != match.player.team && victim.GetComponent<MechController>() != null)
+                MechMissions.Add(MechMissions.Kills);
         }
 
         void OnEnded()

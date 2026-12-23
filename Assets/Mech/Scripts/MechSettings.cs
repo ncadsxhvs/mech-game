@@ -30,6 +30,10 @@ namespace Mech
 
         [Tooltip("One control path per MechKey, in the order of the enum.")]
         public string[] keys = MechKeys.Defaults();
+
+        [Tooltip("Which order of controls the keys were saved in, see MechKeys.Layout. 0 for a save written " +
+                 "before the order was recorded.")]
+        public int keyLayout;
     }
 
     /// <summary>
@@ -104,6 +108,7 @@ namespace Mech
                 try
                 {
                     data = JsonUtility.FromJson<MechSettingsData>(json);
+                    if (data != null && data.keyLayout < MechKeys.Layout) data.keys = MechKeys.Upgrade(data.keys);
                 }
                 catch (ArgumentException)
                 {
@@ -112,6 +117,7 @@ namespace Mech
             }
 
             data ??= new MechSettingsData();
+            data.keyLayout = MechKeys.Layout;
             Sanitise(data);
             return data;
         }
@@ -172,8 +178,6 @@ namespace Mech
         Fire,
         Melee,
         AutoLock,
-        Lock,
-        FreeAim,
         Special,
         Item,
         Weapon1,
@@ -181,7 +185,10 @@ namespace Mech
         Weapon3,
         Weapon4,
         Weapon5,
+        /// <summary>Works the thing the mech stands by: unlocks the enemy chest, marks a deposit, calls a crew.</summary>
         Unlock,
+        /// <summary>Ends a raid early once the other team is wiped out.</summary>
+        Vote,
     }
 
     /// <summary>Which key or mouse button each control of the mech is on, and what to call it on screen.</summary>
@@ -190,16 +197,17 @@ namespace Mech
         static readonly string[] Names =
         {
             "Forward", "Back", "Left", "Right", "Jump / ascend", "Boost dash", "Attack", "Sword swing",
-            "Lock on (hold)", "Aim at nearest", "Free the aim", "Special move", "Special item",
-            "Weapon 1", "Weapon 2", "Weapon 3", "Weapon 4", "Weapon 5", "Unlock enemy chest",
+            "Lock on (hold)", "Special move", "Special item",
+            "Weapon 1", "Weapon 2", "Weapon 3", "Weapon 4", "Weapon 5", "Interact", "Vote to end",
         };
 
         static readonly string[] DefaultPaths =
         {
             "<Keyboard>/w", "<Keyboard>/s", "<Keyboard>/a", "<Keyboard>/d", "<Keyboard>/space",
-            "<Keyboard>/leftShift", "<Mouse>/leftButton", "<Keyboard>/f", "<Mouse>/rightButton", "<Keyboard>/tab",
-            "<Keyboard>/q", "<Keyboard>/r", "<Keyboard>/z",
+            "<Keyboard>/leftShift", "<Mouse>/leftButton", "<Keyboard>/f", "<Mouse>/rightButton",
+            "<Keyboard>/r", "<Keyboard>/z",
             "<Keyboard>/1", "<Keyboard>/2", "<Keyboard>/3", "<Keyboard>/4", "<Keyboard>/5", "<Keyboard>/t",
+            "<Keyboard>/v",
         };
 
         // Keys a control added after a save was written can fall back on, in order, when its own default is
@@ -208,6 +216,27 @@ namespace Mech
         {
             "<Keyboard>/t", "<Keyboard>/g", "<Keyboard>/v", "<Keyboard>/b", "<Keyboard>/h", "<Keyboard>/y",
         };
+
+        /// <summary>
+        /// The order the controls are in now. Saves record it, so a save from an older order can be moved over.
+        /// Layout 1 dropped the lock button (Tab) and the key that freed the aim (Q), which came after the
+        /// auto lock button.
+        /// </summary>
+        public const int Layout = 1;
+
+        /// <summary>
+        /// The keys of a save written in the order before <see cref="Layout"/> 1, moved over to the order of
+        /// now: the two lock keys are dropped and any control added since is put on its default key.
+        /// </summary>
+        public static string[] Upgrade(string[] saved)
+        {
+            const int droppedFrom = (int)MechKey.AutoLock + 1, dropped = 2;
+            if (saved == null || saved.Length < droppedFrom + dropped) return null;
+            var kept = new string[saved.Length - dropped];
+            Array.Copy(saved, kept, droppedFrom);
+            Array.Copy(saved, droppedFrom + dropped, kept, droppedFrom, saved.Length - droppedFrom - dropped);
+            return kept.Length < DefaultPaths.Length ? Extend(kept) : kept;
+        }
 
         /// <summary>
         /// The keys of a save written before some controls existed, with those controls added on their default
@@ -307,11 +336,10 @@ namespace Mech
             text.AppendLine(MechText.F("{0} attack with the selected weapon", Label(MechKey.Fire)));
             text.AppendLine(MechText.F("{0} switch weapon, see bottom right", weapons));
             text.AppendLine(MechText.T("Heavy guns fire one shot per click"));
-            text.AppendLine(MechText.F("Hold {0} lock on at once, nearest the aim", Label(MechKey.AutoLock)));
-            text.AppendLine(MechText.F("{0} aim at nearest target, again for the next", Label(MechKey.Lock)));
+            text.AppendLine(MechText.F("Hold {0} to lock on, let go to drop it", Label(MechKey.AutoLock)));
             text.AppendLine(MechText.F("{0} special move, once the SP gauge is full", Label(MechKey.Special)));
             text.AppendLine(MechText.F("{0} use the special item, see bottom right", Label(MechKey.Item)));
-            text.Append(MechText.F("{0} free the aim   Esc pause and settings", Label(MechKey.FreeAim)));
+            text.Append(MechText.T("Esc pause and settings"));
             return text.ToString();
         }
     }

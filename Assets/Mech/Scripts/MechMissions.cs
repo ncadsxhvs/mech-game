@@ -133,6 +133,14 @@ namespace Mech
             Save();
         }
 
+        /// <summary>Pays credits earned some other way than by a mission, such as a share of a raid's haul.</summary>
+        public static void Earn(int credits)
+        {
+            if (credits <= 0) return;
+            Current.credits += credits;
+            Save();
+        }
+
         static void Save()
         {
             PlayerPrefs.SetString(SaveKey, JsonUtility.ToJson(s_state));

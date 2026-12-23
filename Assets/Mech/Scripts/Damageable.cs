@@ -32,6 +32,13 @@ namespace Mech
         /// 0 when the types do not matter. The amount already includes it.
         /// </summary>
         public int matchup;
+        /// <summary>
+        /// The hit says exactly where it struck the victim, as a shot does, so its grade depends on how near
+        /// the middle of the body that was.
+        /// </summary>
+        public bool precise;
+        /// <summary>Filled in when the hit lands: how well it landed. The amount already includes it.</summary>
+        public DamageGrade grade;
     }
 
     /// <summary>Anything that has health and can be locked on to.</summary>
@@ -108,6 +115,8 @@ namespace Mech
                 info.matchup = MechTypes.Matchup(attacker.type, type);
                 info.amount *= MechTypes.DamageMultiplier(attacker.type, type);
             }
+
+            DamageGrades.Apply(this, attacker, ref info);
 
             // The shot stops here as it would anyway, but what it did is for the host to say.
             if (Decide != null && Decide(this, info)) return true;

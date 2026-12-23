@@ -21,6 +21,7 @@ namespace Mech.EditorTools
         public const string ScenePath = "Assets/Scenes/MechPrototype.unity";
         public const string DesertScenePath = "Assets/Scenes/MechDesert.unity";
         public const string RiftScenePath = "Assets/Scenes/MechRift.unity";
+        public const string BasinScenePath = "Assets/Scenes/MechBasin.unity";
 
         /// <summary>The battle maps, in the order of <see cref="MechMaps.All"/>.</summary>
         internal enum Arena
@@ -28,6 +29,7 @@ namespace Mech.EditorTools
             City,
             Desert,
             Rift,
+            Basin,
         }
 
         const string MaterialFolder = "Assets/Mech/Materials";
@@ -148,6 +150,10 @@ namespace Mech.EditorTools
             GameObject playerPrefab = BuildMechPrefab(playerLook, heavy, materials);
             GameObject botPrefab = BuildMechPrefab(BotLook(materials, impactPrefab, skins), heavy, materials);
             GameObject allyPrefab = BuildMechPrefab(AllyLook(materials, playerLook.projectile, skins), heavy, materials);
+            // The raid's mining rig, which a team calls down onto a deposit.
+            s_crewPrefab = MechBasinBuilder.CrewPrefab(materials.crewBody, materials.crewDark, materials.crewLamp,
+                materials.crewFlame, BuildExplosionPrefab("ExplosionCrew", materials, 4.4f, 1.4f, 22, 0.8f,
+                    Sound("Explosion_Big")));
 
             // One battle scene per map, all with the same mechs, targets and HUD.
             BuildBattle(scene, ScenePath, Arena.City, playerPrefab, botPrefab, allyPrefab, materials);
@@ -155,13 +161,17 @@ namespace Mech.EditorTools
                 Arena.Desert, playerPrefab, botPrefab, allyPrefab, materials);
             BuildBattle(EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single), RiftScenePath,
                 Arena.Rift, playerPrefab, botPrefab, allyPrefab, materials);
+            BuildBattle(EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single), BasinScenePath,
+                Arena.Basin, playerPrefab, botPrefab, allyPrefab, materials);
 
             MechLobbySceneBuilder.Build(playerPrefab);
             MechShellBuilder.BuildMenuScene(playerPrefab);
             AddToBuildSettings();
             AssetDatabase.SaveAssets();
-            Debug.Log($"Mech prototype scenes built at {ScenePath}, {DesertScenePath} and {RiftScenePath}");
+            Debug.Log($"Mech prototype scenes built at {ScenePath}, {DesertScenePath}, {RiftScenePath} and {BasinScenePath}");
         }
+
+        static MechMiningCrew s_crewPrefab;
 
         /// <summary>
         /// Builds one battle into an empty scene and saves it: the map, the mechs of both teams, the practice
@@ -175,22 +185,28 @@ namespace Mech.EditorTools
             {
                 case Arena.Desert: MechDesertBuilder.Build(); break;
                 case Arena.Rift: MechRiftBuilder.Build(); break;
+                case Arena.Basin: MechBasinBuilder.Build(); break;
                 default: MechCityBuilder.Build(); break;
             }
 
             // The map from above, before anything that is not part of it stands on it.
             MechMap map = MechMaps.All[(int)arena];
-            float mapHalfSize = arena == Arena.Rift ? MechRiftBuilder.HalfSize : MechCityBuilder.HalfSize;
+            float mapHalfSize = arena == Arena.Rift ? MechRiftBuilder.HalfSize
+                // The basin's picture takes in the cliffs past its edge, so the radar is not black by the bases.
+                : arena == Arena.Basin ? MechBasinBuilder.HalfSize + 26f
+                : MechCityBuilder.HalfSize;
             Sprite mapPicture = arena switch
             {
                 Arena.Desert => MechIconBuilder.MapPicture(map.picture, mapHalfSize, 0.9f, 1f),
                 Arena.Rift => MechIconBuilder.MapPicture(map.picture, mapHalfSize, 1.1f, 0.95f),
+                Arena.Basin => MechIconBuilder.MapPicture(map.picture, mapHalfSize, 0.7f, 1.4f),
                 _ => MechIconBuilder.MapPicture(map.picture, mapHalfSize, 0.5f, 1.5f),
             };
             UnityEngine.Rendering.VolumeProfile look = arena switch
             {
                 Arena.Desert => MechAtmosphere.Profile("Look_DuneSea", MechAtmosphere.DesertDay),
                 Arena.Rift => MechAtmosphere.Profile("Look_FrostRift", MechAtmosphere.FrostDay),
+                Arena.Basin => MechAtmosphere.Profile("Look_OreBasin", MechAtmosphere.DuskBasin),
                 _ => MechAtmosphere.Profile("Look_NeonCity", MechAtmosphere.NeonNight),
             };
             BuildMusic("Music_Exciting", 0.22f);
@@ -198,6 +214,12 @@ namespace Mech.EditorTools
             // Where everyone starts. In the city and the desert the teams face each other down the middle. In
             // the canyon each team starts at its base, looking down its route A, with its bots beside it.
             bool rift = arena == Arena.Rift;
+            if (arena == Arena.Basin)
+            {
+                BuildRaidBattle(scene, path, playerPrefab, botPrefab, allyPrefab, materials, mapPicture, mapHalfSize, look);
+                return;
+            }
+
             Vector3 lift = Vector3.up * 0.05f;
             Vector3 playerAt = rift ? MechRiftBuilder.BlueSpawn + lift : new Vector3(0f, 0.05f, -25f);
             float blueYaw = rift ? MechRiftBuilder.BlueYaw : 0f, redYaw = rift ? MechRiftBuilder.RedYaw : 180f;
@@ -251,6 +273,8 @@ namespace Mech.EditorTools
             public readonly Material camouflage, flashGrenade, flashBurst, repairBurst;
             public readonly Material bladeTrail;
             public readonly Material swordViolet, chainLink;
+            public readonly Material oreCrystal, oreRubble, oreRing, oreGirder;
+            public readonly Material crewBody, crewDark, crewLamp, crewFlame;
 
             public Materials()
             {
@@ -259,6 +283,19 @@ namespace Mech.EditorTools
                 swordBlue = Create("SwordBlue", UnlitShader, new Color(0.1f, 0.4f, 3.2f));
                 swordRed = Create("SwordRed", UnlitShader, new Color(3.2f, 0.35f, 0.3f));
                 swordViolet = Create("SwordViolet", UnlitShader, new Color(1.9f, 0.5f, 3.4f));
+                // A deposit's crystals and a rig's lamps take their colour at run time, and glow with it.
+                oreCrystal = Create("OreCrystal", LitShader, Color.white, m =>
+                {
+                    m.SetFloat("_Smoothness", 0.8f);
+                    EnableEmission(m, Color.white);
+                });
+                oreRubble = Create("OreRubble", LitShader, new Color(0.24f, 0.2f, 0.19f), m => m.SetFloat("_Smoothness", 0.1f));
+                oreRing = Create("OreRing", UnlitShader, new Color(0.45f, 0.36f, 0.14f, 0.35f), MakeAdditive);
+                oreGirder = Create("OreGirder", LitShader, new Color(0.55f, 0.32f, 0.16f), m => m.SetFloat("_Smoothness", 0.3f));
+                crewBody = Create("CrewBody", LitShader, new Color(0.92f, 0.66f, 0.12f), m => m.SetFloat("_Smoothness", 0.4f));
+                crewDark = Create("CrewDark", LitShader, new Color(0.18f, 0.19f, 0.21f), m => m.SetFloat("_Metallic", 0.6f));
+                crewLamp = Create("CrewLamp", LitShader, Color.white, m => EnableEmission(m, Color.white));
+                crewFlame = Create("CrewFlame", UnlitShader, new Color(1f, 0.5f, 0.15f, 0.8f), MakeAdditive);
                 chainLink = Create("ChainLink", LitShader, new Color(0.34f, 0.35f, 0.4f), m =>
                 {
                     m.SetFloat("_Smoothness", 0.55f);
@@ -1064,6 +1101,11 @@ namespace Mech.EditorTools
             unlocker.input = input;
             unlocker.knockdown = knockdown;
             unlocker.respawn = respawn;
+            // Mark deposits and call mining crews, on the maps of the resource raid.
+            var marker = mech.AddComponent<MechMarker>();
+            marker.input = input;
+            marker.knockdown = knockdown;
+            marker.respawn = respawn;
             // The SP gauge and the special move of whichever type the mech is.
             var special = mech.AddComponent<MechSpecial>();
             special.input = input;
@@ -1158,6 +1200,7 @@ namespace Mech.EditorTools
                 brain.aim = aim;
                 brain.special = special;
                 brain.unlocker = unlocker;
+                brain.marker = marker;
                 special.view = aim;
                 disabledWhileDown.Add(brain);
             }
@@ -1394,6 +1437,154 @@ namespace Mech.EditorTools
         /// the crossing, with the heavy gun group ahead of the spawn point along route A and one of each type
         /// behind it, all in the lanes the pilot can walk to from the blue base.
         /// </summary>
+        /// <summary>
+        /// The resource raid on the ore basin: five a side, every seat a bot but the pilot's, the deposits on
+        /// their spots and the raid that runs it all, with its own lines on the HUD. No practice targets: the
+        /// basin is for the raid.
+        /// </summary>
+        static void BuildRaidBattle(Scene scene, string path, GameObject playerPrefab, GameObject botPrefab,
+            GameObject allyPrefab, Materials materials, Sprite mapPicture, float mapHalfSize,
+            UnityEngine.Rendering.VolumeProfile look)
+        {
+            Vector3 At(Vector3 basePosition, float x, float z, float yaw)
+            {
+                Vector3 offset = Quaternion.Euler(0f, yaw, 0f) * new Vector3(x, 0f, z);
+                Vector3 point = basePosition + offset;
+                return MechBasinBuilder.Ground(new Vector2(point.x, point.z)) + Vector3.up * 0.05f;
+            }
+
+            Vector3 blue = MechBasinBuilder.BlueBase, red = MechBasinBuilder.RedBase;
+            float blueYaw = MechBasinBuilder.BlueYaw, redYaw = MechBasinBuilder.RedYaw;
+            // Two rows across each pad: three in front, two behind.
+            Vector2[] rows = { new Vector2(0f, 0f), new Vector2(-6f, 0f), new Vector2(6f, 0f), new Vector2(-3f, -5f), new Vector2(3f, -5f) };
+
+            GameObject player = PlaceMech(playerPrefab, At(blue, rows[0].x, rows[0].y, blueYaw), blueYaw);
+            MechCamera cameraRig = BuildCamera(player);
+            MechAtmosphere.Attach(cameraRig.GetComponent<Camera>(), look);
+            WirePlayer(player, cameraRig);
+
+            MechMatch match = new GameObject("Match").AddComponent<MechMatch>();
+            match.gameObject.AddComponent<MechMissionTracker>().match = match;
+            match.player = player.GetComponent<Damageable>();
+            match.everySeatFilled = true;
+            string[] blueBodies = { "body.reaper", "body.seraph", "body.nocturne", "body.vanguard" };
+            string[] redBodies = { "body.vanguard", "body.reaper", "body.seraph", "body.nocturne", "body.reaper" };
+            match.blueBots = new Damageable[blueBodies.Length];
+            for (int i = 0; i < blueBodies.Length; i++)
+                match.blueBots[i] = PlaceBot(allyPrefab, $"AllyMech_{i + 1}", At(blue, rows[i + 1].x, rows[i + 1].y, blueYaw),
+                    blueYaw, "skin.navy", blueBodies[i], 4444 + i * 1111, true);
+            match.redBots = new Damageable[redBodies.Length];
+            for (int i = 0; i < redBodies.Length; i++)
+                match.redBots[i] = PlaceBot(botPrefab, i == 0 ? "BotMech" : $"BotMech_{i + 1}",
+                    At(red, rows[i].x, rows[i].y, redYaw), redYaw, i % 2 == 0 ? "skin.dark" : "skin.crimson", redBodies[i],
+                    12345 + i * 777, true);
+
+            // The deposits: the three cores, and every spot a random one can come up on. The raid picks which.
+            Transform deposits = new GameObject("Deposits").transform;
+            Vector3[] cores = MechBasinBuilder.CoreSpots;
+            var coreNodes = new MechOreNode[cores.Length];
+            for (int i = 0; i < cores.Length; i++)
+                coreNodes[i] = MechBasinBuilder.Deposit($"Core_{i + 1}", deposits, cores[i], true, materials.oreCrystal,
+                    materials.oreRubble, materials.oreRing, materials.oreGirder, 900 + i);
+            Vector3[] spots = MechBasinBuilder.RandomSpots;
+            var randomNodes = new MechOreNode[spots.Length];
+            for (int i = 0; i < spots.Length; i++)
+                randomNodes[i] = MechBasinBuilder.Deposit($"Deposit_{i + 1}", deposits, spots[i], false, materials.oreCrystal,
+                    materials.oreRubble, materials.oreRing, materials.oreGirder, 100 + i);
+
+            var raid = match.gameObject.AddComponent<MechRaid>();
+            raid.match = match;
+            raid.coreNodes = coreNodes;
+            raid.randomSpots = randomNodes;
+            raid.crewPrefab = s_crewPrefab;
+
+            Transform hud = BuildHud(player, cameraRig, match, mapPicture, mapHalfSize);
+            BuildRaidHud(hud, player, cameraRig, match);
+            MechShellBuilder.BuildBattleMenu(match, player.GetComponent<MechInput>());
+
+            EditorSceneManager.SaveScene(scene, path);
+        }
+
+        /// <summary>
+        /// The raid's lines on the HUD: the status under the score, the news and the vote under it, the reveal
+        /// above the aim, the prompt and the bar of a mark under the mech, the labels over the deposits, and
+        /// the caption while the pilot watches a teammate.
+        /// </summary>
+        static void BuildRaidHud(Transform root, GameObject player, MechCamera cameraRig, MechMatch match)
+        {
+            var top = new Vector2(0.5f, 1f);
+            var raidHud = root.gameObject.AddComponent<MechRaidHud>();
+            raidHud.player = player.GetComponent<Damageable>();
+            raidHud.marker = player.GetComponent<MechMarker>();
+            raidHud.worldCamera = cameraRig.GetComponent<Camera>();
+            raidHud.canvasRect = (RectTransform)root;
+
+            // Labels over the deposits draw under everything else on the HUD.
+            RectTransform labels = Rect("DepositLabels", root, HudCentre, Vector2.zero, Vector2.zero);
+            labels.SetAsFirstSibling();
+            raidHud.labelTemplate = Label("Label", labels, HudCentre, Vector2.zero, new Vector2(460f, 28f), string.Empty,
+                18f, TextAlignmentOptions.Center);
+            Edge(raidHud.labelTemplate);
+            raidHud.labelTemplate.gameObject.SetActive(false);
+
+            Panel("RaidStatusBacking", root, top, new Vector2(0f, -136f), new Vector2(860f, 34f), new Color(0f, 0f, 0f, 0.55f));
+            raidHud.status = Label("RaidStatus", root, top, new Vector2(0f, -136f), new Vector2(840f, 30f), string.Empty,
+                20f, TextAlignmentOptions.Center);
+            raidHud.status.fontStyle = FontStyles.Bold;
+            raidHud.status.textWrappingMode = TextWrappingModes.NoWrap;
+
+            raidHud.news = Label("RaidNews", root, top, new Vector2(0f, -176f), new Vector2(1000f, 32f), string.Empty, 22f,
+                TextAlignmentOptions.Center);
+            Edge(raidHud.news);
+            raidHud.news.gameObject.SetActive(false);
+
+            raidHud.vote = Label("RaidVote", root, top, new Vector2(0f, -226f), new Vector2(1100f, 64f), string.Empty, 24f,
+                TextAlignmentOptions.Center);
+            Edge(raidHud.vote);
+            raidHud.vote.textWrappingMode = TextWrappingModes.Normal;
+            raidHud.vote.color = new Color(1f, 0.82f, 0.35f);
+            raidHud.vote.gameObject.SetActive(false);
+
+            raidHud.revealBacking = Panel("RaidRevealBacking", root, HudCentre, new Vector2(0f, 214f), new Vector2(760f, 100f),
+                new Color(0f, 0f, 0f, 0.6f)).gameObject;
+            raidHud.revealBacking.SetActive(false);
+            raidHud.reveal = Label("RaidReveal", root, HudCentre, new Vector2(0f, 214f), new Vector2(740f, 92f),
+                string.Empty, 34f, TextAlignmentOptions.Center);
+            Edge(raidHud.reveal);
+            raidHud.reveal.textWrappingMode = TextWrappingModes.Normal;
+            raidHud.reveal.gameObject.SetActive(false);
+
+            // Under the mech and above the gauges, like the chest's line, on a dark backing.
+            RectTransform panel = Panel("RaidPrompt", root, HudCentre, new Vector2(0f, -300f), new Vector2(860f, 64f),
+                new Color(0f, 0f, 0f, 0.5f)).rectTransform;
+            raidHud.panel = panel.gameObject;
+            raidHud.prompt = Label("Text", panel, new Vector2(0.5f, 1f), new Vector2(0f, -20f), new Vector2(840f, 32f),
+                string.Empty, 22f, TextAlignmentOptions.Center);
+            raidHud.prompt.textWrappingMode = TextWrappingModes.NoWrap;
+            raidHud.prompt.enableAutoSizing = true;
+            raidHud.prompt.fontSizeMin = 14f;
+            raidHud.prompt.fontSizeMax = 22f;
+            raidHud.barFill = Bar("Bar", panel, new Vector2(0.5f, 0f), new Vector2(0f, 14f), new Vector2(800f, 10f),
+                new Color(1f, 1f, 1f, 0.15f), new Color(1f, 0.78f, 0.3f), out _);
+            raidHud.bar = raidHud.barFill.parent.gameObject;
+            panel.gameObject.SetActive(false);
+
+            var spectator = root.gameObject.AddComponent<MechSpectator>();
+            spectator.player = raidHud.player;
+            spectator.input = player.GetComponent<MechInput>();
+            spectator.view = cameraRig;
+            spectator.match = match;
+            // Below the watched mech and above the gauges, where the chest and mark lines go.
+            spectator.backing = Panel("SpectateBacking", root, HudCentre, new Vector2(0f, -300f), new Vector2(860f, 70f),
+                new Color(0f, 0f, 0f, 0.5f)).gameObject;
+            spectator.backing.SetActive(false);
+            spectator.caption = Label("SpectateCaption", root, HudCentre, new Vector2(0f, -300f), new Vector2(1000f, 64f),
+                string.Empty, 24f, TextAlignmentOptions.Center);
+            Edge(spectator.caption);
+            spectator.caption.textWrappingMode = TextWrappingModes.Normal;
+            spectator.caption.gameObject.SetActive(false);
+        }
+
         static void BuildRiftDummies(Materials materials)
         {
             Transform parent = new GameObject("Targets").transform;
@@ -1465,7 +1656,7 @@ namespace Mech.EditorTools
 
         // ---- HUD ----
 
-        static void BuildHud(GameObject player, MechCamera cameraRig, MechMatch match, Sprite mapPicture,
+        static Transform BuildHud(GameObject player, MechCamera cameraRig, MechMatch match, Sprite mapPicture,
             float mapHalfSize)
         {
             var canvasObject = new GameObject("HUD", typeof(RectTransform));
@@ -1765,6 +1956,7 @@ namespace Mech.EditorTools
             hud.flashOverlay.color = new Color(1f, 1f, 1f, 0f);
             hud.flashOverlay.raycastTarget = false;
             hud.flashOverlay.enabled = false;
+            return root;
         }
 
         static readonly Vector2 HudCentre = new Vector2(0.5f, 0.5f);
@@ -2144,7 +2336,7 @@ namespace Mech.EditorTools
         static void AddToBuildSettings()
         {
             string[] ours = { MechShellBuilder.MenuScenePath, MechLobbySceneBuilder.ScenePath, ScenePath, DesertScenePath,
-                RiftScenePath };
+                RiftScenePath, BasinScenePath };
             List<EditorBuildSettingsScene> scenes = EditorBuildSettings.scenes
                 .Where(scene => !ours.Contains(scene.path))
                 .ToList();

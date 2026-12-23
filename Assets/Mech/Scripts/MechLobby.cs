@@ -106,6 +106,8 @@ namespace Mech
         public Button[] mapButtons = Array.Empty<Button>();
         [Tooltip("One button per match length, in the order of MechMatchLengths.All.")]
         public Button[] lengthButtons = Array.Empty<Button>();
+        [Tooltip("Optional. Where the length buttons are, on a raid map, which runs on its own clock.")]
+        public TMP_Text raidLength;
 
         [Header("Sound")]
         public AudioSource uiAudio;
@@ -364,7 +366,9 @@ namespace Mech
                 subtitle.text = MechText.T(ShowingOnline
                     ? "Play with friends: make a room and send its code, or join one."
                     : ShowingTeams
-                    ? "Up to three against three. Fill the seats with bots, then launch."
+                    ? MechMaps.Find(Teams.map).raid
+                        ? "Five against five, every seat filled. Pick the map, then launch."
+                        : "Up to three against three. Fill the seats with bots, then launch."
                     : inRoom
                         ? "Build your mech, then go back to the room."
                         : "Build your mech, then pick the teams.");
@@ -375,6 +379,8 @@ namespace Mech
         {
             bool[] seats = team == Team.Blue ? Teams.blueBots : Teams.redBots;
             if (seat < 0 || seat >= seats.Length) return;
+            // A raid fills every seat itself.
+            if (MechMaps.Find(Teams.map).raid) return;
             seats[seat] = !seats[seat];
             MechSession.SaveTeams(Teams);
             RefreshTeams();
@@ -397,8 +403,21 @@ namespace Mech
 
         void RefreshTeams()
         {
+            MechMap map = MechMaps.Find(Teams.map);
+            // A raid runs on its own clock: one line where the lengths are.
             for (int i = 0; i < lengthButtons.Length && i < MechMatchLengths.All.Length; i++)
+            {
                 Mark(lengthButtons[i], MechMatchLengths.All[i].id == Teams.length);
+                if (lengthButtons[i].gameObject.activeSelf == map.raid) lengthButtons[i].gameObject.SetActive(!map.raid);
+            }
+
+            if (raidLength != null)
+            {
+                raidLength.gameObject.SetActive(map.raid);
+                raidLength.text = MechText.T("12 MINUTES  -  A RAID RUNS ON ITS OWN CLOCK");
+            }
+
+            ShowPage();
 
             for (int i = 0; i < mapButtons.Length && i < MechMaps.All.Length; i++)
             {
@@ -412,11 +431,16 @@ namespace Mech
             }
 
             if (pilotSeat != null) pilotSeat.text = MechText.F("YOU  -  {0}", MechTypes.Label(Choice.Type));
+            if (map.raid)
+            {
+                ShowRaidTeams(map);
+                return;
+            }
+
             MarkSeats(blueSeats, Teams.blueBots);
             MarkSeats(redSeats, Teams.redBots);
 
             int allies = Teams.BlueCount - 1, enemies = Teams.RedCount;
-            MechMap map = MechMaps.Find(Teams.map);
             var text = new StringBuilder();
             text.AppendLine(MechText.F("Map: {0}. {1}", MechText.T(map.name), MechText.T(map.description)));
             text.AppendLine();
@@ -437,6 +461,43 @@ namespace Mech
             Show(MechText.F("{0} VS {1}", Teams.BlueCount, enemies), text.ToString());
         }
 
+        /// <summary>
+        /// The teams of a raid: five a side, every other seat a bot. The seats cannot be changed and the match
+        /// lengths do not apply, so the panel says how a raid goes instead.
+        /// </summary>
+        void ShowRaidTeams(MechMap map)
+        {
+            // One row per side says who fills it; the other seats step aside.
+            RaidSeats(blueSeats, MechText.T("4 BOTS  -  A RAID FILLS EVERY SEAT"));
+            RaidSeats(redSeats, MechText.T("5 BOTS  -  A RAID FILLS EVERY SEAT"));
+
+            string key = MechKeys.Label(MechKey.Unlock);
+            var text = new StringBuilder();
+            text.AppendLine(MechText.F("Map: {0}. Deposits of every colour, three rich cores.", MechText.T(map.name)));
+            text.AppendLine();
+            text.AppendLine(MechText.F("Hold still by a deposit and press {0} to mark it: 8 seconds, no moving, no hits. " +
+                                       "Your team learns its worth and banks 40%, then 8% less each later mark, 5 marks in all.", key));
+            text.AppendLine();
+            text.AppendLine(MechText.T("Call a mining crew to a marked deposit: in 5 minutes it takes the rest, unless destroyed."));
+            text.AppendLine();
+            text.Append(MechText.T("Nobody comes back. 12 minutes, or a vote to end once a team is wiped out. The bigger haul wins."));
+            Show(MechText.T("5 VS 5  -  RESOURCE RAID"), text.ToString());
+        }
+
+        void RaidSeats(Button[] buttons, string first)
+        {
+            for (int i = 0; i < buttons.Length; i++)
+            {
+                if (buttons[i] == null) continue;
+                buttons[i].gameObject.SetActive(i == 0);
+                if (i != 0) continue;
+                var label = buttons[i].GetComponentInChildren<TMP_Text>();
+                if (label != null) label.text = first;
+                Mark(buttons[i], true);
+                buttons[i].interactable = false;
+            }
+        }
+
         void MarkSeats(Button[] buttons, bool[] taken)
         {
             for (int i = 0; i < buttons.Length && i < taken.Length; i++)
@@ -445,6 +506,8 @@ namespace Mech
                 var label = buttons[i].GetComponentInChildren<TMP_Text>();
                 if (label != null) label.text = MechText.T(taken[i] ? "BOT  -  CLICK TO TAKE IT OUT" : "EMPTY  -  CLICK TO ADD A BOT");
                 Mark(buttons[i], taken[i]);
+                buttons[i].interactable = true;
+                if (!buttons[i].gameObject.activeSelf) buttons[i].gameObject.SetActive(true);
             }
         }
 
