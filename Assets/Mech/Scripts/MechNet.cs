@@ -292,7 +292,7 @@ namespace Mech
             MechTeams saved = MechSession.LoadSavedTeams();
             if (saved != null)
             {
-                Room.map = MechMaps.Find(saved.map).id;
+                Room.map = MechMaps.FindOnline(saved.map).id;
                 Room.length = MechMatchLengths.Find(saved.length).id;
             }
 
@@ -676,7 +676,7 @@ namespace Mech
         public void SetMap(string id)
         {
             if (!IsHostIdle()) return;
-            Room.map = MechMaps.Find(id).id;
+            Room.map = MechMaps.FindOnline(id).id;
             SendRoom();
         }
 

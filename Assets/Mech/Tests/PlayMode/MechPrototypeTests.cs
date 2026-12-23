@@ -274,7 +274,7 @@ namespace Mech.Tests
         public IEnumerator Rifle_LocksTheTargetAheadAndDamagesIt()
         {
             Damageable centre = Dummy("TargetDummy_Center");
-            yield return LongPressAutoLock();
+            yield return HoldAutoLock();
             Assert.AreSame(centre, _targeting.Current, "Holding the auto lock button should lock the dummy straight ahead");
 
             WeaponSlot rifle = _weapons.slots[Rifle];
@@ -297,14 +297,14 @@ namespace Mech.Tests
         {
             _controller.Teleport(target.transform.position + new Vector3(0f, 0.05f, -distance), Quaternion.identity);
             yield return new WaitForSeconds(0.3f);
-            // The lock may still be on a dummy picked up earlier, so switch targets until it is on this one.
-            for (int press = 0; press < 16 && _targeting.Candidate != target; press++)
-            {
-                _input.QueueLock();
-                yield return null;
-                yield return null;
-            }
+            // Its neighbours stand close by, so only this one may be taken. The button is let go of any earlier
+            // lock first, then pressed again and kept held.
+            _input.AutoLockHeld = false;
+            yield return null;
+            _targeting.Only = target;
+            _input.AutoLockHeld = true;
             yield return Until(() => _targeting.Current == target, LockTimeout, $"{target.name} was not locked");
+            _targeting.Only = null;
         }
 
         [UnityTest]
@@ -397,109 +397,17 @@ namespace Mech.Tests
         }
 
         [UnityTest]
-        public IEnumerator LockButton_CyclesToAnotherTarget()
-        {
-            yield return LongPressAutoLock();
-            Damageable first = _targeting.Current;
-            Assert.IsNotNull(first, "No target was locked");
-
-            _input.QueueLock();
-            yield return null;
-            yield return null;
-
-            Damageable second = _targeting.Candidate;
-            Assert.IsNotNull(second);
-            Assert.AreNotSame(first, second);
-            Assert.IsNull(_targeting.Current, "Switching target should start a new lock, not carry the old one over");
-            yield return Until(() => _targeting.Current == second, LockTimeout, "The second target was never locked");
-        }
-
-        [UnityTest]
-        public IEnumerator LockButton_TurnsTheViewToTheNearestTargetAndHoldsItThere()
-        {
-            Transform view = Camera.main.transform;
-            float AngleOff(Damageable target) => Vector3.Angle(view.forward, target.AimPoint - view.position);
-
-            // The nearest dummy is behind the mech and behind the camera that follows it.
-            Damageable shooter = Dummy("TargetDummy_Shooter");
-            _controller.Teleport(new Vector3(7f, 0.05f, -6f), Quaternion.identity);
-            _input.LookDelta = new Vector2(0f, 0f);
-            yield return new WaitForSeconds(0.3f);
-            Damageable nearest = null;
-            foreach (Damageable unit in Damageable.Active)
-            {
-                if (unit.transform == _player || !unit.CanBeTargeted) continue;
-                if (nearest == null || Vector3.Distance(unit.transform.position, _player.position) <
-                    Vector3.Distance(nearest.transform.position, _player.position))
-                    nearest = unit;
-            }
-            Assert.AreSame(shooter, nearest, "The test expects the shooter dummy to be the nearest");
-            Assert.That(AngleOff(shooter), Is.GreaterThan(90f), "The nearest dummy should start out behind the view");
-
-            _input.QueueLock();
-            yield return null;
-            yield return null;
-            Assert.AreSame(shooter, _targeting.Focus, "The lock button should pick the nearest target");
-            Assert.IsNull(_targeting.Current, "The lock still takes its second");
-            yield return Until(() => _targeting.Current == shooter, LockTimeout, "The nearest target was never locked");
-            Assert.That(AngleOff(shooter), Is.LessThan(1f), "The view should have turned to put the aim on the target");
-
-            // Looking around does nothing while focused, and the view follows when the mech moves.
-            _input.LookDelta = new Vector2(8f, 3f);
-            _input.Move = Vector2.right;
-            yield return new WaitForSeconds(0.6f);
-            Assert.That(AngleOff(shooter), Is.LessThan(3f), "The view should stay on the target");
-            Assert.AreSame(shooter, _targeting.Current, "Circling a focused target must not break the lock");
-            ReleaseAll();
-            yield return new WaitForSeconds(0.3f);
-            Assert.That(AngleOff(shooter), Is.LessThan(1f));
-
-            // Another press moves on to the next nearest.
-            _input.QueueLock();
-            yield return null;
-            yield return null;
-            Damageable second = _targeting.Focus;
-            Assert.IsNotNull(second);
-            Assert.AreNotSame(shooter, second);
-            // Next nearest counts outward from the target that had the focus: nothing lies between the two.
-            float from = Vector3.Distance(shooter.transform.position, _player.position);
-            float to = Vector3.Distance(second.transform.position, _player.position);
-            Assert.That(to, Is.GreaterThan(from));
-            foreach (Damageable unit in Damageable.Active)
-            {
-                if (unit == shooter || unit == second || unit.transform == _player || !unit.CanBeTargeted) continue;
-                float distance = Vector3.Distance(unit.transform.position, _player.position);
-                Assert.IsFalse(distance > from + 0.5f && distance < to - 0.5f,
-                    $"{unit.name} lies between the first pick and the second pick {second.name}");
-            }
-            yield return new WaitForSeconds(0.5f);
-            Assert.That(AngleOff(second), Is.LessThan(1f), "The view should have moved to the next target");
-
-            // Freeing the aim gives the view back to the player.
-            _input.QueueLockRelease();
-            yield return null;
-            yield return null;
-            Assert.IsNull(_targeting.Focus);
-            float yawBefore = view.eulerAngles.y;
-            _input.LookDelta = new Vector2(2f, 0f);
-            yield return new WaitForSeconds(0.2f);
-            _input.LookDelta = Vector2.zero;
-            Assert.That(Mathf.Abs(Mathf.DeltaAngle(yawBefore, view.eulerAngles.y)), Is.GreaterThan(5f),
-                "Looking around should work again once the aim is freed");
-        }
-
-        [UnityTest]
         public IEnumerator FocusedTarget_ReleasesTheViewWhenItIsDestroyed()
         {
-            Damageable centre = Dummy("TargetDummy_Center");
-            _controller.Teleport(centre.transform.position + new Vector3(0f, 0.05f, -8f), Quaternion.identity);
+            // The only dummy left stands behind the mech, so holding the button turns the view to it.
+            Damageable shooter = Dummy("TargetDummy_Shooter");
+            RemoveEveryTargetBut(shooter);
+            _controller.Teleport(new Vector3(7f, 0.05f, -6f), Quaternion.identity);
             yield return new WaitForSeconds(0.3f);
-            _input.QueueLock();
-            yield return null;
-            yield return null;
-            Assert.AreSame(centre, _targeting.Focus, "The dummy right in front is the nearest");
+            yield return HoldAutoLock();
+            Assert.AreSame(shooter, _targeting.Focus, "The view should be put on the target behind the mech");
 
-            centre.ApplyDamage(new DamageInfo { amount = centre.maxHealth, direction = Vector3.forward });
+            shooter.ApplyDamage(new DamageInfo { amount = shooter.maxHealth, direction = Vector3.forward });
             yield return null;
             yield return null;
             Assert.IsNull(_targeting.Focus, "A destroyed target should free the aim");
@@ -510,6 +418,42 @@ namespace Mech.Tests
             yield return new WaitForSeconds(0.2f);
             _input.LookDelta = Vector2.zero;
             Assert.That(Mathf.Abs(Mathf.DeltaAngle(yawBefore, view.eulerAngles.y)), Is.GreaterThan(5f));
+        }
+
+        [UnityTest]
+        public IEnumerator ReleasingAutoLock_DropsTheLockAtOnce()
+        {
+            var hud = GameObject.Find("HUD").GetComponent<MechHud>();
+            yield return HoldAutoLock();
+            Damageable centre = _targeting.Current;
+            Assert.IsNotNull(centre, "Holding the button should lock the dummy under the aim");
+            yield return null;
+            Assert.IsTrue(hud.lockReticle.gameObject.activeInHierarchy);
+
+            // Held for a while, the lock stays.
+            yield return new WaitForSeconds(1f);
+            Assert.AreSame(centre, _targeting.Current, "The lock should stay while the button is held");
+
+            _input.AutoLockHeld = false;
+            yield return null;
+            Assert.IsNull(_targeting.Candidate, "Letting go of the button should drop the lock");
+            yield return null;
+            Assert.IsFalse(hud.lockReticle.gameObject.activeInHierarchy, "The lock frame should go with the lock");
+
+            // Nothing takes its place, however long the dummy stays under the aim.
+            yield return new WaitForSeconds(_targeting.lockOnSeconds + 0.5f);
+            Assert.IsNull(_targeting.Candidate, "Nothing should be locked once the button is let go");
+
+            // Behind the mech, the view is given back as soon as the button is let go.
+            Damageable shooter = Dummy("TargetDummy_Shooter");
+            RemoveEveryTargetBut(shooter);
+            _controller.Teleport(new Vector3(7f, 0.05f, -6f), Quaternion.identity);
+            yield return new WaitForSeconds(0.3f);
+            yield return HoldAutoLock();
+            Assert.AreSame(shooter, _targeting.Focus);
+            _input.AutoLockHeld = false;
+            yield return null;
+            Assert.IsNull(_targeting.Focus, "Letting go should give the view back");
         }
 
         [UnityTest]
@@ -532,8 +476,8 @@ namespace Mech.Tests
             _input.FireHeld = false;
             Assert.IsNull(_targeting.Candidate, "Aiming and firing must not lock on");
 
-            // A lock that was asked for and then lost is not replaced by another.
-            yield return LongPressAutoLock();
+            // A lock that is lost while the button is still held is not replaced by another.
+            yield return HoldAutoLock();
             Damageable locked = _targeting.Current;
             Assert.IsNotNull(locked, "Holding the auto lock button should still lock");
             locked.ApplyDamage(new DamageInfo { amount = locked.maxHealth * 2f, direction = Vector3.forward });
@@ -542,37 +486,11 @@ namespace Mech.Tests
         }
 
         [UnityTest]
-        public IEnumerator LockButton_TakesASecondToLockWhatItPicked()
-        {
-            var hud = GameObject.Find("HUD").GetComponent<MechHud>();
-
-            _input.QueueLock();
-            float started = Time.time;
-            yield return Until(() => _targeting.Candidate != null, 0.5f, "The lock button picked nothing");
-            Damageable centre = _targeting.Candidate;
-
-            yield return new WaitForSeconds(0.5f);
-            Assert.IsNull(_targeting.Current, "The lock completed in half the lock-on time");
-            Assert.That(_targeting.LockProgress01, Is.InRange(0.3f, 0.8f));
-            Assert.IsTrue(hud.crosshair.activeInHierarchy, "The aim point should show while acquiring");
-            Assert.IsTrue(hud.lockReticle.gameObject.activeInHierarchy, "The closing frame should show while acquiring");
-            Assert.IsFalse(hud.lockDetails.activeInHierarchy, "Target details belong to a finished lock");
-            Assert.That(hud.lockFrame.localScale.x, Is.GreaterThan(1.1f), "The frame should still be closing in");
-
-            yield return Until(() => _targeting.Current == centre, LockTimeout, "The lock never completed");
-            Assert.That(Time.time - started, Is.InRange(_targeting.lockOnSeconds - 0.05f, _targeting.lockOnSeconds + 0.4f));
-            yield return null;
-            Assert.IsTrue(hud.crosshair.activeInHierarchy, "The aim point should stay up once locked");
-            Assert.IsTrue(hud.lockDetails.activeInHierarchy);
-            Assert.That(hud.lockFrame.localScale.x, Is.EqualTo(1f).Within(0.001f));
-        }
-
-        [UnityTest]
         public IEnumerator MeleeCombo_LungesToTheTargetAndLandsThreeHits()
         {
             Damageable centre = Dummy("TargetDummy_Center");
             _controller.Teleport(new Vector3(0f, 0.05f, -8f), Quaternion.identity);
-            yield return LongPressAutoLock();
+            yield return HoldAutoLock();
             Assert.AreSame(centre, _targeting.Current, "The centre dummy was not locked");
             yield return SelectWeapon(LongSword);
 
@@ -593,12 +511,11 @@ namespace Mech.Tests
             Assert.AreEqual(-1, _weapons.ComboIndex, "The combo should reset after the finisher");
         }
 
-        /// <summary>Holds the auto lock button for long enough to lock on, then lets go.</summary>
-        IEnumerator LongPressAutoLock()
+        /// <summary>Holds the auto lock button for long enough to lock on, and keeps holding it.</summary>
+        IEnumerator HoldAutoLock()
         {
             _input.AutoLockHeld = true;
             yield return new WaitForSeconds(_input.autoLockHoldSeconds + 0.1f);
-            _input.AutoLockHeld = false;
             yield return null;
         }
 
@@ -633,7 +550,6 @@ namespace Mech.Tests
             yield return Until(() => _targeting.Current == centre, 1f, "Holding the auto lock button never locked");
             Assert.That(Time.time - heldAt, Is.EqualTo(_input.autoLockHoldSeconds).Within(0.08f));
             Assert.IsNull(_targeting.Focus, "A target on screen does not take over the camera");
-            _input.AutoLockHeld = false;
 
             float pressedAt = Time.time;
             _input.QueueMelee();
@@ -678,7 +594,7 @@ namespace Mech.Tests
             Assert.That(AngleOff(beside), Is.GreaterThan(AngleOff(centre) + 5f),
                 "The test expects the nearer dummy to be further from the aim");
 
-            yield return LongPressAutoLock();
+            yield return HoldAutoLock();
             Assert.AreSame(centre, _targeting.Current, "The target nearest the aim should be locked");
             Assert.IsNull(_targeting.Focus);
         }
@@ -699,7 +615,7 @@ namespace Mech.Tests
             Assert.That(Vector3.Distance(_player.position, shooter.transform.position),
                 Is.LessThan(Vector3.Distance(_player.position, further.transform.position)));
 
-            yield return LongPressAutoLock();
+            yield return HoldAutoLock();
             Assert.AreSame(shooter, _targeting.Current, "With nothing on screen the nearest target should be locked");
             Assert.AreSame(shooter, _targeting.Focus, "The view should be put on a target that was off screen");
 
@@ -878,7 +794,7 @@ namespace Mech.Tests
         public IEnumerator HoldingAutoLock_WithNoTargetAtAllLocksNothing()
         {
             RemoveEveryTargetBut(null);
-            yield return LongPressAutoLock();
+            yield return HoldAutoLock();
             Assert.IsNull(_targeting.Candidate);
             Assert.IsNull(_targeting.Focus);
         }
@@ -890,7 +806,7 @@ namespace Mech.Tests
             RemoveEveryTargetBut(centre);
             _controller.Teleport(new Vector3(0f, 0.05f, -24f), Quaternion.identity);
             yield return SelectWeapon(LongSword);
-            yield return LongPressAutoLock();
+            yield return HoldAutoLock();
             Assert.AreSame(centre, _targeting.Current);
 
             _weapons.dashSeconds = 0.4f;
@@ -1007,7 +923,7 @@ namespace Mech.Tests
             var knockdown = centre.GetComponent<Knockdown>();
             Transform visual = knockdown.tilt;
             _controller.Teleport(new Vector3(0f, 0.05f, -8f), Quaternion.identity);
-            yield return LongPressAutoLock();
+            yield return HoldAutoLock();
             Assert.AreSame(centre, _targeting.Current, "The centre dummy was not locked");
             yield return SelectWeapon(LongSword);
 
@@ -1239,7 +1155,7 @@ namespace Mech.Tests
         {
             Damageable centre = Dummy("TargetDummy_Center");
             var dummy = centre.GetComponent<TargetDummy>();
-            yield return LongPressAutoLock();
+            yield return HoldAutoLock();
             Assert.AreSame(centre, _targeting.Current, "The centre dummy was not locked");
 
             centre.ApplyDamage(new DamageInfo { amount = centre.maxHealth, direction = Vector3.forward });
@@ -1266,7 +1182,7 @@ namespace Mech.Tests
             Assert.AreEqual(0f, special.Charge);
 
             Damageable centre = Dummy("TargetDummy_Center");
-            yield return LongPressAutoLock();
+            yield return HoldAutoLock();
             Assert.AreSame(centre, _targeting.Current, "The centre dummy was not locked");
             _input.FireHeld = true;
             yield return Until(() => centre.Health < centre.maxHealth, 2f, "Shots never damaged the locked target");

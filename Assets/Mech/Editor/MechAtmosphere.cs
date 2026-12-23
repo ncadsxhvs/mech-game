@@ -45,6 +45,12 @@ namespace Mech.EditorTools
             tint = new Color(0.95f, 0.98f, 1.03f), vignette = 0.22f,
         };
 
+        public static readonly Grade DuskBasin = new Grade
+        {
+            bloom = 0.55f, bloomThreshold = 1.1f, exposure = 0.35f, contrast = 8f, saturation = 0f,
+            tint = new Color(1f, 0.97f, 0.95f), vignette = 0.2f,
+        };
+
         public static readonly Grade Hangar = new Grade
         {
             bloom = 0.6f, bloomThreshold = 1.1f, exposure = 0f, contrast = 8f, saturation = 4f,

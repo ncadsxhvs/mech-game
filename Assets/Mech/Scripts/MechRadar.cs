@@ -38,6 +38,8 @@ namespace Mech
         public Color practiceColor = new Color(1f, 0.7f, 0.3f, 0.7f);
         public float dotSize = 12f;
         public float practiceDotSize = 8f;
+        [Tooltip("Size of a raid's ore deposit on the radar. Deposits show in their colour, within range only.")]
+        public float depositDotSize = 10f;
 
         /// <summary>How many units the radar shows right now.</summary>
         public int ShownCount { get; private set; }
@@ -73,6 +75,20 @@ namespace Mech
 
             _shown.Clear();
             int used = 0;
+            // A raid's deposits, in range only: the rim is for what moves. First, so the units draw over them.
+            foreach (MechOreNode node in MechOreNode.All)
+            {
+                Vector3 to = node.transform.position - _centre;
+                var at = new Vector2(to.x, to.z) * scale;
+                if (at.magnitude > radius - 6f) continue;
+                Image dot = Dot(used++);
+                Color colour = MechOres.Colour(node.Tier);
+                dot.color = node.Spent ? new Color(colour.r, colour.g, colour.b, 0.3f) : colour;
+                float size = node.core ? depositDotSize * 1.4f : depositDotSize;
+                dot.rectTransform.sizeDelta = new Vector2(size, size);
+                dot.rectTransform.anchoredPosition = at;
+            }
+
             IReadOnlyList<Damageable> units = Damageable.Active;
             for (int i = 0; i < units.Count; i++)
             {

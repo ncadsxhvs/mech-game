@@ -124,7 +124,6 @@ namespace Mech.Tests
 
             _playerInput.AutoLockHeld = true;
             yield return Until(() => _playerTargeting.Current == _botHealth, 3f, "The player never locked on to the bot");
-            _playerInput.AutoLockHeld = false;
             _playerInput.FireHeld = true;
             yield return Until(() => _botHealth.Health < _botHealth.maxHealth, 3f, "The player's shots never hurt the bot");
         }
@@ -177,13 +176,11 @@ namespace Mech.Tests
             _bot.GetComponent<MechController>().Teleport(beside, Quaternion.identity);
             _playerController.Teleport(a.transform.position + new Vector3(0f, 0.05f, -12f), Quaternion.identity);
             yield return new WaitForSeconds(0.3f);
-            for (int press = 0; press < 12 && _playerTargeting.Candidate != a; press++)
-            {
-                _playerInput.QueueLock();
-                yield return null;
-                yield return null;
-            }
+            // The bot stands right behind the dummy, so only the dummy may be taken. The button stays held.
+            _playerTargeting.Only = a;
+            _playerInput.AutoLockHeld = true;
             yield return Until(() => _playerTargeting.Current == a, 3f, "The player never locked on to the dummy");
+            _playerTargeting.Only = null;
             Assert.That(a.GapTo(_botHealth), Is.InRange(0.3f, 0.7f), "The bot should stand half a metre from the dummy");
 
             var weapons = _player.GetComponent<MechWeapons>();
@@ -352,7 +349,6 @@ namespace Mech.Tests
             _playerController.Teleport(_bot.transform.position + new Vector3(0f, 0f, -16f), Quaternion.identity);
             _playerInput.AutoLockHeld = true;
             yield return Until(() => _playerTargeting.Current == _botHealth, 3f, "The player never locked on to the bot");
-            _playerInput.AutoLockHeld = false;
 
             WeaponSlot jammer = _player.GetComponent<MechWeapons>().slots[Jammer];
             Assert.AreEqual("Jammer", jammer.name);

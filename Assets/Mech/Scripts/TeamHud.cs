@@ -41,7 +41,8 @@ namespace Mech
         int _shownSeconds = int.MinValue;
         int _shownGoal = int.MinValue;
         Color _clockColor;
-        Vector2 _goalHome;
+        Vector2 _goalHome, _clockHome;
+        TextAlignmentOptions _clockAlignment;
         bool _goalPlaced;
 
         void Awake()
@@ -105,10 +106,26 @@ namespace Mech
             _shownGoal = limit;
             if (goal == null) return;
             goal.text = limit < 0 ? MechText.T("PRACTICE") : limit == 0 ? string.Empty : MechText.F("FIRST TO {0}", limit);
-            // With no clock beside it, the word sits in the middle of the strip.
-            if (!_goalPlaced) _goalHome = goal.rectTransform.anchoredPosition;
+            // With no clock beside it, the word sits in the middle of the strip, and so does a clock with no
+            // word beside it.
+            if (!_goalPlaced)
+            {
+                _goalHome = goal.rectTransform.anchoredPosition;
+                if (clock != null)
+                {
+                    _clockHome = clock.rectTransform.anchoredPosition;
+                    _clockAlignment = clock.alignment;
+                }
+            }
+
             _goalPlaced = true;
             goal.rectTransform.anchoredPosition = seconds < 0 ? new Vector2(0f, _goalHome.y) : _goalHome;
+            if (clock != null)
+            {
+                bool alone = seconds >= 0 && limit == 0;
+                clock.rectTransform.anchoredPosition = alone ? new Vector2(0f, _clockHome.y) : _clockHome;
+                clock.alignment = alone ? TextAlignmentOptions.Center : _clockAlignment;
+            }
         }
 
         void Place(int index, Damageable ally)
@@ -128,9 +145,14 @@ namespace Mech
             {
                 Vector3 screen = worldCamera.WorldToScreenPoint(ally.AimPoint + Vector3.up * heightOffset);
                 if (screen.z > 0f && RectTransformUtility.ScreenPointToLocalPointInRectangle(
-                        canvasRect, screen, CanvasCamera(), out Vector2 local))
+                        canvasRect, screen, CanvasCamera(), out Vector2 local) && canvasRect.rect.Contains(local))
                 {
                     visible = true;
+                    // Kept whole on the screen: a tag half off the edge reads as a broken word.
+                    Rect bounds = canvasRect.rect;
+                    Vector2 half = tag.rect.size * 0.5f;
+                    local.x = Mathf.Clamp(local.x, bounds.xMin + half.x, bounds.xMax - half.x);
+                    local.y = Mathf.Clamp(local.y, bounds.yMin + half.y, bounds.yMax - half.y);
                     tag.anchoredPosition = local;
                     if (index < allyHealthFills.Length && allyHealthFills[index] != null)
                     {

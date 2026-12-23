@@ -260,8 +260,9 @@ namespace Mech.Tests
             Click(lobby.teamsButton);
             yield return null;
             AssertScreenIsChinese("Teams");
-            foreach (Button button in lobby.blueSeats.Concat(lobby.redSeats).Concat(lobby.mapButtons)
-                         .Concat(lobby.lengthButtons))
+            // The maps last: the raid map, which is among them, hides the seats it fills and the lengths.
+            foreach (Button button in lobby.blueSeats.Concat(lobby.redSeats).Concat(lobby.lengthButtons)
+                         .Concat(lobby.mapButtons))
             {
                 Click(button);
                 yield return null;

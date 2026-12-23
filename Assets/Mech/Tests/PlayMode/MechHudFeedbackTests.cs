@@ -127,6 +127,34 @@ namespace Mech.Tests
         // ---- Controls legend ----
 
         [UnityTest]
+        public IEnumerator LockKeys_OnlyRightMouseLocks()
+        {
+            yield return LoadBattle(null);
+            var targeting = _player.GetComponent<MechTargeting>();
+            _playerInput.readFromDevices = true;
+            yield return new WaitForSeconds(0.3f);
+
+            // Tab and Q used to aim at the nearest target and free the aim. Now neither does anything, and the
+            // legend no longer mentions them.
+            foreach (Key key in new[] { Key.Tab, Key.Q, Key.Tab })
+            {
+                InputSystem.QueueStateEvent(_keyboard, new KeyboardState(key));
+                yield return new WaitForSeconds(0.5f);
+                InputSystem.QueueStateEvent(_keyboard, new KeyboardState());
+                yield return null;
+                Assert.IsNull(targeting.Candidate, $"{key} should not lock anything");
+                Assert.IsNull(targeting.Focus, $"{key} should not turn the view");
+            }
+
+            string legend = MechKeys.Legend();
+            StringAssert.DoesNotContain("Tab", legend);
+            StringAssert.DoesNotContain("free the aim", legend);
+            StringAssert.Contains("Hold RMB to lock on", legend);
+            CollectionAssert.DoesNotContain(MechKeys.Defaults(), "<Keyboard>/tab");
+            CollectionAssert.DoesNotContain(MechKeys.Defaults(), "<Keyboard>/q");
+        }
+
+        [UnityTest]
         public IEnumerator Legend_IsUpAtTheStartThenOnlyWhileItsKeyIsHeld()
         {
             yield return LoadBattle(null);

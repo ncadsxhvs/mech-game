@@ -33,6 +33,8 @@ namespace Mech
         public Damageable[] blueBots = Array.Empty<Damageable>();
         [Tooltip("The bots of the other side, one per red seat.")]
         public Damageable[] redBots = Array.Empty<Damageable>();
+        [Tooltip("Every seat has a bot, whatever the lobby's seats say: a map made for full teams, such as a raid.")]
+        public bool everySeatFilled;
 
         /// <summary>Red mechs destroyed.</summary>
         public int BlueScore { get; private set; }
@@ -160,8 +162,12 @@ namespace Mech
         public void Apply(MechTeams teams)
         {
             if (teams == null || !teams.IsValid) return;
-            Seat(blueBots, teams.blueBots);
-            Seat(redBots, teams.redBots);
+            if (!everySeatFilled)
+            {
+                Seat(blueBots, teams.blueBots);
+                Seat(redBots, teams.redBots);
+            }
+
             MechMatchLength length = MechMatchLengths.Find(teams.length);
             scoreLimit = length.scoreLimit;
             timeLimit = length.timeLimit;

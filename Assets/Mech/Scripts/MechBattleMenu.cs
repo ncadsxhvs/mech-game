@@ -174,7 +174,10 @@ namespace Mech
                 : outcome == MechMatch.Outcome.RedWins ? loseColor
                 : drawColor;
             resultScore.text = $"{match.BlueScore}  -  {match.RedScore}";
-            resultDetail.text = match.EndedOnChest
+            MechRaid raid = MechRaid.Current;
+            if (raid != null) resultScore.text = $"{MechOres.Amount(raid.HaulOf(Team.Blue).Total)}  -  {MechOres.Amount(raid.HaulOf(Team.Red).Total)}";
+            resultDetail.text = raid != null ? RaidDetail(raid)
+                : match.EndedOnChest
                 ? MechText.T(outcome == MechMatch.Outcome.BlueWins
                     ? "Your team unlocked the enemy chest."
                     : "The red team unlocked your chest.")
@@ -193,6 +196,24 @@ namespace Mech
             resultLobbyButton.gameObject.SetActive(decides);
             if (!decides) resultDetail.text += "\n" + MechText.T("Waiting for the host.");
             resultPanel.SetActive(true);
+        }
+
+        /// <summary>How a raid ended, what the pilot's team hauled and what the pilot was paid.</summary>
+        static string RaidDetail(MechRaid raid)
+        {
+            string how = raid.EndedBy switch
+            {
+                MechRaid.Ending.Vote => raid.WipedTeam == Team.Red
+                    ? MechText.T("The red team was wiped out and your team ended the battle.")
+                    : MechText.T("Your team was wiped out and the red team ended the battle."),
+                MechRaid.Ending.BothWiped => MechText.T("Both teams were wiped out."),
+                _ => MechText.T("Time ran out."),
+            };
+            MechRaid.Haul own = raid.HaulOf(Team.Blue);
+            return how + "\n" +
+                   MechText.F("Your team: {0} from {1} marks, {2} from mining.", MechOres.Amount(own.fromMarks),
+                       own.marksUsed, MechOres.Amount(own.fromMining)) + "\n" +
+                   MechText.F("Your share: {0} credits.", MechOres.Amount(raid.PilotPay));
         }
 
         /// <summary>The same fight again, from the start. Online, for everybody in the room.</summary>

@@ -26,6 +26,18 @@ namespace Mech
         public bool waitsForWord;
 
         public bool IsDown { get; private set; }
+        /// <summary>When the mech was last destroyed.</summary>
+        public float DownAt { get; private set; } = float.NegativeInfinity;
+
+        /// <summary>
+        /// Seconds the screens about being destroyed stay up in a match where the mech does not come back, such
+        /// as a raid. After that the pilot watches the fight.
+        /// </summary>
+        public const float DownNoticeSeconds = 5f;
+
+        /// <summary>Destroyed, and the screens about it should be up: always, unless the mech is out for good
+        /// and has been down a while.</summary>
+        public bool ShowsDown => IsDown && (MechRaid.Current == null || Time.time - DownAt < DownNoticeSeconds);
         public int Deaths { get; private set; }
         /// <summary>Seconds until the mech comes back, zero while it is alive.</summary>
         public float RespawnCountdown => IsDown ? Mathf.Max(0f, _respawnAt - Time.time) : 0f;
@@ -89,6 +101,7 @@ namespace Mech
         void OnDied(Damageable _)
         {
             IsDown = true;
+            DownAt = Time.time;
             Deaths++;
             _respawnAt = Time.time + respawnDelay;
             SetPresent(false);

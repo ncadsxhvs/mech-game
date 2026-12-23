@@ -337,9 +337,13 @@ namespace Mech.EditorTools
             menu.resultScore = Label("Score", resultPanel, Centre, new Vector2(0f, 122f), new Vector2(700f, 70f),
                 "0  -  0", 56f, TextAlignmentOptions.Center);
             menu.resultScore.fontStyle = FontStyles.Bold;
-            menu.resultDetail = Label("Detail", resultPanel, Centre, new Vector2(0f, 62f), new Vector2(700f, 36f),
+            // Room for the three lines a raid writes: how it ended, the team's haul and the pilot's pay.
+            menu.resultDetail = Label("Detail", resultPanel, Centre, new Vector2(0f, 46f), new Vector2(700f, 88f),
                 string.Empty, 24f, TextAlignmentOptions.Center);
             menu.resultDetail.color = Muted;
+            menu.resultDetail.enableAutoSizing = true;
+            menu.resultDetail.fontSizeMin = 16f;
+            menu.resultDetail.fontSizeMax = 24f;
             menu.rematchButton = Stacked("Rematch", resultPanel, -36f, "PLAY AGAIN", true);
             menu.resultLobbyButton = Stacked("Lobby", resultPanel, -116f, "BACK TO THE LOBBY", false);
             menu.resultMenuButton = Stacked("Menu", resultPanel, -196f, "MAIN MENU", false);

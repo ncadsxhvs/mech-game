@@ -86,7 +86,6 @@ namespace Mech.Tests
             yield return Until(() => _botTargeting.Candidate == _health, 8f, "The bot never picked up the player");
             _input.AutoLockHeld = true;
             yield return Until(() => _targeting.Current == _botHealth, 4f, "The player never locked the bot");
-            _input.AutoLockHeld = false;
         }
 
         /// <summary>Presses the item key and waits for the mech to act on it.</summary>

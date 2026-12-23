@@ -64,7 +64,7 @@ namespace Mech
         void LateUpdate()
         {
             if (panel == null || respawn == null) return;
-            bool down = respawn.IsDown;
+            bool down = respawn.ShowsDown;
             if (panel.activeSelf != down) panel.SetActive(down);
             if (!down || !_stale) return;
             _stale = false;

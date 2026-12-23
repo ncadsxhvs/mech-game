@@ -72,9 +72,9 @@ namespace Mech
             {
                 if (MechNet.InRoom) MechNet.Instance.SetBots(!MechNet.Instance.Room.bots);
             });
-            for (int i = 0; i < mapButtons.Length && i < MechMaps.All.Length; i++)
+            for (int i = 0; i < mapButtons.Length && i < MechMaps.Online.Length; i++)
             {
-                string id = MechMaps.All[i].id;
+                string id = MechMaps.Online[i].id;
                 mapButtons[i].onClick.AddListener(() => MechNet.Instance?.SetMap(id));
             }
 
@@ -208,9 +208,9 @@ namespace Mech
             SetLabel(botsButton, room.bots ? "BOTS  -  ON" : "BOTS  -  OFF");
             lobby.MarkChoice(botsButton, room.bots);
             botsButton.interactable = host;
-            for (int i = 0; i < mapButtons.Length && i < MechMaps.All.Length; i++)
+            for (int i = 0; i < mapButtons.Length && i < MechMaps.Online.Length; i++)
             {
-                lobby.MarkChoice(mapButtons[i], MechMaps.All[i].id == room.map);
+                lobby.MarkChoice(mapButtons[i], MechMaps.Online[i].id == room.map);
                 mapButtons[i].interactable = host;
             }
 

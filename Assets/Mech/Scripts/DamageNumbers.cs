@@ -6,7 +6,8 @@ namespace Mech
 {
     /// <summary>
     /// Shows every hit as a number: it pops up over whatever was hit, drifts upward and fades. The number is
-    /// what the unit actually lost, after the mech types have had their say.
+    /// what the unit actually lost, after the mech types and the hit's grade have had their say. A heavy hit's
+    /// number is a little larger; a fatal one is much larger, gold, captioned, and shakes as it lands.
     /// </summary>
     public sealed class DamageNumbers : MonoBehaviour
     {
@@ -37,6 +38,22 @@ namespace Mech
         [Tooltip("Damage the player's own mech takes.")]
         public Color takenColor = new Color(1f, 0.4f, 0.35f);
 
+        [Header("Grades")]
+        [Tooltip("A heavy hit's number is this many times the size of a plain one.")]
+        public float heavyScale = 1.15f;
+        [Tooltip("A fatal hit dealt to another unit. One the player takes keeps the taken colour.")]
+        public Color fatalColor = new Color(1f, 0.74f, 0.18f);
+        [Tooltip("A fatal hit's number is this many times the size of a plain one.")]
+        public float fatalScale = 2f;
+        [Tooltip("A fatal hit's number pops in at this many times its own size and overshoots as it settles.")]
+        public float fatalPop = 2.4f;
+        [Tooltip("A fatal hit's number stays up this long.")]
+        public float fatalLifetime = 1.5f;
+        [Tooltip("How far a fatal hit's number shakes from side to side as it lands, in canvas units.")]
+        public float fatalShake = 9f;
+        [Tooltip("How long the shake lasts.")]
+        public float fatalShakeSeconds = 0.3f;
+
         /// <summary>How many numbers are on screen or waiting to come into view.</summary>
         public int ActiveCount => _active.Count;
         /// <summary>The numbers being shown, oldest first.</summary>
@@ -49,6 +66,9 @@ namespace Mech
             public float bornAt;
             public float sideways;
             public Color color;
+            public float lifetime;
+            public float scale;
+            public bool fatal;
         }
 
         readonly List<Number> _active = new List<Number>();
@@ -82,12 +102,18 @@ namespace Mech
             // Alternates sides and widens, so consecutive hits fan out instead of covering each other.
             int step = _spawned++ % 5;
             number.sideways = (step - 2) * 0.5f * scatter;
+            number.fatal = info.grade == DamageGrade.Fatal;
+            number.lifetime = number.fatal ? fatalLifetime : lifetime;
+            number.scale = number.fatal ? fatalScale : info.grade == DamageGrade.Heavy ? heavyScale : 1f;
             number.color = victim == player ? takenColor
+                : number.fatal ? fatalColor
                 : info.matchup > 0 ? strongColor
                 : info.matchup < 0 ? weakColor
                 : normalColor;
 
-            number.label.text = amount.ToString();
+            number.label.text = number.fatal
+                ? $"<size=50%>{MechText.T("FATAL")}</size>\n{amount}"
+                : amount.ToString();
             number.label.gameObject.SetActive(true);
             number.label.transform.SetAsLastSibling();
             _active.Add(number);
@@ -99,14 +125,15 @@ namespace Mech
         {
             for (int i = _active.Count - 1; i >= 0; i--)
             {
-                if (Time.time - _active[i].bornAt >= lifetime) Retire(i);
+                if (Time.time - _active[i].bornAt >= _active[i].lifetime) Retire(i);
                 else Place(_active[i]);
             }
         }
 
         void Place(Number number)
         {
-            float age01 = lifetime > 0f ? Mathf.Clamp01((Time.time - number.bornAt) / lifetime) : 1f;
+            float age = Time.time - number.bornAt;
+            float age01 = number.lifetime > 0f ? Mathf.Clamp01(age / number.lifetime) : 1f;
             bool visible = false;
             if (worldCamera != null && canvasRect != null)
             {
@@ -117,7 +144,12 @@ namespace Mech
                     visible = true;
                     // Fast at first, slowing as it fades.
                     float risen = 1f - (1f - age01) * (1f - age01);
-                    number.label.rectTransform.anchoredPosition = local + new Vector2(number.sideways, rise * risen);
+                    // A fatal hit's number rises more slowly and shakes as it lands, dying away.
+                    float shake = 0f;
+                    if (number.fatal && fatalShakeSeconds > 0f && age < fatalShakeSeconds)
+                        shake = Mathf.Sin(age * 90f) * fatalShake * (1f - age / fatalShakeSeconds);
+                    float lift = number.fatal ? rise * 0.6f : rise;
+                    number.label.rectTransform.anchoredPosition = local + new Vector2(number.sideways + shake, lift * risen);
                 }
             }
 
@@ -125,8 +157,18 @@ namespace Mech
             // Solid for the first half, then fading out.
             color.a = visible ? Mathf.Clamp01((1f - age01) * 2f) : 0f;
             number.label.color = color;
-            float pop = Mathf.Lerp(popScale, 1f, Mathf.Clamp01(age01 * 6f));
-            number.label.rectTransform.localScale = new Vector3(pop, pop, 1f);
+            float pop = number.fatal ? FatalPop(age) : Mathf.Lerp(popScale, 1f, Mathf.Clamp01(age01 * 6f));
+            float size = pop * number.scale;
+            number.label.rectTransform.localScale = new Vector3(size, size, 1f);
+        }
+
+        /// <summary>Slams in from large, dips below its size and springs back, all within a quarter second.</summary>
+        float FatalPop(float age)
+        {
+            const float slam = 0.12f, spring = 0.14f;
+            if (age < slam) return Mathf.Lerp(fatalPop, 0.88f, age / slam);
+            if (age < slam + spring) return Mathf.Lerp(0.88f, 1f, Mathf.SmoothStep(0f, 1f, (age - slam) / spring));
+            return 1f;
         }
 
         void Retire(int index)
