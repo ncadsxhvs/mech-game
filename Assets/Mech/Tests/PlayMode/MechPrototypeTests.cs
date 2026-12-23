@@ -549,7 +549,7 @@ namespace Mech.Tests
             float heldAt = Time.time;
             yield return Until(() => _targeting.Current == centre, 1f, "Holding the auto lock button never locked");
             Assert.That(Time.time - heldAt, Is.EqualTo(_input.autoLockHoldSeconds).Within(0.08f));
-            Assert.IsNull(_targeting.Focus, "A target on screen does not take over the camera");
+            Assert.AreSame(centre, _targeting.Focus, "The aim should be put on the locked target");
 
             float pressedAt = Time.time;
             _input.QueueMelee();
@@ -596,7 +596,44 @@ namespace Mech.Tests
 
             yield return HoldAutoLock();
             Assert.AreSame(centre, _targeting.Current, "The target nearest the aim should be locked");
-            Assert.IsNull(_targeting.Focus);
+            Assert.AreSame(centre, _targeting.Focus);
+        }
+
+        [UnityTest]
+        public IEnumerator HoldingAutoLock_MovesTheAimOntoTheTargetAndKeepsItThere()
+        {
+            Transform view = Camera.main.transform;
+            Damageable beside = Dummy("TargetDummy_GroupC");
+            _controller.Teleport(new Vector3(0f, 0.05f, -25f), Quaternion.identity);
+            yield return new WaitForSeconds(0.3f);
+            float AngleOff(Damageable target) => Vector3.Angle(view.forward, target.AimPoint - view.position);
+            Assert.That(AngleOff(beside), Is.GreaterThan(5f), "The test expects the dummy to start off the aim");
+
+            // Only the dummy off to the side may be taken, so the aim has to travel to it.
+            _targeting.Only = beside;
+            yield return HoldAutoLock();
+            Assert.AreSame(beside, _targeting.Current);
+            yield return new WaitForSeconds(0.6f);
+            Assert.That(AngleOff(beside), Is.LessThan(1f), "The aim should have moved onto the locked target");
+
+            // Looking around does not take the aim off it, and it follows as the mech moves.
+            _input.LookDelta = new Vector2(8f, 3f);
+            _input.Move = Vector2.right;
+            yield return new WaitForSeconds(0.6f);
+            _input.LookDelta = Vector2.zero;
+            _input.Move = Vector2.zero;
+            Assert.That(AngleOff(beside), Is.LessThan(3f), "The aim should stay on the locked target");
+
+            // Let go, the view is the pilot's again.
+            _input.AutoLockHeld = false;
+            _targeting.Only = null;
+            yield return null;
+            float yawBefore = view.eulerAngles.y;
+            _input.LookDelta = new Vector2(2f, 0f);
+            yield return new WaitForSeconds(0.2f);
+            _input.LookDelta = Vector2.zero;
+            Assert.That(Mathf.Abs(Mathf.DeltaAngle(yawBefore, view.eulerAngles.y)), Is.GreaterThan(5f),
+                "Looking around should work again once the button is let go");
         }
 
         [UnityTest]

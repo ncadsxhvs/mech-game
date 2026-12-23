@@ -47,10 +47,11 @@ Details, numbers and known gaps are in `plan.md`.
 | 2026-12-22 | Spectating and HUD fixes | A pilot who is out for good watches a living teammate, and fire cycles to the next. Ally tags stay whole at the screen edge and hide when their mech is off screen; a clock with no goal beside it sits in the middle of its strip. | `6456da3` |
 | 2026-12-22 | Hit, heavy and fatal grades | Every hit is graded and its damage scaled: a plain hit 85-95%, a heavy hit 95-110%, a fatal one 175-200%. A hit in the back is always fatal. A shot is heavy near the middle of the body and plain near its edge; a blade, a blast or a special move lands either way at even odds. A switch on a mech makes every hit but a back hit heavy at 110%, for a later skill. A fatal hit's number is gold, captioned FATAL, twice the size, and slams in with a shake. The grade travels with every online hit. | `6456da3` |
 | 2026-12-23 | Lock only while held | The pilot's lock lasts only while right mouse is held: letting go drops the lock, its frame and any hold on the view at once. Tab (aim at the nearest target) and Q (free the aim) are gone, with their gamepad buttons; saved key settings drop the two keys and keep the pilot's own. | `6456da3` |
+| 2026-12-23 | Aim moves onto the lock | Every lock now turns the view to put the aim on the target and keeps it there while the button is held, on screen or off; looking around does nothing until it is let go. Before, only a target that was off screen took over the view. | not committed yet |
 
 ## Verification
 
-- 168 PlayMode tests pass, run from the command line on a copy of the project.
+- 169 PlayMode tests pass, run from the command line on a copy of the project.
 - Two macOS players on one machine played an online match against each other, once over Unity Relay and once directly, driven by a script: seats, positions, hits, kills, respawns, score and the trip back to the room agreed in both games.
 - Nobody has played online by hand, and not between two machines or from the Web build.
 - Nobody has play-tested the game or listened to the audio; all gameplay numbers are first estimates.
@@ -104,10 +105,11 @@ Details, numbers and known gaps are in `plan.md`.
 | 2026-12-22 | 观战和 HUD 修正 | 出局的驾驶员观看还活着的队友,按开火键换下一位。友军标签在屏幕边缘保持完整,机体在画面外时隐藏;旁边没有目标文字时,计时器居中。 | `6456da3` |
 | 2026-12-22 | 命中、重击和致命一击 | 每次命中都有判定并按判定调整伤害:命中 85-95%,重击 95-110%,致命一击 175-200%。从背后打中一定是致命一击。子弹打在机体中间是重击,打在边缘是命中;刀、爆炸和必杀技一半机会。机体上有一个开关可以让除背后以外的每一击都成为 110% 的重击,留给以后的技能。致命一击的数字是金色,写着"致命一击",两倍大,砸下来并震动。联网时判定跟着每次命中一起传。 | `6456da3` |
 | 2026-12-23 | 只在按住时锁定 | 玩家的锁定只在按住鼠标右键时存在:一松开,锁定、锁定框和视角锁定立刻解除。Tab(瞄准最近目标)和 Q(解除锁定)以及对应的手柄键都去掉了;旧的键位存档会去掉这两个键,保留玩家自己改的键。 | `6456da3` |
+| 2026-12-23 | 锁定时准星移到目标上 | 每次锁定都会把镜头转过去,让准星对准目标,按住期间一直跟着;这期间转动鼠标不起作用,松开后恢复。以前只有画面外的目标才会转动镜头。 | 尚未提交 |
 
 ### 验证
 
-- 168 个 PlayMode 测试全部通过,是在项目的副本里用命令行跑的。
+- 169 个 PlayMode 测试全部通过,是在项目的副本里用命令行跑的。
 - 在一台电脑上开两个 macOS 包,由脚本操作打了一场联网对战,一次走 Unity Relay,一次直连:座位、位置、命中、击毁、重生、比分和回到房间,两边都一致。
 - 还没有人亲手联网玩过,也没有在两台电脑之间或者用网页版测过。
 - 没有人实际试玩过,也没有人听过音效;所有玩法数值都是初始估计。
