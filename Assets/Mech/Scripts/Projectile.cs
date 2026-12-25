@@ -79,13 +79,28 @@ namespace Mech
                 if (damageable != null) Strike(damageable, point);
 
                 if (impactEffect != null) Instantiate(impactEffect, point, Quaternion.identity);
-                Destroy(gameObject);
+                Vanish();
                 return;
             }
 
             transform.position += _direction * step;
             _remainingRange -= step;
-            if (_remainingRange <= 0f) Destroy(gameObject);
+            if (_remainingRange <= 0f) Vanish();
+        }
+
+        /// <summary>
+        /// Removes the shot. Smoke it left behind stays in the air until it has thinned out, and does not vanish
+        /// with it.
+        /// </summary>
+        void Vanish()
+        {
+            foreach (ParticleSystem trail in GetComponentsInChildren<ParticleSystem>())
+            {
+                trail.transform.SetParent(null, true);
+                trail.Stop(true, ParticleSystemStopBehavior.StopEmitting);
+                Destroy(trail.gameObject, trail.main.startLifetime.constantMax + 0.1f);
+            }
+            Destroy(gameObject);
         }
 
         void Strike(Damageable struck, Vector3 point)

@@ -17,7 +17,7 @@ namespace Mech.EditorTools
         const string OutputArgument = "-webBuildPath";
 
         /// <summary>The scenes of the game itself, main menu first. The template's tutorial scene stays out.</summary>
-        static readonly string[] Scenes =
+        public static readonly string[] Scenes =
         {
             "Assets/Scenes/MechMenu.unity",
             "Assets/Scenes/MechLobby.unity",

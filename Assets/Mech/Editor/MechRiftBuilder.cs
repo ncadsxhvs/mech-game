@@ -255,8 +255,13 @@ namespace Mech.EditorTools
 
         Palette BuildPalette() => new Palette
         {
-            floor = Textured("Rift_Floor", FloorTexture(), new Vector2(32f, 32f), 0.3f, TextureWrapMode.Repeat),
-            ice = Textured("Rift_Ice", WallTexture(), Vector2.one, 0.35f, TextureWrapMode.Clamp),
+            // A finer layer over the floor and walls: packed snow on the floor, which is one slab whose texture
+            // coordinates span it once, and fractured ice on the walls, whose coordinates run a unit in twelve
+            // metres along and in the picture's height up.
+            floor = Detailed(Textured("Rift_Floor", FloorTexture(), new Vector2(32f, 32f), 0.3f, TextureWrapMode.Repeat),
+                MechTerrainDetail.Kind.Snow, Vector2.one * GroundHalfSize * 2f, 1.5f),
+            ice = Detailed(Textured("Rift_Ice", WallTexture(), Vector2.one, 0.35f, TextureWrapMode.Clamp),
+                MechTerrainDetail.Kind.Ice, new Vector2(12f, WallPictureHeight), 3f),
             block = Lit("Rift_IceBlock", new Color(0.62f, 0.78f, 0.9f), 0.6f),
             crate = Lit("Rift_Crate", new Color(0.2f, 0.23f, 0.27f), 0.3f),
             metal = Lit("Rift_Metal", new Color(0.34f, 0.37f, 0.42f), 0.45f),
@@ -268,6 +273,13 @@ namespace Mech.EditorTools
             trim = Create.Create("Rift_ChestTrim", "Universal Render Pipeline/Unlit", Color.white),
             softDot = MechAtmosphere.SoftDot(),
         };
+
+        static Material Detailed(Material m, MechTerrainDetail.Kind kind, Vector2 metresPerUv, float tile)
+        {
+            MechTerrainDetail.Apply(m, kind, metresPerUv, tile);
+            EditorUtility.SetDirty(m);
+            return m;
+        }
 
         static Material Textured(string name, Texture2D map, Vector2 tiling, float smoothness, TextureWrapMode wrap)
         {

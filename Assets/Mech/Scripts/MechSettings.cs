@@ -156,6 +156,8 @@ namespace Mech
             AudioListener.volume = data.master;
 
 #if !UNITY_EDITOR && !UNITY_WEBGL
+            // A window sized on the command line, as for two copies side by side, stays as it was asked for.
+            if (MechCommandLine.SetsTheWindow) return;
             // The size of a window that was never given one.
             int width = data.width > 0 ? data.width : data.fullscreen ? Display.main.systemWidth : 1280;
             int height = data.height > 0 ? data.height : data.fullscreen ? Display.main.systemHeight : 720;

@@ -48,10 +48,15 @@ Details, numbers and known gaps are in `plan.md`.
 | 2026-12-22 | Hit, heavy and fatal grades | Every hit is graded and its damage scaled: a plain hit 85-95%, a heavy hit 95-110%, a fatal one 175-200%. A hit in the back is always fatal. A shot is heavy near the middle of the body and plain near its edge; a blade, a blast or a special move lands either way at even odds. A switch on a mech makes every hit but a back hit heavy at 110%, for a later skill. A fatal hit's number is gold, captioned FATAL, twice the size, and slams in with a shake. The grade travels with every online hit. | `6456da3` |
 | 2026-12-23 | Lock only while held | The pilot's lock lasts only while right mouse is held: letting go drops the lock, its frame and any hold on the view at once. Tab (aim at the nearest target) and Q (free the aim) are gone, with their gamepad buttons; saved key settings drop the two keys and keep the pilot's own. | `6456da3` |
 | 2026-12-23 | Aim moves onto the lock | Every lock now turns the view to put the aim on the target and keeps it there while the button is held, on screen or off; looking around does nothing until it is let go. Before, only a target that was off screen took over the view. | `aee4425` |
+| 2026-12-23 | Online test script for Windows | `Tools/test-online-windows.bat` opens two copies side by side on one PC to try rooms: two Windows builds named HOST and GUEST, or the Web build in two separate Chrome or Edge windows served by the script itself. A new menu item makes the Windows build. The game takes `-pilot NAME` for one run, keeps a window size given on the command line, and keeps running when its window is not in front, so a host who switches away no longer freezes the match. | not committed yet |
+| 2026-12-24 | Battle effects | Particle effects that tell weapons and grades apart without sound: a few orange sparks for a plain hit, a white flash with fragments for a heavy hit, a gold burst with a ring and hanging embers for a fatal hit, and a fan of pale sparks for a blade. Each gun has its own muzzle flash, explosions throw embers and smoke, rockets leave a smoke trail, thrusters stream exhaust, and the view shakes harder the worse the hit on the watched mech. | not committed yet |
+| 2026-12-24 | Chain blade and hit feel | The chain blade now ends in a real blade: heavy hooked steel with a glowing edge, carried on the hilt like a short blade and thrown out on oval steel links. Hit stop is longer (0.09 s, 0.18 s on the finisher) and freezes the mech that was cut as well as the one cutting, both shaking. Every hit knocks the body the way it travels, harder by grade and amount, and it springs back; a knocked-down mech goes limp with arms flung out and pulls its legs in to get up. | not committed yet |
+| 2026-12-24 | Map detail | Neon City's buildings get window frames, sills, dirt streaks, smashed and boarded windows, a facade normal map, corner columns, ledges, cornices, stepped crowns on tall towers, neon roof lines, and blast damage with embers, bent bars and rubble on a third of them. Dune Sea, Frost Rift and Ore Basin get a second, finer layer on their ground and rock (sand ripples, cracked stone, packed snow, fractured ice, gravel) from `MechTerrainDetail.cs`. | not committed yet |
+| 2026-12-24 | Mech surface detail | Every mech's armour has panel seams, bevels, bolts, vents, chipped edges and grime from tiling detail, normal and metal/smoothness maps made by `MechArmourTextures.cs`. The paint colour stays in the material, so every skin keeps its colours; the frame underneath gets a denser, bare-metal set. | not committed yet |
 
 ## Verification
 
-- 169 PlayMode tests pass, run from the command line on a copy of the project.
+- 173 PlayMode tests pass, run from the command line on a copy of the project.
 - Two macOS players on one machine played an online match against each other, once over Unity Relay and once directly, driven by a script: seats, positions, hits, kills, respawns, score and the trip back to the room agreed in both games.
 - Nobody has played online by hand, and not between two machines or from the Web build.
 - Nobody has play-tested the game or listened to the audio; all gameplay numbers are first estimates.
@@ -106,10 +111,15 @@ Details, numbers and known gaps are in `plan.md`.
 | 2026-12-22 | 命中、重击和致命一击 | 每次命中都有判定并按判定调整伤害:命中 85-95%,重击 95-110%,致命一击 175-200%。从背后打中一定是致命一击。子弹打在机体中间是重击,打在边缘是命中;刀、爆炸和必杀技一半机会。机体上有一个开关可以让除背后以外的每一击都成为 110% 的重击,留给以后的技能。致命一击的数字是金色,写着"致命一击",两倍大,砸下来并震动。联网时判定跟着每次命中一起传。 | `6456da3` |
 | 2026-12-23 | 只在按住时锁定 | 玩家的锁定只在按住鼠标右键时存在:一松开,锁定、锁定框和视角锁定立刻解除。Tab(瞄准最近目标)和 Q(解除锁定)以及对应的手柄键都去掉了;旧的键位存档会去掉这两个键,保留玩家自己改的键。 | `6456da3` |
 | 2026-12-23 | 锁定时准星移到目标上 | 每次锁定都会把镜头转过去,让准星对准目标,按住期间一直跟着;这期间转动鼠标不起作用,松开后恢复。以前只有画面外的目标才会转动镜头。 | `aee4425` |
+| 2026-12-23 | Windows 联网测试脚本 | `Tools/test-online-windows.bat` 在一台电脑上左右开两个游戏测试房间:两个名为 HOST 和 GUEST 的 Windows 包,或者由脚本自己提供网页服务、在两个独立的 Chrome 或 Edge 窗口里打开的网页版。新增打 Windows 包的菜单。游戏可以从命令行接受 `-pilot 名字`(只用这一次),保留命令行给的窗口大小,窗口不在前台时也继续运行,所以建房的人切走不会再让比赛停住。 | 尚未提交 |
+| 2026-12-24 | 战斗特效 | 粒子特效,不听声音也能分清武器和伤害等级:命中是几点橙色火花,重击是白色闪光加碎片,致命一击是金色爆光、光环和飘着的余烬,刀砍中另加一扇淡蓝火花。每把枪有自己的枪口火光,爆炸有余烬和烟,火箭拖着烟迹,推进器喷出尾焰;镜头跟着的机体被打中时,等级越高镜头震得越厉害。 | 尚未提交 |
+| 2026-12-24 | 锁链刃和打击感 | 锁链刃的链子末端是一把真正的刀:厚重的钩形钢刀,刃口发光,平时像短刀一样装在握柄上,出刀时连着椭圆钢链环甩出去。顿帧更长(0.09 秒,最后一刀 0.18 秒),而且出刀方和被砍中的一方一起定住、抖动。每次受击身体都会朝挨打的方向被推开,按伤害等级和伤害多少决定力度,再弹回来;被击倒时身体是软的,双臂甩开,起身时收腿撑地。 | 尚未提交 |
+| 2026-12-24 | 地图细节 | Neon City 的建筑有了窗框、窗台、污痕、碎掉和钉了木板的窗户、外立面法线贴图、四角的竖柱、横向线脚、檐口、高楼上部收进的塔楼、楼顶霓虹灯带,三分之一的楼有带火星、钢筋和碎石的战斗破损。Dune Sea、Frost Rift 和 Ore Basin 的地面和岩石加了第二层更细的表面(沙纹、裂石、压实的雪、冰裂纹、碎石),由 `MechTerrainDetail.cs` 生成。 | 尚未提交 |
+| 2026-12-24 | 机体表面细节 | 所有机体的装甲有了面板接缝、倒角、螺栓、通风格栅、掉漆的边缘和污渍,来自 `MechArmourTextures.cs` 生成的平铺细节图、法线图和金属度/光滑度图。颜色仍由材质决定,所以每种皮肤保留自己的配色;内部骨架用一套更密、裸金属的贴图。 | 尚未提交 |
 
 ### 验证
 
-- 169 个 PlayMode 测试全部通过,是在项目的副本里用命令行跑的。
+- 173 个 PlayMode 测试全部通过,是在项目的副本里用命令行跑的。
 - 在一台电脑上开两个 macOS 包,由脚本操作打了一场联网对战,一次走 Unity Relay,一次直连:座位、位置、命中、击毁、重生、比分和回到房间,两边都一致。
 - 还没有人亲手联网玩过,也没有在两台电脑之间或者用网页版测过。
 - 没有人实际试玩过,也没有人听过音效;所有玩法数值都是初始估计。

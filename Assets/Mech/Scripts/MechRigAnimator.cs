@@ -72,6 +72,16 @@ namespace Mech
         [Tooltip("Turns of the body per second while the blade is whirled around the mech.")]
         public float whirlTurnsPerSecond = 2.5f;
 
+        [Header("Hit reactions")]
+        [Tooltip("Degrees the body is knocked over by a hard hit.")]
+        public float flinchDegrees = 20f;
+        [Tooltip("Stiffness of the spring that brings the body back after a hit. Higher is quicker.")]
+        public float flinchSpring = 110f;
+        [Tooltip("Damping of that spring. Below 1 it swings a little past rest before it settles.")]
+        [Range(0.2f, 1.5f)] public float flinchDamping = 0.5f;
+        [Tooltip("How far, in metres, the body shakes while a blade is stuck in it or in what it cut.")]
+        public float biteShake = 0.018f;
+
         [Header("Audio")]
         public AudioSource audioSource;
         public AudioClip[] footsteps;
@@ -85,6 +95,12 @@ namespace Mech
         float _dip;
         bool _wasGrounded = true;
         Vector3 _hipsRest;
+
+        Damageable _health;
+        Knockdown _knockdown;
+        // The hit reaction: degrees the body is knocked over (lean, twist, roll), and how fast that is changing.
+        Vector3 _flinch, _flinchSpeed;
+        float _frozenUntil;
 
         /// <summary>One cut of the combo: the plane the blade travels in and how far it turns in it.</summary>
         readonly struct Cut
@@ -165,6 +181,8 @@ namespace Mech
 
         void Awake()
         {
+            _health = GetComponentInParent<Damageable>();
+            _knockdown = GetComponentInParent<Knockdown>();
             if (hips != null) _hipsRest = hips.localPosition;
             if (armR != null && elbowR != null && handR != null)
             {
@@ -177,11 +195,51 @@ namespace Mech
         void OnEnable()
         {
             if (weapons != null) weapons.ShotFired += OnShotFired;
+            if (_health != null) _health.Damaged += OnHit;
         }
 
         void OnDisable()
         {
             if (weapons != null) weapons.ShotFired -= OnShotFired;
+            if (_health != null) _health.Damaged -= OnHit;
+        }
+
+        /// <summary>The body is knocked the way the hit travels, harder the better it landed, and springs back.</summary>
+        void OnHit(DamageInfo info)
+        {
+            Vector3 travel = info.direction.sqrMagnitude > 0.0001f ? info.direction : -transform.forward;
+            Vector3 local = transform.InverseTransformDirection(travel.normalized);
+            float graded = info.grade switch
+            {
+                DamageGrade.Heavy => 0.8f,
+                DamageGrade.Fatal => 1.3f,
+                _ => 0.55f,
+            };
+            float strength = graded * Mathf.Clamp(0.35f + info.amount / 25f, 0.35f, 1.2f) * (info.melee ? 1.25f : 1f);
+            // Lean the way the hit pushes, turn away from it, and tip over sideways with it.
+            var kick = new Vector3(local.z, -local.x * 0.6f, -local.x) * (flinchDegrees * strength);
+            _flinch = Vector3.ClampMagnitude(_flinch + kick, flinchDegrees * 2f);
+            _flinchSpeed = Vector3.zero;
+
+            // A blade that bites holds what it cut for as long as it holds the mech that swung it.
+            if (info.melee && info.source != null)
+            {
+                MechWeapons attacker = info.source.GetComponent<MechWeapons>();
+                if (attacker != null && attacker.LandingStop > 0f) _frozenUntil = Time.time + attacker.LandingStop;
+            }
+        }
+
+        /// <summary>The spring that brings a flinch back to rest, swinging a little past it on the way.</summary>
+        void SettleFlinch(float dt)
+        {
+            // Small steps, so a long frame cannot throw the spring.
+            for (float left = dt; left > 0f; left -= 0.01f)
+            {
+                float step = Mathf.Min(0.01f, left);
+                Vector3 pull = -flinchSpring * _flinch - 2f * flinchDamping * Mathf.Sqrt(flinchSpring) * _flinchSpeed;
+                _flinchSpeed += pull * step;
+                _flinch += _flinchSpeed * step;
+            }
         }
 
         void OnShotFired()
@@ -195,6 +253,14 @@ namespace Mech
             if (controller == null || rig == null) return;
             float dt = Time.deltaTime;
             if (dt <= 0f) return;
+
+            // Hit stop on the side that was hit: the body freezes in the pose the blade found it in, shaking.
+            if (Time.time < _frozenUntil)
+            {
+                if (hips != null) hips.localPosition = _hipsRest + Random.insideUnitSphere * biteShake;
+                return;
+            }
+            SettleFlinch(dt);
 
             bool grounded = controller.IsGrounded;
             bool swinging = weapons != null && weapons.IsSwinging;
@@ -354,8 +420,47 @@ namespace Mech
                 }
             }
 
-            // A cut is too quick for the easy way the body settles into its other poses.
-            float quick = Mathf.Lerp(blend, 1f - Mathf.Exp(-45f * dt), _sword);
+            // Knocked down: the whole body tips over (the knockdown turns it), limp as it goes, arms flung out;
+            // on the way back up the legs pull in under it and the arms push.
+            if (_knockdown != null && _knockdown.IsDown)
+            {
+                float f = _knockdown.Fallen;
+                if (_knockdown.IsRising)
+                {
+                    legLPitch = legRPitch = -55f * f;
+                    kneeLBend = kneeRBend = 80f * f;
+                    armLPitch = armRPitch = 45f * f;
+                    armLRoll = -20f * f;
+                    armRRoll = 20f * f;
+                    elbowLBend = elbowRBend = -50f * f;
+                    chestLean = 25f * f;
+                }
+                else
+                {
+                    legLPitch = -28f * f;
+                    legRPitch = 12f * f;
+                    kneeLBend = 38f * f;
+                    kneeRBend = 18f * f;
+                    armLPitch = armRPitch = -35f * f;
+                    armLRoll = -75f * f;
+                    armRRoll = 75f * f;
+                    elbowLBend = elbowRBend = -18f * f;
+                    chestLean = -12f * f;
+                }
+                lean = 0f;
+                crouch = 0f;
+            }
+
+            // The hit reaction rides on top of whatever the body is doing.
+            float reacting = Mathf.Clamp01(_flinch.magnitude / 4f);
+            chestLean += _flinch.x;
+            chestTwist += _flinch.y;
+            lean += _flinch.x * 0.3f;
+            armLRoll -= Mathf.Abs(_flinch.z) * 0.9f + Mathf.Abs(_flinch.x) * 0.5f;
+            if (!sword) armRRoll += Mathf.Abs(_flinch.z) * 0.6f + Mathf.Abs(_flinch.x) * 0.4f;
+
+            // A cut is too quick for the easy way the body settles into its other poses, and so is a hit.
+            float quick = Mathf.Lerp(blend, 1f - Mathf.Exp(-45f * dt), Mathf.Max(_sword, reacting));
 
             if (whirling && sword && rig != null) rig.localRotation = Quaternion.Euler(0f, _whirl, 0f);
             else Turn(rig, new Vector3(lean, 0f, 0f), quick);
@@ -369,9 +474,10 @@ namespace Mech
             Turn(elbowL, new Vector3(elbowLBend, 0f, 0f), quick);
             Turn(elbowR, new Vector3(elbowRBend, 0f, 0f), blend);
             Turn(handR, Vector3.zero, blend);
-            Turn(chest, new Vector3(chestLean, chestTwist, 0f), quick);
-            // The eyes stay on the target while the chest turns under them.
-            Vector3 look = HeadLook() - new Vector3(chestLean, chestTwist + hipsTwist, 0f) * _sword;
+            Turn(chest, new Vector3(chestLean, chestTwist, _flinch.z), quick);
+            // The eyes stay on the target while the chest turns under them. A hit snaps the head with the chest.
+            Vector3 look = HeadLook() - new Vector3(chestLean, chestTwist + hipsTwist, 0f) * _sword
+                           + new Vector3(_flinch.x * 0.5f, _flinch.y * 0.4f, 0f);
             look.y = Mathf.Clamp(look.y, -75f, 75f);
             Turn(head, look, quick);
 
@@ -380,6 +486,8 @@ namespace Mech
                 float bob = Mathf.Abs(sin) * bobHeight * _walk;
                 _crouch = Mathf.Lerp(_crouch, crouch, quick);
                 hips.localPosition = _hipsRest + Vector3.down * (bob + _dip + _crouch);
+                // The blade is stuck in what it cut: the body that swung it shakes with the blow.
+                if (weapons != null && weapons.InHitStop) hips.localPosition += Random.insideUnitSphere * biteShake;
             }
 
             // The body is where it will be this frame, so the arm can be put to the sword. After a cut the arm

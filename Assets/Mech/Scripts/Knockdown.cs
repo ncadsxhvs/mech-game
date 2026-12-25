@@ -35,6 +35,10 @@ namespace Mech
         public float lieHeight = 0.3f;
 
         public bool IsDown { get; private set; }
+        /// <summary>How far over the unit is: 0 standing, 1 flat on the ground.</summary>
+        public float Fallen { get; private set; }
+        /// <summary>The unit is on its way back up, in the last part of its time down.</summary>
+        public bool IsRising => IsDown && Time.time - _downAt > downSeconds - riseSeconds;
         /// <summary>Still covered by the knockdown: hits do nothing, down or already back up.</summary>
         public bool IsCovered => Time.time < _coveredUntil;
         /// <summary>Melee hits counted towards the next knockdown.</summary>
@@ -150,6 +154,7 @@ namespace Mech
         /// <summary>0 is upright, 1 is flat on the ground.</summary>
         void Pose(float amount)
         {
+            Fallen = amount;
             if (tilt == null) return;
             tilt.localRotation = Quaternion.AngleAxis(90f * amount, _fallAxis) * _restRotation;
             tilt.localPosition = _restPosition + Vector3.up * (lieHeight * amount);

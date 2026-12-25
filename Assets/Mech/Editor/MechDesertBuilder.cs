@@ -129,13 +129,22 @@ namespace Mech.EditorTools
 
         Palette BuildPalette() => new Palette
         {
-            sand = Textured("Desert_Sand", SandTexture(), new Vector2(1f, 1f), 0.08f),
-            rock = Textured("Desert_Rock", StrataTexture(), new Vector2(1f, 1f), 0.12f),
-            rockTop = Lit("Desert_RockTop", new Color(0.74f, 0.52f, 0.34f), 0.08f),
+            // The ground and rock carry a finer layer of grains and cracks; their texture coordinates run a unit
+            // in six metres.
+            sand = Detailed(Textured("Desert_Sand", SandTexture(), new Vector2(1f, 1f), 0.08f), MechTerrainDetail.Kind.Sand, 1.6f),
+            rock = Detailed(Textured("Desert_Rock", StrataTexture(), new Vector2(1f, 1f), 0.12f), MechTerrainDetail.Kind.Rock, 2f),
+            rockTop = Detailed(Lit("Desert_RockTop", new Color(0.74f, 0.52f, 0.34f), 0.08f), MechTerrainDetail.Kind.Rock, 2.5f),
             sandstone = Lit("Desert_Sandstone", new Color(0.83f, 0.7f, 0.5f), 0.12f),
             slab = Lit("Desert_Slab", new Color(0.7f, 0.58f, 0.42f), 0.1f),
             cactus = Lit("Desert_Cactus", new Color(0.24f, 0.45f, 0.22f), 0.2f),
         };
+
+        static Material Detailed(Material m, MechTerrainDetail.Kind kind, float tile)
+        {
+            MechTerrainDetail.Apply(m, kind, new Vector2(6f, 6f), tile);
+            EditorUtility.SetDirty(m);
+            return m;
+        }
 
         static Material Textured(string name, Texture2D map, Vector2 tiling, float smoothness) =>
             Create.Create(name, "Universal Render Pipeline/Lit", Color.white, m =>

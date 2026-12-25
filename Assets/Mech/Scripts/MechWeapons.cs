@@ -128,7 +128,7 @@ namespace Mech
         public float followThrough = 0.2f;
         [Tooltip("Seconds a cut that lands stays stuck in what it hit before it carries on. The last cut of the " +
                  "combo sticks for twice as long.")]
-        public float hitStop = 0.05f;
+        public float hitStop = 0.09f;
         [Tooltip("Seconds the beam takes to grow out of the hilt to its full length.")]
         public float igniteSeconds = 0.05f;
         [Tooltip("Seconds the beam takes to shrink back into the hilt.")]
@@ -176,6 +176,14 @@ namespace Mech
         public event Action<int> MeleeConnected;
 
         float _hitStopUntil;
+
+        /// <summary>The cut is stuck in what it hit right now.</summary>
+        public bool InHitStop => IsSwinging && Time.time < _hitStopUntil;
+        /// <summary>
+        /// Seconds the cut being resolved sticks in what it hits. A unit it lands on reads this as the hit
+        /// reaches it, to freeze for as long.
+        /// </summary>
+        public float LandingStop { get; private set; }
         float _interruptedUntil;
         bool _fireWasHeld;
         bool _swingHitDone;
@@ -442,6 +450,7 @@ namespace Mech
 
             if (controller != null) controller.Face(direction, 0.35f);
             if (cameraRig != null && gun.recoilShake > 0f) cameraRig.Shake(gun.recoilShake, 0.2f);
+            MechEffects.Muzzle(gun.id, origin, direction);
 
             gun.nextShotAt = Time.time + gun.fireInterval;
             gun.Ammo--;
@@ -591,6 +600,8 @@ namespace Mech
             bool finisher = ComboIndex >= comboDamage.Length - 1;
             float arc = sword.arcDegrees > 0f ? sword.arcDegrees : meleeArcDegrees;
             bool pulls = finisher && sword.finisherPull > 0f;
+            float stop = finisher ? hitStop * 2f : hitStop;
+            LandingStop = stop;
 
             _struck.Clear();
             for (int i = 0; i < count; i++)
@@ -625,8 +636,8 @@ namespace Mech
 
             if (_struck.Count == 0) return;
 
-            // The blade bites: the cut, and the mech making it, stop dead for a moment.
-            float stop = finisher ? hitStop * 2f : hitStop;
+            // The blade bites: the cut, and the mech making it, stop dead for a moment. What it hit freezes for
+            // as long, from the reaction it plays to the hit.
             if (stop > 0f)
             {
                 _hitStopUntil = Time.time + stop;
