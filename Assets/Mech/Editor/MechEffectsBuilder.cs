@@ -23,6 +23,19 @@ namespace Mech.EditorTools
         static GameObject s_Hit, s_Heavy, s_Fatal, s_Blade;
         static GameObject s_Rifle, s_Sniper, s_Bazooka, s_Jammer;
         static GameObject s_Shotgun, s_Missiles, s_Heal, s_Repair;
+        static GameObject s_Shield, s_ShieldHit, s_ShieldUp, s_Quake;
+        static GameObject s_Arcane, s_Hex;
+
+        /// <summary>A gold burst laid flat under a mech as it evolves. Made by <see cref="Build"/>.</summary>
+        public static GameObject Evolve { get; private set; }
+        /// <summary>A puff of violet light where a minion comes or goes. Made by <see cref="Build"/>.</summary>
+        public static GameObject Summon { get; private set; }
+        /// <summary>Where a sparkling bursts: a violet blast with sparks. Made by <see cref="Build"/>.</summary>
+        public static GameObject SparkBurst { get; private set; }
+
+        /// <summary>The glow of the mages' magic: violet for Magus, a sickly red for Warlock.</summary>
+        public static readonly Color ArcaneViolet = new Color(0.75f, 0.45f, 1f);
+        public static readonly Color HexRed = new Color(1f, 0.3f, 0.45f);
 
         /// <summary>
         /// Makes the materials and the effects that stand on their own. Call it before any mech stands in a
@@ -140,6 +153,78 @@ namespace Mech.EditorTools
                 Flash(root, heal, 0.6f, 0.12f);
                 Bits(root, "Motes", 6, 35f, new Vector2(1.5f, 3f), new Vector2(0.08f, 0.13f), new Vector2(0.5f, 0.8f), heal, -0.2f);
             });
+
+            Color blue = ShieldBlue;
+            s_Shield = Effect("Fx_MuzzleShield", 0.3f, root =>
+            {
+                Flash(root, blue, 0.55f, 0.06f);
+                Ring(root, "Ring", 12, 2.5f, 0.18f, 0.08f, blue);
+            });
+            s_ShieldHit = Effect("Fx_ShieldHit", 0.4f, root =>
+            {
+                // A blue flash and a ring where the shield takes it, and no sparks: the armour was not touched.
+                Flash(root, blue, 0.9f, 0.07f);
+                Ring(root, "Ring", 20, 4f, 0.25f, 0.1f, blue);
+            });
+            s_ShieldUp = Effect("Fx_ShieldUp", 0.8f, root =>
+            {
+                // Laid flat round the mech: a ring of blue that spreads out, and motes that rise.
+                Flash(root, blue, 0.9f, 0.12f);
+                Ring(root, "Ring", 30, 3f, 0.4f, 0.14f, blue);
+                Bits(root, "Motes", 8, 25f, new Vector2(1.5f, 2.5f), new Vector2(0.07f, 0.11f), new Vector2(0.4f, 0.7f), blue, -0.2f);
+            });
+            Color dust = new Color(0.62f, 0.56f, 0.48f, 0.7f), rock = new Color(1f, 0.6f, 0.3f);
+            s_Quake = Effect("Fx_Quake", 1.4f, root =>
+            {
+                // Laid flat on the ground: a hot ring and a ring of dust thrown out along it, rock flung up, a flash.
+                Flash(root, orange, 3f, 0.1f);
+                Ring(root, "Shock", 48, 16f, 0.35f, 0.45f, orange);
+                Ring(root, "DustRing", 32, 9f, 0.8f, 1.1f, dust, s_Smoke);
+                Bits(root, "Rocks", 16, 35f, new Vector2(5f, 10f), new Vector2(0.14f, 0.26f), new Vector2(0.6f, 1f), rock, 2.5f);
+                Puffs(root, "Dust", 10, new Vector2(1f, 3f), new Vector2(1f, 1.6f), new Vector2(0.8f, 1.2f), 0.5f);
+                Light(root, orange, 6f, 10f, 0.12f);
+            });
+
+            Color gold = new Color(1f, 0.8f, 0.3f);
+            Evolve = Effect("Fx_Evolve", 1.6f, root =>
+            {
+                // A gold ring that spreads over the ground, sparks and motes that rise round the growing mech, a flash.
+                Flash(root, gold, 3f, 0.2f);
+                Ring(root, "Ring", 40, 8f, 0.6f, 0.3f, gold);
+                Ring(root, "InnerRing", 24, 3f, 0.9f, 0.18f, Color.white);
+                Bits(root, "Motes", 30, 25f, new Vector2(3f, 7f), new Vector2(0.08f, 0.16f), new Vector2(0.8f, 1.4f), gold, -0.4f);
+                Sparks(root, "Sparks", 30, 40f, new Vector2(8f, 14f), new Vector2(0.04f, 0.08f), new Vector2(0.3f, 0.6f), gold, 0.5f);
+                Light(root, gold, 6f, 12f, 1f);
+            });
+
+            Color violet = ArcaneViolet, hex = HexRed;
+            s_Arcane = Effect("Fx_MuzzleArcane", 0.35f, root =>
+            {
+                Flash(root, violet, 0.5f, 0.06f);
+                Sparks(root, "Motes", 6, 25f, new Vector2(3f, 6f), new Vector2(0.03f, 0.06f), new Vector2(0.15f, 0.3f), violet, 0f);
+            });
+            s_Hex = Effect("Fx_MuzzleHex", 0.5f, root =>
+            {
+                Flash(root, hex, 0.7f, 0.08f);
+                Ring(root, "Ring", 14, 2f, 0.25f, 0.1f, hex);
+                Puffs(root, "Smoke", 3, new Vector2(0.5f, 1f), new Vector2(0.25f, 0.4f), new Vector2(0.4f, 0.6f), 0.3f);
+            });
+            Summon = Effect("Fx_Summon", 1f, root =>
+            {
+                // A ring of violet that spreads over the ground, motes that rise, and a flash.
+                Flash(root, violet, 1.1f, 0.12f);
+                Ring(root, "Ring", 24, 3f, 0.4f, 0.12f, violet);
+                Bits(root, "Motes", 12, 20f, new Vector2(1.5f, 3f), new Vector2(0.06f, 0.1f), new Vector2(0.5f, 0.9f), violet, -0.3f);
+                Light(root, violet, 2.5f, 5f, 0.2f);
+            });
+            SparkBurst = Effect("Fx_SparkBurst", 0.9f, root =>
+            {
+                Flash(root, violet, 2.2f, 0.1f);
+                Ring(root, "Ring", 30, 10f, 0.3f, 0.18f, violet);
+                Sparks(root, "Sparks", 24, 80f, new Vector2(6f, 12f), new Vector2(0.04f, 0.08f), new Vector2(0.2f, 0.45f), violet, 1f);
+                Puffs(root, "Smoke", 5, new Vector2(1f, 2f), new Vector2(0.5f, 0.8f), new Vector2(0.5f, 0.8f), 0.4f);
+                Light(root, violet, 4f, 7f, 0.12f);
+            });
         }
 
         /// <summary>Puts the effects into a battle scene.</summary>
@@ -159,8 +244,45 @@ namespace Mech.EditorTools
                 new MechEffects.GunFlash { weapon = "gun.shotgun", flash = s_Shotgun },
                 new MechEffects.GunFlash { weapon = "gun.missiles", flash = s_Missiles },
                 new MechEffects.GunFlash { weapon = "gun.heal", flash = s_Heal },
+                new MechEffects.GunFlash { weapon = "gun.shield", flash = s_Shield },
+                new MechEffects.GunFlash { weapon = "gun.arcane", flash = s_Arcane },
+                new MechEffects.GunFlash { weapon = "gun.hex", flash = s_Hex },
             };
             effects.repairGlow = s_Repair;
+            effects.shieldHit = s_ShieldHit;
+            effects.shieldGlow = s_ShieldUp;
+            effects.quake = s_Quake;
+        }
+
+        static readonly Color ShieldBlue = new Color(0.45f, 0.75f, 1f);
+
+        /// <summary>
+        /// A shimmering shell of blue motes round a mech, lit while it has a shield. It sits round the middle of
+        /// the body and moves with it.
+        /// </summary>
+        public static void AddShieldShell(GameObject mech, Vector3 middle)
+        {
+            ParticleSystem shell = System(mech.transform, "ShieldShell", s_Glow, loop: true);
+            shell.transform.localPosition = middle;
+            ParticleSystem.MainModule main = shell.main;
+            main.simulationSpace = ParticleSystemSimulationSpace.Local;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.4f, 0.65f);
+            main.startSpeed = 0f;
+            main.startSize = new ParticleSystem.MinMaxCurve(0.16f, 0.26f);
+            main.maxParticles = 400;
+            ParticleSystem.EmissionModule emission = shell.emission;
+            emission.rateOverTime = 260f;
+            ParticleSystem.ShapeModule shape = shell.shape;
+            shape.enabled = true;
+            shape.shapeType = ParticleSystemShapeType.Sphere;
+            shape.radius = 1.35f;
+            shape.radiusThickness = 0f;
+            Fade(shell, Color.white, ShieldBlue);
+            Grow(shell, 0.4f, 1f);
+            var show = mech.AddComponent<MechShieldShell>();
+            show.unit = mech.GetComponent<Damageable>();
+            show.shell = shell.gameObject;
+            shell.gameObject.SetActive(false);
         }
 
         /// <summary>Glowing embers and slow smoke thrown out of an explosion of this radius.</summary>

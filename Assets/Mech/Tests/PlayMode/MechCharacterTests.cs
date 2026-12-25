@@ -13,7 +13,8 @@ namespace Mech.Tests
 {
     /// <summary>
     /// Every character has a weapon only it carries, which sets its way of fighting apart: Vanguard's shotgun,
-    /// Nocturne's missile pod, Seraph's heal gun and Reaper's scythe.
+    /// Nocturne's missile pod, Seraph's heal gun, Reaper's scythe, Ironclad's hammer, Oracle's shield
+    /// projector, and the staffs of the mages Magus and Warlock, which call up minions.
     /// </summary>
     public sealed class MechCharacterTests
     {
@@ -96,7 +97,7 @@ namespace Mech.Tests
         public void EveryCharacter_HasAWeaponOfItsOwn()
         {
             var bodies = _player.GetComponent<MechBody>().bodies;
-            Assert.AreEqual(4, bodies.Length);
+            Assert.AreEqual(8, bodies.Length);
             var owned = bodies.Select(body => MechCharacters.SignatureOf(body.id)).ToArray();
             Assert.AreEqual(owned.Length, owned.Distinct().Count(), "Two characters share a weapon");
             foreach (string id in owned)
@@ -196,7 +197,8 @@ namespace Mech.Tests
 
             yield return Draw("gun.heal");
             Assert.IsTrue(_targeting.Friendly, "The heal gun should lock on to team mates");
-            yield return Face(mate, 15f);
+            // Out of the beam's reach, so it fires bolts.
+            yield return Face(mate, 25f);
             yield return HoldLock();
             Assert.AreSame(mate, _targeting.Current, "Holding the lock with the heal gun should pick the team mate");
 
@@ -204,6 +206,8 @@ namespace Mech.Tests
             yield return Until(() => mate.Health > hurt + 10f, 3f,
                 $"The heal gun never repaired the team mate: {hurt} -> {mate.Health}, {_weapons.Selected.Ammo} left");
             _input.FireHeld = false;
+            Assert.IsNull(_weapons.BeamTarget, "The beam reached a team mate 25 metres away");
+            Assert.Less(_weapons.Selected.Ammo, _weapons.Selected.magazineSize, "Bolts should use the magazine");
             Assert.LessOrEqual(mate.Health, mate.maxHealth);
 
             // Back on an ordinary gun, the lock on the team mate is dropped.
@@ -211,6 +215,91 @@ namespace Mech.Tests
             yield return null;
             Assert.AreNotSame(mate, _targeting.Current, "A gun that hurts kept its lock on a team mate");
             _input.AutoLockHeld = false;
+        }
+
+        /// <summary>The bot, on the player's side and hurt, in the open street by the dummies.</summary>
+        IEnumerator HurtTeamMate(float share)
+        {
+            var mate = _bot.GetComponent<Damageable>();
+            mate.team = _health.team;
+            Vector3 street = Dummy("TargetDummy_Center").transform.position + new Vector3(-5f, 0f, 6f);
+            _bot.GetComponent<MechController>().Teleport(street + Vector3.up * 0.05f, Quaternion.identity);
+            yield return new WaitForSeconds(0.3f);
+            mate.ApplyDamage(new DamageInfo { amount = mate.maxHealth * share, direction = Vector3.forward });
+        }
+
+        [UnityTest]
+        public IEnumerator HealGun_HoldsASteadyBeamOnACloseTeamMate()
+        {
+            yield return HurtTeamMate(0.6f);
+            var mate = _bot.GetComponent<Damageable>();
+            yield return Draw("gun.heal");
+            WeaponSlot gun = _weapons.Selected;
+            Assert.IsNotNull(gun.beam, "The heal gun has no beam");
+            Assert.IsFalse(gun.beam.gameObject.activeSelf, "The beam is lit before it is used");
+            yield return Face(mate, 8f);
+            yield return HoldLock();
+            Assert.AreSame(mate, _targeting.Current);
+
+            int ammo = gun.Ammo;
+            _input.FireHeld = true;
+            yield return null;
+            yield return null;
+            Assert.AreSame(mate, _weapons.BeamTarget, "Firing on a team mate eight metres away should hold a beam");
+            Assert.IsTrue(gun.beam.gameObject.activeInHierarchy, "The beam is not drawn");
+            Assert.Less(Vector3.Distance(gun.beam.GetPosition(gun.beam.positionCount - 1), mate.AimPoint), 0.01f,
+                "The beam does not end on the team mate");
+            Assert.AreEqual(0, UnityEngine.Object.FindObjectsByType<Projectile>().Length, "The beam fired bolts as well");
+
+            float before = mate.Health;
+            yield return new WaitForSeconds(1f);
+            float repaired = mate.Health - before;
+            Assert.That(repaired, Is.InRange(gun.beamHealPerSecond * 0.8f, gun.beamHealPerSecond * 1.25f),
+                "The beam should repair its armour a second, steadily");
+            Assert.AreEqual(ammo, gun.Ammo, "The beam took from the magazine");
+
+            _input.FireHeld = false;
+            yield return null;
+            Assert.IsNull(_weapons.BeamTarget);
+            Assert.IsFalse(gun.beam.gameObject.activeSelf, "The beam stays lit after the trigger is let go");
+
+            // Letting go of the lock drops the beam too, even with the trigger held.
+            _input.FireHeld = true;
+            yield return null;
+            Assert.AreSame(mate, _weapons.BeamTarget);
+            _input.AutoLockHeld = false;
+            yield return null;
+            yield return null;
+            Assert.IsNull(_weapons.BeamTarget, "The beam held on after the lock was let go");
+            _input.FireHeld = false;
+        }
+
+        [UnityTest]
+        public IEnumerator HealBeam_DoesNotGoThroughWalls()
+        {
+            yield return HurtTeamMate(0.6f);
+            var mate = _bot.GetComponent<Damageable>();
+            yield return Draw("gun.heal");
+            yield return Face(mate, 8f);
+            yield return HoldLock();
+            Assert.AreSame(mate, _targeting.Current);
+
+            GameObject wall = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            wall.transform.position = mate.transform.position + new Vector3(0f, 2f, -4f);
+            wall.transform.localScale = new Vector3(6f, 6f, 0.5f);
+            Physics.SyncTransforms();
+            try
+            {
+                _input.FireHeld = true;
+                yield return null;
+                yield return null;
+                Assert.IsNull(_weapons.BeamTarget, "The beam went through a wall");
+            }
+            finally
+            {
+                _input.FireHeld = false;
+                UnityEngine.Object.Destroy(wall);
+            }
         }
 
         [UnityTest]
@@ -256,23 +345,256 @@ namespace Mech.Tests
         }
 
         [UnityTest]
-        public IEnumerator Scythe_LeavesReapersBackWhileInHand()
+        public IEnumerator AWeaponWornOnTheBack_LeavesItWhileInHand()
         {
             var body = _player.GetComponent<MechBody>();
-            body.Apply("body.reaper");
-            WeaponSlot scythe = _kit.FindWeapon("sword.scythe");
-            Assert.IsNotNull(scythe.stowed, "Reaper wears no scythe on its back");
-            Assert.IsTrue(scythe.stowed.transform.IsChildOf(body.Find("body.reaper").root.transform));
+            foreach ((string character, string id) in new[] { ("body.reaper", "sword.scythe"), ("body.ironclad", "sword.hammer") })
+            {
+                body.Apply(character);
+                WeaponSlot weapon = _kit.FindWeapon(id);
+                Assert.IsNotNull(weapon.stowed, $"{character} wears no {id} on its back");
+                Assert.IsTrue(weapon.stowed.transform.IsChildOf(body.Find(character).root.transform));
 
-            yield return Draw("sword.scythe");
-            Assert.IsTrue(scythe.carried.activeInHierarchy, "The scythe is not in the hand");
-            Assert.IsFalse(scythe.stowed.activeSelf, "The scythe is in the hand and on the back at once");
+                yield return Draw(id);
+                Assert.IsTrue(weapon.carried.activeInHierarchy, $"The {id} is not in the hand");
+                Assert.IsFalse(weapon.stowed.activeSelf, $"The {id} is in the hand and on the back at once");
 
-            _input.QueueWeapon(1);
+                _input.QueueWeapon(1);
+                yield return null;
+                yield return null;
+                Assert.AreNotSame(weapon, _weapons.Selected);
+                Assert.IsTrue(weapon.stowed.activeSelf, $"The {id} went back neither to the hand nor the back");
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator Hammer_LastBlowSlamsTheGroundAndKnocksDownAllAround()
+        {
+            Damageable centre = Dummy("TargetDummy_Center");
+            yield return Draw("sword.hammer");
+            Assert.AreEqual(6f, _weapons.Selected.quakeRadius);
+            yield return Face(centre, 3f);
+
+            // An enemy right behind the mech, out of the reach of any ordinary blow.
+            var behind = _bot.GetComponent<Damageable>();
+            _bot.GetComponent<MechController>().Teleport(_player.transform.position - Vector3.forward * 3f + Vector3.up * 0.05f,
+                Quaternion.identity);
+            yield return new WaitForSeconds(0.3f);
+            var down = _bot.GetComponent<Knockdown>();
+
+            for (int blow = 0; blow < 3; blow++)
+            {
+                if (blow == 2) Assert.AreEqual(behind.maxHealth, behind.Health, "An ordinary blow reached behind the mech");
+                _input.QueueMelee();
+                yield return Until(() => _weapons.IsSwinging, 1f, $"Blow {blow + 1} never started");
+                yield return Until(() => !_weapons.IsSwinging, 2f, $"Blow {blow + 1} never finished");
+            }
+
+            Assert.Less(behind.Health, behind.maxHealth, "The slam did not reach the enemy behind the mech");
+            Assert.IsTrue(down.IsDown, "The slam did not knock down the enemy behind the mech");
+            Assert.AreEqual(1, UnityEngine.Object.FindObjectsByType<MechFx>()
+                .Count(fx => fx.name.StartsWith("Fx_Quake")), "The slam left no mark on the ground");
+        }
+
+        [UnityTest]
+        public IEnumerator ShieldGun_ShieldsATeamMateAndTheShieldTakesHitsFirst()
+        {
+            var mate = _bot.GetComponent<Damageable>();
+            mate.team = _health.team;
+            Vector3 street = Dummy("TargetDummy_Center").transform.position + new Vector3(-5f, 0f, 6f);
+            _bot.GetComponent<MechController>().Teleport(street + Vector3.up * 0.05f, Quaternion.identity);
+            yield return new WaitForSeconds(0.3f);
+            var shell = _bot.GetComponent<MechShieldShell>();
+            Assert.IsNotNull(shell, "The mech has no shell to show a shield");
+            Assert.IsFalse(shell.shell.activeSelf);
+
+            yield return Draw("gun.shield");
+            Assert.IsTrue(_targeting.Friendly, "The shield projector should lock on to team mates");
+            yield return Face(mate, 15f);
+            yield return HoldLock();
+            Assert.AreSame(mate, _targeting.Current);
+
+            _input.FireHeld = true;
+            yield return null;
+            _input.FireHeld = false;
+            yield return Until(() => mate.Shield > 0f, 2f, "The bolt never shielded the team mate");
+            Assert.AreEqual(40f, mate.Shield, 0.01f);
+            Assert.AreEqual(mate.maxHealth, mate.Health, "Shielding hurt the team mate");
+            yield return null;
+            Assert.IsTrue(shell.shell.activeSelf, "A shielded mech shows no shell");
+
+            // The shield takes the first 40 of what comes, and only the rest reaches the armour.
+            float taken = 0f, absorbed = 0f;
+            void Watch(DamageInfo info) { taken += info.amount; absorbed += info.absorbed; }
+            mate.Damaged += Watch;
+            try
+            {
+                mate.ApplyDamage(new DamageInfo { amount = 25f, direction = Vector3.forward });
+                Assert.AreEqual(mate.maxHealth, mate.Health, "A hit went through a shield that could hold it");
+                Assert.AreEqual(15f, mate.Shield, 0.01f);
+                mate.ApplyDamage(new DamageInfo { amount = 25f, direction = Vector3.forward });
+                Assert.AreEqual(mate.maxHealth - 10f, mate.Health, 0.01f);
+                Assert.AreEqual(0f, mate.Shield);
+                Assert.AreEqual(40f, absorbed, 0.01f);
+                Assert.AreEqual(10f, taken, 0.01f);
+            }
+            finally
+            {
+                mate.Damaged -= Watch;
+            }
+
+            yield return null;
+            Assert.IsFalse(shell.shell.activeSelf, "The shell stays up after the shield is gone");
+            _input.AutoLockHeld = false;
+        }
+
+        // ---- The mages ----
+
+        /// <summary>Stands the enemy bot out in the street and the player some way in front of it.</summary>
+        IEnumerator FaceTheBotInTheStreet(float distance)
+        {
+            Vector3 street = Dummy("TargetDummy_Center").transform.position + new Vector3(-5f, 0f, 6f);
+            _bot.GetComponent<MechController>().Teleport(street + Vector3.up * 0.05f, Quaternion.Euler(0f, 180f, 0f));
+            yield return Face(_bot.transform, distance);
+        }
+
+        MechMinion[] Mine() => MechMinion.All.Where(minion => minion != null && minion.Owner == _health).ToArray();
+
+        [UnityTest]
+        public IEnumerator Magus_Staff_CallsSparklingsThatRunInAndBurst()
+        {
+            Assert.AreEqual(MechType.Shooter, MechCharacters.TypeOf("body.magus"));
+            yield return FaceTheBotInTheStreet(12f);
+            yield return Draw("gun.arcane");
+            var enemy = _bot.GetComponent<Damageable>();
+            GameObject source = null;
+            void Watch(DamageInfo info) => source = info.source;
+            enemy.Damaged += Watch;
+            try
+            {
+                _input.QueueMelee();
+                yield return null;
+                yield return null;
+                MechMinion[] called = Mine();
+                Assert.AreEqual(3, called.Length, "The staff should call three sparklings");
+                foreach (MechMinion minion in called)
+                {
+                    Assert.AreEqual(_health.team, minion.Body.team, "A sparkling is not on its caller's side");
+                    Assert.AreEqual(MechMinion.Attack.Burst, minion.attack);
+                }
+
+                // Not again until the staff is ready.
+                _input.QueueMelee();
+                yield return null;
+                yield return null;
+                Assert.AreEqual(3, Mine().Length, "The staff called again before it was ready");
+                Assert.Greater(_weapons.Selected.SummonSecondsLeft, 9f);
+
+                yield return Until(() => enemy.Health < enemy.maxHealth, 5f, "No sparkling ever reached the enemy");
+                Assert.AreSame(_player, source, "A sparkling's hit should count as its caller's");
+                yield return Until(() => Mine().Length == 0, 6f, "The sparklings did not burst on the enemy");
+            }
+            finally
+            {
+                enemy.Damaged -= Watch;
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator Warlock_Staff_RaisesThrallsThatShootAndKeepsToItsLimit()
+        {
+            Assert.AreEqual(MechType.Shooter, MechCharacters.TypeOf("body.warlock"));
+            yield return FaceTheBotInTheStreet(12f);
+            yield return Draw("gun.hex");
+            WeaponSlot staff = _weapons.Selected;
+            staff.summonCooldown = 0.3f;
+            var enemy = _bot.GetComponent<Damageable>();
+            GameObject source = null;
+            void Watch(DamageInfo info) => source = info.source;
+            enemy.Damaged += Watch;
+            try
+            {
+                _input.QueueMelee();
+                yield return null;
+                yield return null;
+                MechMinion[] first = Mine();
+                Assert.AreEqual(2, first.Length, "The staff should raise two thralls");
+                Assert.IsTrue(first.All(minion => minion.attack == MechMinion.Attack.Shoot));
+
+                yield return Until(() => enemy.Health < enemy.maxHealth, 5f, "The thralls never shot the enemy");
+                Assert.AreSame(_player, source, "A thrall's shot should count as its caller's");
+                Assert.IsTrue(first.All(minion => minion != null), "A thrall that shoots should not burst");
+
+                // Raising more than the limit sends the oldest away.
+                _input.QueueMelee();
+                yield return null;
+                yield return null;
+                MechMinion[] second = Mine();
+                Assert.AreEqual(2, second.Length, "The staff raised past its limit");
+                Assert.IsFalse(second.Intersect(first.Where(minion => minion != null)).Any(),
+                    "The old thralls should make way for the new");
+
+                // With their caller destroyed, they go too.
+                _health.ApplyDamage(new DamageInfo { amount = 10000f, direction = Vector3.forward });
+                yield return Until(() => Mine().Length == 0, 2f, "The thralls stayed after their caller was destroyed");
+            }
+            finally
+            {
+                enemy.Damaged -= Watch;
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator Minions_FadeInTimeAndLetTheirSidesShotsThrough()
+        {
+            _bot.SetActive(false);
+            yield return Draw("gun.hex");
+            var hud = UnityEngine.Object.FindAnyObjectByType<MechHud>();
+            yield return null;
+            StringAssert.Contains(MechKeys.Label(MechKey.Melee), hud.summonText.text, "The HUD does not say which key calls");
+
+            _input.QueueMelee();
             yield return null;
             yield return null;
-            Assert.AreNotSame(scythe, _weapons.Selected);
-            Assert.IsTrue(scythe.stowed.activeSelf, "The scythe went back neither to the hand nor the back");
+            StringAssert.StartsWith("SUMMON IN", hud.summonText.text);
+            MechMinion[] called = Mine();
+            Assert.AreEqual(2, called.Length);
+
+            // A thrall stood still across the line of fire takes nothing from its own side's shots.
+            MechMinion wall = called[0];
+            wall.enabled = false;
+            Damageable dummy = Dummy("TargetDummy_Center");
+            yield return Face(dummy, 14f);
+            yield return Draw("gun.rifle");
+            Vector3 from = _weapons.muzzle.position, to = dummy.AimPoint;
+            Vector3 middle = Vector3.Lerp(from, to, 0.5f);
+            wall.transform.position = middle - Vector3.up * 0.7f;
+            Physics.SyncTransforms();
+            float dummyBefore = dummy.Health, wallBefore = wall.Body.Health;
+            yield return HoldLock();
+            _input.FireHeld = true;
+            yield return Until(() => dummy.Health < dummyBefore, 3f, "The shots never got past the thrall to the target");
+            _input.FireHeld = false;
+            _input.AutoLockHeld = false;
+            Assert.AreEqual(wallBefore, wall.Body.Health, "Shots hurt a minion of their own side");
+
+            // Past their time they fade.
+            foreach (MechMinion minion in Mine()) minion.lifetime = 0.2f;
+            yield return Until(() => Mine().Length == 0, 2f, "The minions never faded");
+        }
+
+        [UnityTest]
+        public IEnumerator AShield_StacksToItsCapAndRunsOut()
+        {
+            var unit = _bot.GetComponent<Damageable>();
+            for (int i = 0; i < 3; i++) unit.GiveShield(40f, 80f, 0.4f);
+            Assert.AreEqual(80f, unit.Shield, 0.01f, "Shields stacked past their cap");
+            yield return new WaitForSeconds(0.5f);
+            Assert.AreEqual(0f, unit.Shield, "The shield did not run out");
+
+            unit.GiveShield(40f, 80f, 10f);
+            unit.Restore();
+            Assert.AreEqual(0f, unit.Shield, "A mech coming back still had its old shield");
         }
     }
 }

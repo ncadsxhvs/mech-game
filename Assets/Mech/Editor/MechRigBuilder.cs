@@ -50,6 +50,13 @@ namespace Mech.EditorTools
             }
         }
 
+        /// <summary>The weapons worn on a body, by the start of their meshes' names, and the holder each goes in.</summary>
+        static readonly (string mesh, string holder)[] s_Stowed =
+        {
+            ("Reaper_Scythe_", "Stowed_Scythe"),
+            ("Ironclad_Hammer_", "Stowed_Hammer"),
+        };
+
         /// <summary>Every body in the model. The first is the standard one, whose meshes have no prefix.</summary>
         public static readonly Body[] Bodies =
         {
@@ -61,13 +68,21 @@ namespace Mech.EditorTools
                 "An angel. Two feathered wings, a halo behind the helmet and swept shoulders."),
             new Body("Reaper_", "body.reaper", "Reaper",
                 "Death itself. A skull in a hood, bare ribs under a ragged cloak and a scythe across the back."),
+            new Body("Ironclad_", "body.ironclad", "Ironclad",
+                "A walking fort. A great helm, a furnace in the chest and a hammer across the back."),
+            new Body("Oracle_", "body.oracle", "Oracle",
+                "A seer. One great eye under a tall mitre, a lens on the chest and three orbs in a ring behind."),
+            new Body("Magus_", "body.magus", "Magus",
+                "A battle mage. A peaked cowl, a long robe and a ring of runes behind its back."),
+            new Body("Warlock_", "body.warlock", "Warlock",
+                "A dark caster. Curled horns, a ragged coat, chains on the chest and a lantern at the hip."),
         };
 
         /// <param name="weaponHand">
         /// The right forearm. The guns are its children "Rifle", "Sniper", "Bazooka", "Jammer", "Shotgun",
-        /// "MissilePod" and "HealGun". The sword hilts, "Hilt_Long", "Hilt_Short" and "Hilt_Chain", and Reaper's
-        /// "Scythe" are in the fist, under the hand joint of the animator. Reaper's body holds "Stowed_Scythe",
-        /// the scythe on its back.
+        /// "MissilePod", "HealGun", "ShieldGun", "ArcaneStaff" and "HexStaff". The sword hilts, "Hilt_Long", "Hilt_Short" and "Hilt_Chain",
+        /// Reaper's "Scythe" and Ironclad's "Hammer" are in the fist, under the hand joint of the animator.
+        /// Reaper's body holds "Stowed_Scythe" and Ironclad's "Stowed_Hammer", the weapon on its back.
         /// </param>
         /// <remarks>
         /// The chest carries one set of extra parts per mech type, "TypeMark_Melee", "TypeMark_Shooter" and
@@ -147,12 +162,13 @@ namespace Mech.EditorTools
             // the game switches on while the piece is in use: guns by the right forearm, sword hilts in the right
             // fist, the gear of each mech type on the chest.
             var gear = new Dictionary<string, Transform>();
-            foreach (string gun in new[] { "Rifle", "Sniper", "Bazooka", "Jammer", "Shotgun", "MissilePod", "HealGun" })
+            foreach (string gun in new[] { "Rifle", "Sniper", "Bazooka", "Jammer", "Shotgun", "MissilePod", "HealGun", "ShieldGun", "ArcaneStaff", "HexStaff" })
                 gear[gun + "_"] = Pivot(gun, elbowR, Vector3.zero);
             gear["HiltLong_"] = Pivot("Hilt_Long", handR, Vector3.zero);
             gear["HiltShort_"] = Pivot("Hilt_Short", handR, Vector3.zero);
             gear["HiltChain_"] = Pivot("Hilt_Chain", handR, Vector3.zero);
             gear["Scythe_"] = Pivot("Scythe", handR, Vector3.zero);
+            gear["Hammer_"] = Pivot("Hammer", handR, Vector3.zero);
             foreach (string type in new[] { "Melee", "Shooter", "Support" })
                 gear[$"Mark{type}_"] = Pivot($"TypeMark_{type}", chest, Vector3.zero);
 
@@ -193,11 +209,13 @@ namespace Mech.EditorTools
                 foreach (KeyValuePair<string, Transform> piece in gear)
                     if (name.StartsWith(piece.Key)) holder = piece.Value;
 
-                // Reaper's scythe on its back has a holder of its own, put away while the scythe is in the hand.
-                if (holder == null && name.StartsWith("Reaper_Scythe_"))
+                // Reaper's scythe and Ironclad's hammer on their backs have holders of their own, put away while
+                // the weapon is in the hand.
+                foreach ((string mesh, string stowed) in s_Stowed)
                 {
-                    Transform back = holders[body].Find("Stowed_Scythe");
-                    holder = back != null ? back : Pivot("Stowed_Scythe", holders[body], Vector3.zero);
+                    if (holder != null || !name.StartsWith(mesh)) continue;
+                    Transform back = holders[body].Find(stowed);
+                    holder = back != null ? back : Pivot(stowed, holders[body], Vector3.zero);
                 }
 
                 if (holder != null) part.transform.SetParent(holder, true);

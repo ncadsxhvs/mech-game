@@ -906,6 +906,16 @@ namespace Mech
                 if (weapon.Heals)
                     text.Append("\n" + MechText.F("Repairs {0:0} armour on a team mate it hits, and locks on to team mates",
                         weapon.heal));
+                if (weapon.shield > 0f)
+                    text.Append("\n" + MechText.F("Shields a team mate it hits for {0:0}, up to {1:0}, for {2:0} s",
+                        weapon.shield, weapon.shieldCap, weapon.shieldSeconds));
+                if (weapon.Summons)
+                    text.Append("\n" + MechText.F("{0} calls up {1} {2} that fight for {3:0} s, every {4:0} s",
+                        MechKeys.Label(MechKey.Melee), weapon.summonCount, MechText.T(weapon.summon.plural),
+                        weapon.summon.lifetime, weapon.summonCooldown));
+                if (weapon.Heals && weapon.beamRange > 0f)
+                    text.Append("\n" + MechText.F("Within {0:0} m of a locked team mate, a beam repairs {1:0} armour a second",
+                        weapon.beamRange, weapon.beamHealPerSecond));
             }
             else
             {
@@ -922,6 +932,8 @@ namespace Mech
                     text.AppendLine(MechText.T("The last hit hauls its target in"));
                 if (weapon.lifeSteal > 0f)
                     text.AppendLine(MechText.F("Gives back {0:0}% of the armour each hit takes", weapon.lifeSteal * 100f));
+                if (weapon.quakeRadius > 0f)
+                    text.AppendLine(MechText.F("The last hit knocks down everything within {0:0} m", weapon.quakeRadius));
                 text.Append(MechText.F("The damage comes from the mech type, {0}", MechTypes.Label(Choice.Type)));
             }
 

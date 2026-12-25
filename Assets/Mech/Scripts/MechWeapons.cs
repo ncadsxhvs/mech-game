@@ -59,8 +59,33 @@ namespace Mech
         [Tooltip("Armour a shot repairs on a team mate it hits. A gun that heals locks on to team mates and not " +
                  "enemies, and still does its shot damage to an enemy it hits.")]
         public float heal;
+        [Tooltip("Shield a shot puts on a team mate it hits, on top of its armour. A gun that shields locks on to " +
+                 "team mates, as one that heals does.")]
+        public float shield;
+        [Tooltip("Seconds a shield from this gun lasts, unless hits use it up first.")]
+        public float shieldSeconds = 8f;
+        [Tooltip("The most shield this gun can stack on one team mate.")]
+        public float shieldCap;
+        [Tooltip("A gun that heals turns into a steady beam on a locked team mate in sight within this many " +
+                 "metres, for as long as the attack button is held. Zero never does.")]
+        public float beamRange;
+        [Tooltip("Armour the beam repairs each second. It takes nothing from the magazine.")]
+        public float beamHealPerSecond;
+        [Tooltip("Draws the beam. Belongs to the one mech, and is lit only while the beam is on.")]
+        public LineRenderer beam;
         [Tooltip("Heard every time the gun fires.")]
         public AudioClip fireSound;
+        [Tooltip("A staff calls these up beside the mech when the melee button is pressed with it in hand. None " +
+                 "for a gun that calls nothing.")]
+        public MechMinion summon;
+        [Tooltip("How many it calls up at once.")]
+        public int summonCount = 2;
+        [Tooltip("The most of them the mech can have in the fight. Calling more sends the oldest away.")]
+        public int summonLimit = 4;
+        [Tooltip("Seconds before the staff can call again.")]
+        public float summonCooldown = 10f;
+        [Tooltip("Heard when the staff calls.")]
+        public AudioClip summonSound;
 
         [Header("Sword")]
         [Tooltip("How far from the middle of the mech the blade connects.")]
@@ -84,11 +109,16 @@ namespace Mech
         public bool wideSweeps;
         [Tooltip("Part of the armour a hit of this blade takes that the mech wielding it gets back.")]
         [Range(0f, 1f)] public float lifeSteal;
+        [Tooltip("The last hit of the combo slams the ground and hits everything within this many metres of the " +
+                 "mech, all the way round, and knocks it down. Zero for an ordinary last hit.")]
+        public float quakeRadius;
 
         public bool IsEmpty => kind == WeaponKind.None;
         public bool IsGun => kind == WeaponKind.Gun;
-        /// <summary>Locks on to team mates, to repair them.</summary>
+        /// <summary>Repairs team mates.</summary>
         public bool Heals => IsGun && heal > 0f;
+        /// <summary>Helps team mates, by repairing or shielding them, and so locks on to them and not enemies.</summary>
+        public bool Supports => IsGun && (heal > 0f || shield > 0f);
         /// <summary>Swung round the mech in level sweeps, as a chain blade or a scythe is.</summary>
         public bool Sweeps => chain != null || wideSweeps;
 
@@ -98,8 +128,14 @@ namespace Mech
         public float ReloadProgress01 =>
             IsReloading ? 1f - Mathf.Clamp01((reloadEndsAt - Time.time) / reloadTime) : 1f;
 
+        /// <summary>Calls up minions with the melee button.</summary>
+        public bool Summons => IsGun && summon != null && summonCount > 0;
+        /// <summary>Seconds before the staff can call again, zero when it can.</summary>
+        public float SummonSecondsLeft => Mathf.Max(0f, nextSummonAt - Time.time);
+
         internal float reloadEndsAt;
         internal float nextShotAt;
+        internal float nextSummonAt;
     }
 
     /// <summary>
@@ -190,6 +226,8 @@ namespace Mech
         /// <summary>A sword swing began. The number is its place in the combo, from zero.</summary>
         public event Action<int> SwingStarted;
         public event Action<int> MeleeConnected;
+        /// <summary>The staff in hand called up minions.</summary>
+        public event Action Summoned;
 
         float _hitStopUntil;
 
@@ -240,6 +278,7 @@ namespace Mech
         /// </summary>
         public void SetLoadout(WeaponSlot[] loadout, int startingSlot)
         {
+            StopBeam();
             IsSwinging = false;
             IsWhirling = false;
             _nextSwingQueued = false;
@@ -256,6 +295,7 @@ namespace Mech
                     if (slot.carried != null) slot.carried.SetActive(false);
                     if (slot.swingBlade != null) slot.swingBlade.SetActive(false);
                     if (slot.stowed != null) slot.stowed.SetActive(true);
+                    if (slot.beam != null) slot.beam.gameObject.SetActive(false);
                 }
             }
 
@@ -267,6 +307,7 @@ namespace Mech
                 slot.Ammo = slot.magazineSize;
                 slot.reloadEndsAt = 0f;
                 slot.nextShotAt = 0f;
+                slot.nextSummonAt = 0f;
             }
 
             SelectedIndex = -1;
@@ -279,6 +320,7 @@ namespace Mech
         {
             if (_self != null) _self.DamageDealt -= OnDamageDealt;
             CancelSwing();
+            StopBeam();
         }
 
         /// <summary>Cancels any swing in progress and keeps the weapons from being used for a while.</summary>
@@ -304,6 +346,13 @@ namespace Mech
 
         void Update()
         {
+            _beamedThisFrame = false;
+            UpdateWeapons();
+            if (!_beamedThisFrame) StopBeam();
+        }
+
+        void UpdateWeapons()
+        {
             UpdateBlade();
             if (input == null) return;
             UpdateReloads();
@@ -319,7 +368,56 @@ namespace Mech
             WeaponSlot weapon = Selected;
             if (weapon == null) return;
             if (weapon.kind == WeaponKind.Sword) UpdateMelee(attackPressed || input.MeleePressed);
-            else if (weapon.IsGun) UpdateGun(weapon, attackPressed);
+            else if (weapon.IsGun)
+            {
+                if (weapon.Summons && input.MeleePressed) Summon(weapon);
+                UpdateGun(weapon, attackPressed);
+            }
+        }
+
+        /// <summary>How many times its usual size the mech is. A grown mech's blade reaches as far again.</summary>
+        float BodyScale => Mathf.Max(0.01f, transform.localScale.y);
+
+        // ---- Summoning ----
+
+        /// <summary>
+        /// Calls up a staff's minions in a row in front of the mech, if the staff is ready. Past the staff's limit
+        /// the oldest of the mech's minions of that kind go first. Returns whether it called.
+        /// </summary>
+        public bool Summon(WeaponSlot staff)
+        {
+            if (staff == null || !staff.Summons || Time.time < staff.nextSummonAt || IsSwinging) return false;
+            if (_self != null && !_self.IsAlive) return false;
+            staff.nextSummonAt = Time.time + staff.summonCooldown;
+
+            // Make room under the limit, oldest first. The list keeps them in the order they came.
+            var mine = new List<MechMinion>();
+            foreach (MechMinion minion in MechMinion.All)
+                if (minion != null && minion.Owner == _self && minion.Kind == staff.summon.Kind) mine.Add(minion);
+            int over = mine.Count + staff.summonCount - Mathf.Max(staff.summonLimit, staff.summonCount);
+            for (int i = 0; i < over && i < mine.Count; i++) mine[i].Dismiss();
+
+            Vector3 forward = transform.forward;
+            forward.y = 0f;
+            forward = forward.sqrMagnitude > 0.0001f ? forward.normalized : Vector3.forward;
+            Vector3 right = Vector3.Cross(Vector3.up, forward);
+            for (int i = 0; i < staff.summonCount; i++)
+            {
+                float across = (i - (staff.summonCount - 1) * 0.5f) * 1.6f;
+                Vector3 place = transform.position + forward * 2.2f + right * across;
+                // Stand it on what is under that spot, or beside the mech when that is inside a wall.
+                if (Physics.Raycast(place + Vector3.up * 3f, Vector3.down, out RaycastHit ground, 8f,
+                        Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                    place.y = ground.point.y;
+                if (Physics.Linecast(transform.position + Vector3.up, place + Vector3.up, Physics.DefaultRaycastLayers,
+                        QueryTriggerInteraction.Ignore))
+                    place = transform.position + right * across;
+                MechMinion minion = Instantiate(staff.summon, place, Quaternion.LookRotation(forward));
+                minion.Begin(_self);
+            }
+
+            Summoned?.Invoke();
+            return true;
         }
 
         // ---- Loadout ----
@@ -454,6 +552,14 @@ namespace Mech
 
         void UpdateGun(WeaponSlot gun, bool attackPressed)
         {
+            // Close to a locked team mate, a gun that heals holds a steady beam on it instead of firing.
+            Damageable mate = input.FireHeld && !IsSwinging ? BeamTargetFor(gun) : null;
+            if (mate != null)
+            {
+                Beam(gun, mate);
+                return;
+            }
+
             bool trigger = gun.automatic ? input.FireHeld : attackPressed;
             if (!trigger || IsSwinging || gun.IsReloading) return;
             if (Time.time < gun.nextShotAt || gun.projectilePrefab == null) return;
@@ -492,6 +598,9 @@ namespace Mech
                     splashRadius = gun.splashRadius,
                     boostDrain = gun.boostDrain,
                     heal = gun.heal,
+                    shield = gun.shield,
+                    shieldSeconds = gun.shieldSeconds,
+                    shieldCap = gun.shieldCap,
                 }, target);
             }
 
@@ -505,6 +614,99 @@ namespace Mech
             gun.Ammo--;
             if (gun.Ammo <= 0) gun.reloadEndsAt = Time.time + gun.reloadTime;
             ShotFired?.Invoke();
+        }
+
+        // ---- Heal beam ----
+
+        /// <summary>How often the beam repairs, in seconds. Each repair is sent once in an online match.</summary>
+        public const float BeamTick = 0.1f;
+
+        /// <summary>The team mate the heal beam is on, or null when there is no beam.</summary>
+        public Damageable BeamTarget { get; private set; }
+
+        WeaponSlot _beamGun;
+        float _nextBeamTickAt;
+        bool _beamedThisFrame;
+
+        Vector3 MuzzlePosition => muzzle != null ? muzzle.position : transform.position + Vector3.up * 1.2f;
+
+        /// <summary>The locked team mate a gun can hold its heal beam on: alive, in range and in sight.</summary>
+        Damageable BeamTargetFor(WeaponSlot gun)
+        {
+            if (!gun.Heals || gun.beamRange <= 0f || targeting == null || _self == null) return null;
+            Damageable mate = targeting.Current;
+            if (mate == null || mate == _self || !mate.IsAlive || mate.team != _self.team) return null;
+
+            Vector3 from = MuzzlePosition, to = mate.AimPoint;
+            float distance = Vector3.Distance(from, to);
+            if (distance > gun.beamRange) return null;
+            int count = Physics.RaycastNonAlloc(from, (to - from) / Mathf.Max(distance, 0.001f), s_Hits, distance,
+                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < count; i++)
+            {
+                Transform hit = s_Hits[i].collider.transform;
+                if (hit.IsChildOf(transform) || hit.IsChildOf(mate.transform)) continue;
+                if (s_Hits[i].distance < distance - 0.3f) return null;
+            }
+
+            return mate;
+        }
+
+        void Beam(WeaponSlot gun, Damageable mate)
+        {
+            _beamedThisFrame = true;
+            if (BeamTarget != mate || _beamGun != gun)
+            {
+                StopBeam();
+                BeamTarget = mate;
+                _beamGun = gun;
+                _nextBeamTickAt = Time.time;
+                if (gun.beam != null) gun.beam.gameObject.SetActive(true);
+                // Taking hold sounds and kicks like a shot, and gives the mech away as one does.
+                ShotFired?.Invoke();
+            }
+
+            if (Time.time >= _nextBeamTickAt)
+            {
+                mate.Heal(gun.beamHealPerSecond * BeamTick);
+                _nextBeamTickAt = Time.time + BeamTick;
+            }
+
+            if (controller != null) controller.Face(mate.AimPoint - transform.position, 0.35f);
+        }
+
+        void StopBeam()
+        {
+            if (_beamGun != null && _beamGun.beam != null) _beamGun.beam.gameObject.SetActive(false);
+            BeamTarget = null;
+            _beamGun = null;
+        }
+
+        /// <summary>After the arm has moved, so the beam leaves from where the muzzle is this frame.</summary>
+        void LateUpdate()
+        {
+            if (BeamTarget == null || _beamGun == null || _beamGun.beam == null) return;
+            LineRenderer line = _beamGun.beam;
+            Vector3 from = MuzzlePosition, to = BeamTarget.AimPoint;
+            Vector3 along = to - from;
+            Vector3 side = Vector3.Cross(along, Vector3.up);
+            if (side.sqrMagnitude < 0.0001f) side = Vector3.right;
+            side.Normalize();
+            Vector3 up = Vector3.Cross(side, along.normalized);
+
+            // A ripple runs down the beam toward the team mate, still at both ends.
+            int points = line.positionCount;
+            float time = Time.time;
+            for (int i = 0; i < points; i++)
+            {
+                float t = i / (points - 1f);
+                float swell = Mathf.Sin(t * Mathf.PI) * 0.14f;
+                Vector3 ripple = side * (Mathf.Sin(t * 14f - time * 22f) * swell) +
+                                 up * (Mathf.Cos(t * 11f - time * 17f) * swell * 0.6f);
+                line.SetPosition(i, from + along * t + ripple);
+            }
+
+            line.widthMultiplier = 1f + 0.18f * Mathf.Sin(time * 26f);
         }
 
         /// <summary>The first thing under the crosshair, or a point far along the view direction.</summary>
@@ -587,7 +789,7 @@ namespace Mech
             {
                 Vector3 toTarget = ToTarget(target);
                 controller.Face(toTarget, hitDelay + followThrough + 0.2f);
-                if (dashSeconds > 0f && toTarget.magnitude > Selected.lungeStopDistance)
+                if (dashSeconds > 0f && toTarget.magnitude > Selected.lungeStopDistance * BodyScale)
                 {
                     IsMeleeDashing = true;
                     _dashTarget = target;
@@ -614,7 +816,7 @@ namespace Mech
             float timeLeft = _dashEndsAt - Time.time;
             bool chasing = timeLeft > 0f && controller != null && _dashTarget != null && _dashTarget.CanBeTargeted;
             Vector3 toTarget = chasing ? ToTarget(_dashTarget) : Vector3.zero;
-            float remaining = toTarget.magnitude - Selected.lungeStopDistance;
+            float remaining = toTarget.magnitude - Selected.lungeStopDistance * BodyScale;
 
             if (!chasing || remaining <= 0.02f)
             {
@@ -640,14 +842,25 @@ namespace Mech
         void ResolveHit()
         {
             // Everything within the sword's reach of the mech's middle, inside the arc in front of it.
-            Vector3 centre = transform.position + Vector3.up * 1f;
-            int count = Physics.OverlapSphereNonAlloc(centre, Selected.reach, _overlaps,
+            Vector3 centre = transform.position + Vector3.up * BodyScale;
+            int count = Physics.OverlapSphereNonAlloc(centre, Selected.reach * BodyScale, _overlaps,
                 Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
 
             WeaponSlot sword = Selected;
             float damage = comboDamage[Mathf.Min(ComboIndex, comboDamage.Length - 1)] * sword.damageScale;
             bool finisher = ComboIndex >= comboDamage.Length - 1;
             float arc = sword.arcDegrees > 0f ? sword.arcDegrees : meleeArcDegrees;
+            // A hammer's last blow slams the ground: everything round the mech is hit, and knocked down.
+            bool quake = finisher && sword.quakeRadius > 0f;
+            if (quake)
+            {
+                arc = 180f;
+                count = Physics.OverlapSphereNonAlloc(centre, sword.quakeRadius, _overlaps,
+                    Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+                Vector3 ground = transform.position + transform.forward * Mathf.Min(sword.reach * 0.5f, 2f);
+                MechEffects.Quake(ground);
+                if (cameraRig != null) cameraRig.Shake(0.6f, 0.35f);
+            }
             bool pulls = finisher && sword.finisherPull > 0f;
             float stop = finisher ? hitStop * 2f : hitStop;
             LandingStop = stop;
@@ -671,14 +884,20 @@ namespace Mech
                 Vector3 back = transform.position - damageable.transform.position;
                 back.y = 0f;
                 bool hauled = pulls && back.sqrMagnitude > 0.0001f;
+                // The quake throws everything out from the mech, whichever way it stands.
+                Vector3 away = -back;
+                Vector3 direction = hauled ? back.normalized
+                    : quake && away.sqrMagnitude > 0.0001f ? away.normalized
+                    : transform.forward;
 
                 damageable.ApplyDamage(new DamageInfo
                 {
                     amount = damage,
                     point = point,
-                    direction = hauled ? back.normalized : transform.forward,
+                    direction = direction,
                     knockback = hauled ? sword.finisherPull : finisher ? meleeKnockback * 2f : meleeKnockback,
                     melee = true,
+                    knocksDown = quake,
                     source = gameObject,
                 });
             }

@@ -14,11 +14,16 @@ namespace Mech
         {
             switch (bodyId)
             {
-                case "body.reaper": return MechType.Melee;
-                case "body.seraph": return MechType.Support;
-                // Vanguard is the prototype's all-rounder, and Nocturne the shooter proper.
+                case "body.reaper":
+                case "body.ironclad": return MechType.Melee;
+                case "body.seraph":
+                case "body.oracle": return MechType.Support;
+                // Vanguard is the prototype's all-rounder, Nocturne the shooter proper, and the two mages
+                // fight from range too, with their minions in front of them.
                 case "body.vanguard":
                 case "body.nocturne":
+                case "body.magus":
+                case "body.warlock":
                 default: return MechType.Shooter;
             }
         }
@@ -30,6 +35,10 @@ namespace Mech
             ("body.nocturne", "gun.missiles"),
             ("body.seraph", "gun.heal"),
             ("body.reaper", "sword.scythe"),
+            ("body.ironclad", "sword.hammer"),
+            ("body.oracle", "gun.shield"),
+            ("body.magus", "gun.arcane"),
+            ("body.warlock", "gun.hex"),
         };
 
         /// <summary>The id of the weapon only this character carries, always in the first slot. Null for a body nobody knows.</summary>
@@ -64,6 +73,10 @@ namespace Mech
             "body.nocturne" => "Hunter from mid range: lock on from cover and let the missile swarm chase them down.",
             "body.seraph" => "Medic: lock on to team mates with the heal gun and keep the front line standing.",
             "body.reaper" => "Duellist: dash into a crowd, reap everything around you and drink back your armour.",
+            "body.ironclad" => "Breaker: wade into a group and end the combo with a slam that floors them all.",
+            "body.oracle" => "Guardian: shield the team mate about to take the hit, before it lands.",
+            "body.magus" => "Swarm caster: send sparklings to burst on a group, finish it with homing bolts.",
+            "body.warlock" => "Summoner: raise thralls to hold a lane and hex the enemy from behind them.",
             _ => "",
         };
 

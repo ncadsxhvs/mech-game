@@ -297,7 +297,7 @@ namespace Mech
                 return true;
             }
 
-            if (attackerSeat == _mySeat) SendHit(HitMessage, victimSeat, attackerSeat, info, 0f, false);
+            if (attackerSeat == _mySeat) SendHit(HitMessage, victimSeat, attackerSeat, info, 0f, false, 0f);
             return true;
         }
 
@@ -306,14 +306,18 @@ namespace Mech
         {
             Damageable victim = MechAt(victimSeat);
             if (victim == null || !victim.IsAlive) return;
+            // The host's own count of the victim's shield is the one that holds.
+            info.absorbed = 0f;
+            victim.Absorb(ref info);
             info.amount = Mathf.Clamp(info.amount, 0f, victim.Health);
             float left = victim.Health - info.amount;
             info.source = attackerSeat >= 0 ? MechAt(attackerSeat)?.gameObject : info.source;
-            SendHit(HitMessage, victimSeat, attackerSeat, info, left, true);
-            victim.ApplyDecided(info, left);
+            SendHit(HitMessage, victimSeat, attackerSeat, info, left, true, victim.Shield);
+            victim.ApplyDecided(info, left, victim.Shield);
         }
 
-        void SendHit(string message, int victimSeat, int attackerSeat, DamageInfo info, float left, bool toAll)
+        void SendHit(string message, int victimSeat, int attackerSeat, DamageInfo info, float left, bool toAll,
+            float shieldLeft)
         {
             int battle = _room.battle;
             void Write(FastBufferWriter writer)
@@ -334,6 +338,8 @@ namespace Mech
                 writer.WriteValueSafe(info.boostDrain);
                 writer.WriteValueSafe((sbyte)info.matchup);
                 writer.WriteValueSafe(left);
+                writer.WriteValueSafe(info.absorbed);
+                writer.WriteValueSafe(shieldLeft);
             }
 
             if (toAll) _net.SendToClients(message, Write);
@@ -354,6 +360,8 @@ namespace Mech
             reader.ReadValueSafe(out info.boostDrain);
             reader.ReadValueSafe(out sbyte matchup);
             reader.ReadValueSafe(out float left);
+            reader.ReadValueSafe(out info.absorbed);
+            reader.ReadValueSafe(out float shieldLeft);
             if (battle != _room.battle) return;
             info.melee = (flags & 1) != 0;
             info.knocksDown = (flags & 2) != 0;
@@ -375,7 +383,7 @@ namespace Mech
 
             if (sender != NetworkManager.ServerClientId) return;
             info.source = attackerSeat >= 0 ? MechAt(attackerSeat)?.gameObject : null;
-            victim.ApplyDecided(info, left);
+            victim.ApplyDecided(info, left, shieldLeft);
         }
 
         // ---- Repairs, returns and the end ----

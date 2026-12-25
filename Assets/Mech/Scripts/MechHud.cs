@@ -46,6 +46,10 @@ namespace Mech
         public TMP_Text ammoText;
         [Tooltip("The name of the weapon in use, beside its ammo.")]
         public TMP_Text weaponName;
+        [Tooltip("For a staff: whether it can call its minions, and on which key, or how long until it can.")]
+        public TMP_Text summonText;
+        public Color summonReadyColor = new Color(0.75f, 0.6f, 1f);
+        public Color summonWaitColor = new Color(0.6f, 0.6f, 0.65f);
         public RectTransform reloadFill;
         [Tooltip("One box per weapon slot, in slot order.")]
         public Image[] weaponSlotBoxes;
@@ -80,6 +84,13 @@ namespace Mech
         public MechTypeKit typeKit;
         [Tooltip("Name of the player's own type.")]
         public TMP_Text typeText;
+        [Tooltip("The pilot's kills toward evolving, or that the mech has evolved.")]
+        public MechEvolution evolution;
+        public TMP_Text evolveText;
+        [Tooltip("Shown large for a moment when the mech evolves.")]
+        public TMP_Text evolveBanner;
+        public float evolveBannerSeconds = 2f;
+        public Color evolveColor = new Color(1f, 0.82f, 0.3f);
         [Tooltip("Type of the locked target and what it does to the player's damage.")]
         public TMP_Text targetTypeText;
         [Tooltip("Dark backing of the target type text, hidden for targets without a type.")]
@@ -171,7 +182,43 @@ namespace Mech
             UpdateItems();
             UpdateLock();
             UpdateFlash();
+            UpdateEvolution();
             _stale = false;
+        }
+
+        int _shownKills = int.MinValue;
+        bool _shownEvolved;
+        float _bannerUntil;
+
+        /// <summary>Under the type: kills toward evolving, then that the mech has evolved, with a banner as it does.</summary>
+        void UpdateEvolution()
+        {
+            if (evolution == null) return;
+            if (evolveBanner != null)
+            {
+                bool show = Time.time < _bannerUntil;
+                if (evolveBanner.gameObject.activeSelf != show) evolveBanner.gameObject.SetActive(show);
+                if (show)
+                {
+                    float left = (_bannerUntil - Time.time) / evolveBannerSeconds;
+                    float swell = 1f + 0.25f * Mathf.Pow(left, 6f);
+                    evolveBanner.transform.localScale = Vector3.one * swell;
+                    evolveBanner.alpha = Mathf.Clamp01(left * 4f);
+                }
+            }
+
+            if (evolveText == null) return;
+            if (!_stale && evolution.Kills == _shownKills && evolution.Evolved == _shownEvolved) return;
+            if (evolution.Evolved && !_shownEvolved && _shownKills != int.MinValue)
+                _bannerUntil = Time.time + evolveBannerSeconds;
+            _shownKills = evolution.Kills;
+            _shownEvolved = evolution.Evolved;
+            if (evolveBanner != null)
+                evolveBanner.text = MechText.F("EVOLVED  +{0:0}%", evolution.powerBonus * 100f);
+            evolveText.text = evolution.Evolved
+                ? MechText.F("EVOLVED  +{0:0}%", evolution.powerBonus * 100f)
+                : MechText.F("EVOLVE  {0} / {1}", evolution.Kills, evolution.killsToEvolve);
+            evolveText.color = evolution.Evolved ? evolveColor : new Color(1f, 1f, 1f, 0.6f);
         }
 
         /// <summary>The item box: what is carried, how many are left, the cooldown draining off it, and whether it is in effect.</summary>
@@ -311,6 +358,8 @@ namespace Mech
                     weaponName.text = weapon != null && !weapon.IsEmpty ? MechText.T(weapon.name).ToUpperInvariant() : string.Empty;
             }
 
+            ShowSummon(weapon, weaponChanged);
+
             if (ammoText == null) return;
             if (!weaponChanged && (!gun || (_shownAmmo == weapon.Ammo && _shownReloading == weapon.IsReloading)))
                 return;
@@ -324,6 +373,28 @@ namespace Mech
             _shownAmmo = weapon.Ammo;
             _shownReloading = weapon.IsReloading;
             ammoText.text = _shownReloading ? MechText.T("RELOAD") : $"{_shownAmmo} / {weapon.magazineSize}";
+        }
+
+        int _shownSummon = int.MinValue;
+
+        /// <summary>Under a staff, says when it can call again, or which key calls when it can. Empty otherwise.</summary>
+        void ShowSummon(WeaponSlot weapon, bool weaponChanged)
+        {
+            if (summonText == null) return;
+            int left = weapon != null && weapon.Summons ? Mathf.CeilToInt(weapon.SummonSecondsLeft) : -1;
+            if (left == _shownSummon && !weaponChanged) return;
+            _shownSummon = left;
+            if (left < 0) summonText.text = string.Empty;
+            else if (left == 0)
+            {
+                summonText.text = MechText.F("{0}  SUMMON", MechKeys.Label(MechKey.Melee));
+                summonText.color = summonReadyColor;
+            }
+            else
+            {
+                summonText.text = MechText.F("SUMMON IN {0}s", left);
+                summonText.color = summonWaitColor;
+            }
         }
 
         /// <summary>Highlights the box of the selected weapon and dims the empty slots.</summary>

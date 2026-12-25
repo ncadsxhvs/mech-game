@@ -101,7 +101,7 @@ namespace Mech.Tests
             CollectionAssert.AreEqual(
                 new[] { "gun.shotgun", "sword.long", "sword.short", "gun.sniper", "gun.bazooka" }, SlotIds());
 
-            Assert.AreEqual(4, _lobby.bodyButtons.Length);
+            Assert.AreEqual(8, _lobby.bodyButtons.Length);
             Assert.AreEqual(4, _lobby.skinButtons.Length);
             Assert.AreEqual(3, _lobby.specialButtons.Length);
             Assert.AreEqual(3, _lobby.itemButtons.Length);
@@ -147,7 +147,7 @@ namespace Mech.Tests
         public IEnumerator ClickingACharacter_GivesTheMechOnShowItsType()
         {
             // Each character's button says which type comes with it.
-            string[] types = { "SHOOTER", "SHOOTER", "SUPPORT", "MELEE" };
+            string[] types = { "SHOOTER", "SHOOTER", "SUPPORT", "MELEE", "MELEE", "SUPPORT", "SHOOTER", "SHOOTER" };
             for (int i = 0; i < types.Length; i++)
                 Assert.AreEqual(types[i], _lobby.bodyButtons[i].transform.Find("Type").GetComponent<TMP_Text>().text,
                     _lobby.body.bodies[i].name);
@@ -194,7 +194,7 @@ namespace Mech.Tests
         [UnityTest]
         public IEnumerator ClickingABody_SwapsTheMechsShapeAndKeepsItsSkin()
         {
-            Assert.AreEqual(4, _lobby.bodyButtons.Length);
+            Assert.AreEqual(8, _lobby.bodyButtons.Length);
             Assert.AreEqual("body.vanguard", _lobby.body.Current);
             Assert.AreEqual(_lobby.selectedColor, _lobby.bodyButtons[0].image.color);
 
@@ -288,7 +288,8 @@ namespace Mech.Tests
         [UnityTest]
         public IEnumerator EveryCharacter_CarriesItsOwnWeaponAndNoOneElses()
         {
-            string[] own = { "gun.shotgun", "gun.missiles", "gun.heal", "sword.scythe" };
+            string[] own = { "gun.shotgun", "gun.missiles", "gun.heal", "sword.scythe", "sword.hammer", "gun.shield",
+                "gun.arcane", "gun.hex" };
             for (int i = 0; i < own.Length; i++)
             {
                 Click(_lobby.bodyButtons[i]);
@@ -665,11 +666,13 @@ namespace Mech.Tests
                 Assert.AreEqual(Team.Red, bot.team, bot.name);
             }
 
-            // No two mechs of a team stand on the same spot.
+            // No two mechs start on the same spot. Where they start, and not where they are: the bots are already
+            // on the move, and a slow first frame can carry one a long way toward the pilot.
             Damageable[] everyone = match.blueBots.Concat(match.redBots).Append(match.player).ToArray();
+            Vector3 Start(Damageable mech) => mech.GetComponent<MechRespawn>().SpawnPosition;
             for (int a = 0; a < everyone.Length; a++)
                 for (int b = a + 1; b < everyone.Length; b++)
-                    Assert.Greater(Vector3.Distance(everyone[a].transform.position, everyone[b].transform.position), 2f,
+                    Assert.Greater(Vector3.Distance(Start(everyone[a]), Start(everyone[b])), 2f,
                         $"{everyone[a].name} and {everyone[b].name} start on top of each other");
 
             var teamHud = UnityEngine.Object.FindAnyObjectByType<TeamHud>();

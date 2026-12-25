@@ -23,6 +23,8 @@ namespace Mech
         public bool special;
         /// <summary>Armour the shot repairs on a team mate of whoever fired it. Zero for a shot that only hurts.</summary>
         public float heal;
+        /// <summary>Shield the shot puts on a team mate of whoever fired it, for so many seconds, up to a cap.</summary>
+        public float shield, shieldSeconds, shieldCap;
     }
 
     /// <summary>
@@ -36,6 +38,7 @@ namespace Mech
         public GameObject impactEffect;
 
         GameObject _owner;
+        Team? _ownerTeam;
         Damageable _target;
         Vector3 _direction;
         ShotStats _stats;
@@ -49,6 +52,7 @@ namespace Mech
         public void Launch(GameObject owner, Vector3 direction, ShotStats stats, Damageable target)
         {
             _owner = owner;
+            _ownerTeam = owner != null && owner.TryGetComponent(out Damageable shooter) ? shooter.team : (Team?)null;
             _direction = direction.normalized;
             _stats = stats;
             _remainingRange = stats.range;
@@ -107,11 +111,12 @@ namespace Mech
 
         void Strike(Damageable struck, Vector3 point)
         {
-            // A shot that heals mends a team mate instead of hurting it.
-            if (_stats.heal > 0f && _owner != null && _owner.TryGetComponent(out Damageable shooter) &&
-                shooter.team == struck.team)
+            // A shot that heals or shields helps a team mate instead of hurting it.
+            if ((_stats.heal > 0f || _stats.shield > 0f) && _owner != null &&
+                _owner.TryGetComponent(out Damageable shooter) && shooter.team == struck.team)
             {
-                struck.Heal(_stats.heal);
+                if (_stats.heal > 0f) struck.Heal(_stats.heal);
+                if (_stats.shield > 0f) struck.GiveShield(_stats.shield, _stats.shieldCap, _stats.shieldSeconds);
                 return;
             }
 
@@ -166,6 +171,9 @@ namespace Mech
             {
                 RaycastHit hit = s_Hits[i];
                 if (_owner != null && hit.collider.transform.IsChildOf(_owner.transform)) continue;
+                // Shots fly through the minions of their own side, which would otherwise soak them up.
+                if (_ownerTeam.HasValue && hit.collider.TryGetComponent(out MechMinion minion) &&
+                    minion.Body.team == _ownerTeam.Value) continue;
                 if (found && hit.distance >= nearest.distance) continue;
                 nearest = hit;
                 found = true;

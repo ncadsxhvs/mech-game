@@ -31,6 +31,12 @@ namespace Mech
 
         [Tooltip("Rises off a unit as it is repaired.")]
         public GameObject repairGlow;
+        [Tooltip("Where a shield takes a hit: a blue flash and a ring, in place of the sparks of a hit on armour.")]
+        public GameObject shieldHit;
+        [Tooltip("Rises off a unit as a shield is put on it.")]
+        public GameObject shieldGlow;
+        [Tooltip("The ground slam of a hammer's last blow: a ring of dust and rock thrown out along the ground.")]
+        public GameObject quake;
 
         [Header("Guns")]
         public GunFlash[] gunFlashes;
@@ -47,6 +53,7 @@ namespace Mech
             s_Active = this;
             Damageable.AnyDamaged += OnDamaged;
             Damageable.AnyRepaired += OnRepaired;
+            Damageable.AnyShielded += OnShielded;
         }
 
         void OnDisable()
@@ -54,6 +61,19 @@ namespace Mech
             if (s_Active == this) s_Active = null;
             Damageable.AnyDamaged -= OnDamaged;
             Damageable.AnyRepaired -= OnRepaired;
+            Damageable.AnyShielded -= OnShielded;
+        }
+
+        /// <summary>Slams the ground at a point. Does nothing in a scene without effects.</summary>
+        public static void Quake(Vector3 point)
+        {
+            if (s_Active == null || s_Active.quake == null) return;
+            Instantiate(s_Active.quake, point, Quaternion.LookRotation(Vector3.up));
+        }
+
+        void OnShielded(Damageable unit, float amount)
+        {
+            if (shieldGlow != null) Instantiate(shieldGlow, unit.AimPoint, Quaternion.LookRotation(Vector3.up));
         }
 
         /// <summary>Flashes the muzzle of the gun that just fired. Does nothing in a scene without effects.</summary>
@@ -85,7 +105,9 @@ namespace Mech
             Vector3 back = info.direction.sqrMagnitude > 0.0001f ? -info.direction.normalized : Vector3.up;
             Quaternion facing = Quaternion.LookRotation(back);
 
-            GameObject burst = info.grade switch
+            // What a shield takes flashes blue; only what gets through to the armour sparks.
+            if (info.absorbed > 0f && shieldHit != null) Instantiate(shieldHit, point, facing);
+            GameObject burst = info.amount <= 0f ? null : info.grade switch
             {
                 DamageGrade.Heavy => heavySparks,
                 DamageGrade.Fatal => fatalBurst,

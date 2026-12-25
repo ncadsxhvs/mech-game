@@ -212,7 +212,7 @@ namespace Mech
         /// Locks on to team mates while the weapon in hand repairs them, and to enemies otherwise. Changing to
         /// the other kind of weapon drops a lock of the wrong side.
         /// </summary>
-        public bool Friendly => _weapons != null && _weapons.Selected != null && _weapons.Selected.Heals;
+        public bool Friendly => _weapons != null && _weapons.Selected != null && _weapons.Selected.Supports;
 
         bool IsWanted(Damageable candidate) => _self == null || (candidate.team == _self.team) == Friendly;
 
