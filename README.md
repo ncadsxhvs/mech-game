@@ -106,6 +106,45 @@ The game has private rooms for up to three against three, and the Web build on U
 Rooms run on Unity Gaming Services: anonymous sign-in with Unity Authentication, and Unity Relay to carry the traffic over WebSockets.
 There is no game server to run; the game of the player who made the room hosts the match.
 
+### Testing online play on one Windows PC
+
+`Tools/test-online-windows.bat` opens two copies of the game side by side, so you can make a room in one and join it from the other.
+Double-click it, or run it from a terminal to pass options.
+The PC needs to be online, because rooms always go through Unity Relay.
+
+It runs one of two builds:
+
+- **The Windows build** (used when it exists): in the editor choose **Mech > Build Windows Player**, which writes `Builds/Windows/AimlessMech.exe`.
+  This needs the Windows Build Support module, added in Unity Hub.
+  The two copies open as windows named HOST and GUEST, and their logs go to `%TEMP%\AimlessMechTest`.
+- **The Web build**: choose **Mech > Build Web Player**, which writes `Builds/Web`.
+  The script serves it itself, so Python is not needed, and opens it in two Chrome or Edge windows on `http://localhost:8000` and `http://localhost:8001`.
+  Each window has a profile of its own, so they keep separate settings and pilot names, and neither slows down when it is not in front.
+  Close both windows, or press Ctrl+C in the terminal, to stop the server.
+
+Then:
+
+1. In the left window click **PLAY ONLINE**, then **CREATE ROOM**, and note the six letter code.
+2. In the right window click **PLAY ONLINE**, type the code and click **JOIN**.
+3. In the left window set up the room and click **LAUNCH**.
+
+The mouse is captured in battle; press **Esc** to free it before clicking the other window.
+
+Options, for example `Tools\test-online-windows.bat -Mode web -Port 8100`:
+
+| Option | What it does |
+|---|---|
+| `-Mode exe` or `-Mode web` | Picks the build instead of preferring the Windows one |
+| `-Exe <path>` | A Windows build somewhere else |
+| `-WebBuild <folder>` | A Web build somewhere else |
+| `-Port <number>` | The first of the two ports of the web server, 8000 by default |
+| `-Browser <path>` | Another Chromium browser |
+
+A copy of the game also takes these on its own command line, as the script uses them:
+
+- `-pilot NAME` gives it a pilot name for that run, without saving it.
+- Unity's `-screen-fullscreen 0 -screen-width W -screen-height H` open it in a window of that size, whatever the settings screen says.
+
 ### Unity Gaming Services setup
 
 The project is already linked to a Unity Cloud project, and Relay worked in testing.

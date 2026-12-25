@@ -170,10 +170,11 @@ namespace Mech.Tests
             }
 
             // The block-built guns are gone: the only plain shapes left by the hand are the beams of the swords,
-            // the stub at a carried hilt and the full beam with its tip.
+            // the stub at a carried hilt and the full beam with its tip, and the chain blade's own modelled blade
+            // docked on its hilt.
             Transform hand = _weapons.slots[0].carried.transform.parent;
             foreach (MeshFilter plain in hand.GetComponentsInChildren<MeshFilter>(true))
-                Assert.Contains(plain.name, new[] { "Stub", "Beam", "Tip" }, $"{plain.name} is still built from a primitive");
+                Assert.Contains(plain.name, new[] { "Stub", "Beam", "Tip", "Docked" }, $"{plain.name} is still built from a primitive");
 
             for (int slot = 0; slot < _weapons.slots.Length; slot++)
             {

@@ -42,11 +42,22 @@ namespace Mech
         /// </summary>
         public static string LastMessage { get; set; }
 
-        /// <summary>The pilot's name in rooms. Kept between runs.</summary>
+        /// <summary>
+        /// The name given with <c>-pilot</c> on the command line, which holds for this run only until the pilot
+        /// types another. Two copies of the game on one machine share their saved name, so a test setup names
+        /// each copy this way.
+        /// </summary>
+        static string s_NameForThisRun = CleanName(MechCommandLine.Value("-pilot"));
+
+        /// <summary>Reads the command line again, as a test that changes it needs.</summary>
+        public static void ReadNameFromCommandLine() => s_NameForThisRun = CleanName(MechCommandLine.Value("-pilot"));
+
+        /// <summary>The pilot's name in rooms. Kept between runs, unless one was given for this run.</summary>
         public static string PilotName
         {
             get
             {
+                if (!string.IsNullOrEmpty(s_NameForThisRun)) return s_NameForThisRun;
                 string name = CleanName(PlayerPrefs.GetString(NameKey, string.Empty));
                 if (name.Length > 0) return name;
                 // A pilot who never gave a name gets one, and keeps it.
@@ -56,6 +67,7 @@ namespace Mech
             }
             set
             {
+                s_NameForThisRun = null;
                 PlayerPrefs.SetString(NameKey, CleanName(value));
                 PlayerPrefs.Save();
             }

@@ -169,9 +169,11 @@ namespace Mech.EditorTools
 
         Palette BuildPalette() => new Palette
         {
-            ground = Textured("Basin_Ground", GroundTexture(), 0.1f),
-            rock = Textured("Basin_Rock", StrataTexture(), 0.14f),
-            rockTop = Lit("Basin_RockTop", new Color(0.36f, 0.27f, 0.24f), 0.1f),
+            // A finer layer of gravel and cracked stone over the ground and rock. The ground's texture
+            // coordinates run a unit in nine metres, the rock's in six.
+            ground = Detailed(Textured("Basin_Ground", GroundTexture(), 0.1f), MechTerrainDetail.Kind.Gravel, 9f, 1.4f),
+            rock = Detailed(Textured("Basin_Rock", StrataTexture(), 0.14f), MechTerrainDetail.Kind.Rock, 6f, 2f),
+            rockTop = Detailed(Lit("Basin_RockTop", new Color(0.36f, 0.27f, 0.24f), 0.1f), MechTerrainDetail.Kind.Rock, 6f, 2.5f),
             steel = Lit("Basin_Steel", new Color(0.42f, 0.44f, 0.47f), 0.45f),
             rust = Lit("Basin_Rust", new Color(0.52f, 0.28f, 0.16f), 0.2f),
             hazard = Lit("Basin_Hazard", new Color(0.95f, 0.68f, 0.1f), 0.3f),
@@ -179,6 +181,13 @@ namespace Mech.EditorTools
             pad = Lit("Basin_Pad", new Color(0.3f, 0.31f, 0.33f), 0.35f),
             padRing = Create.Create("Basin_PadRing", "Universal Render Pipeline/Unlit", new Color(0.62f, 0.56f, 0.46f)),
         };
+
+        static Material Detailed(Material m, MechTerrainDetail.Kind kind, float metresPerUv, float tile)
+        {
+            MechTerrainDetail.Apply(m, kind, new Vector2(metresPerUv, metresPerUv), tile);
+            EditorUtility.SetDirty(m);
+            return m;
+        }
 
         static Material Textured(string name, Texture2D map, float smoothness) =>
             Create.Create(name, "Universal Render Pipeline/Lit", Color.white, m =>

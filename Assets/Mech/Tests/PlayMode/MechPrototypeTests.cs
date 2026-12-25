@@ -804,6 +804,31 @@ namespace Mech.Tests
         }
 
         [UnityTest]
+        public IEnumerator Hit_KnocksTheBodyBackAndItSpringsUpright()
+        {
+            var animator = _player.GetComponent<MechRigAnimator>();
+            yield return new WaitForSeconds(0.5f);
+            Quaternion rest = animator.chest.localRotation;
+
+            // A hard hit from in front, travelling backward through the mech.
+            _player.GetComponent<Damageable>().ApplyDamage(new DamageInfo
+            {
+                amount = 20f,
+                direction = -_player.forward,
+                point = _player.position + Vector3.up,
+            });
+            yield return null;
+            yield return null;
+            Quaternion knocked = animator.chest.localRotation;
+            Assert.Greater(Quaternion.Angle(rest, knocked), 6f, "A hit should knock the chest over");
+            Assert.Greater((knocked * Vector3.forward).y, (rest * Vector3.forward).y,
+                "A hit from in front should tip the chest back, so it faces up");
+
+            yield return new WaitForSeconds(1f);
+            Assert.Less(Quaternion.Angle(rest, animator.chest.localRotation), 2f, "The body should spring back upright");
+        }
+
+        [UnityTest]
         public IEnumerator SwordSwing_WithoutALockCutsOnTheSpotEvenWithATargetUnderTheAim()
         {
             Damageable centre = Dummy("TargetDummy_Center");

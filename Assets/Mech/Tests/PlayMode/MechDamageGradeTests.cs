@@ -226,6 +226,39 @@ namespace Mech.Tests
         }
 
         [UnityTest]
+        public IEnumerator EachGrade_ThrowsItsOwnSparks()
+        {
+            Assert.IsNotNull(UnityEngine.Object.FindFirstObjectByType<MechEffects>(), "The battle has no effects");
+            yield return StandBot(new Vector3(0f, 0.05f, 20f));
+
+            // Rolls under a half are heavy, the rest plain; a hit travelling the way the bot faces is in its back.
+            var cases = new (float roll, Vector3 direction, string sparks)[]
+            {
+                (0.9f, -_bot.transform.forward, "Fx_Hit(Clone)"),
+                (0.1f, -_bot.transform.forward, "Fx_Heavy(Clone)"),
+                (0.5f, _bot.transform.forward, "Fx_Fatal(Clone)"),
+            };
+            foreach (var (roll, direction, sparks) in cases)
+            {
+                DamageGrades.Roll = () => roll;
+                Assert.IsNull(GameObject.Find(sparks), $"{sparks} is already showing");
+                _botHealth.ApplyDamage(new DamageInfo { amount = 1f, direction = direction, point = _botHealth.AimPoint });
+                Assert.IsNotNull(GameObject.Find(sparks), $"The hit should throw {sparks}");
+                yield return new WaitForSeconds(1.6f);
+                Assert.IsNull(GameObject.Find(sparks), $"{sparks} should clear itself away");
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator Rifle_FlashesAtTheMuzzle()
+        {
+            _playerInput.FireHeld = true;
+            yield return Until(() => GameObject.Find("Fx_MuzzleRifle(Clone)") != null, 2f,
+                "Firing the rifle should flash at its muzzle");
+            _playerInput.FireHeld = false;
+        }
+
+        [UnityTest]
         public IEnumerator RifleShotInTheBack_IsFatal()
         {
             // The bot faces away from the player, who locks on and fires the rifle for real.

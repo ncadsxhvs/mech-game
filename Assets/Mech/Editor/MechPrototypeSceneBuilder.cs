@@ -125,6 +125,10 @@ namespace Mech.EditorTools
             MechIconBuilder.Reset();
             MechIconBuilder.Disc();
             MechIconBuilder.Ring();
+            MechArmourTextures.Build();
+            MechEffectsBuilder.Build();
+            MechTerrainDetail.Reset();
+            MechChainBladeModel.Build(ChainHeadLength);
             var materials = new Materials();
             GameObject impactPrefab = BuildImpactPrefab("Impact", materials.impact, sound: Sound("Hit_Shot"), volume: 0.45f);
             var heavy = new HeavyShots
@@ -272,7 +276,7 @@ namespace Mech.EditorTools
             public readonly Material spFlash, spPulse;
             public readonly Material camouflage, flashGrenade, flashBurst, repairBurst;
             public readonly Material bladeTrail;
-            public readonly Material swordViolet, chainLink;
+            public readonly Material swordViolet, chainLink, chainSteel;
             public readonly Material oreCrystal, oreRubble, oreRing, oreGirder;
             public readonly Material crewBody, crewDark, crewLamp, crewFlame;
 
@@ -300,6 +304,14 @@ namespace Mech.EditorTools
                 {
                     m.SetFloat("_Smoothness", 0.55f);
                     m.SetFloat("_Metallic", 0.8f);
+                    // A faint glow of the blade's colour, so the chain reads in the dark.
+                    EnableEmission(m, new Color(0.035f, 0.012f, 0.06f));
+                });
+                // Polished steel of the chain blade itself.
+                chainSteel = Create("ChainSteel", LitShader, new Color(0.62f, 0.63f, 0.67f), m =>
+                {
+                    m.SetFloat("_Smoothness", 0.72f);
+                    m.SetFloat("_Metallic", 0.75f);
                 });
                 shot = Create("Shot", UnlitShader, new Color(3f, 2.3f, 0.5f));
                 thruster = Create("Thruster", UnlitShader, new Color(0.5f, 1.8f, 3f));
@@ -528,6 +540,7 @@ namespace Mech.EditorTools
             flame.transform.localPosition = new Vector3(0f, 0f, -0.5f);
             flame.transform.localScale = new Vector3(0.18f, 0.18f, 0.5f);
             AddTrail(root, materials.rocketFlame, 0.45f, 0.3f);
+            MechEffectsBuilder.AddRocketSmoke(flame.transform);
 
             var projectile = root.AddComponent<Projectile>();
             projectile.radius = 0.2f;
@@ -582,6 +595,7 @@ namespace Mech.EditorTools
             effect.flash.shadows = LightShadows.None;
             effect.flashIntensity = radius * 14f;
             effect.flash.intensity = effect.flashIntensity;
+            MechEffectsBuilder.AddToExplosion(root, radius, lifetime);
 
             return SaveAsPrefab(root, name);
         }
@@ -631,9 +645,9 @@ namespace Mech.EditorTools
                 name = name,
                 description = description,
                 swatch = armor,
-                armor = Armour(prefix + "_Armor", armor),
-                trim = Armour(prefix + "_Trim", trim),
-                accent = Armour(prefix + "_Accent", accent),
+                armor = Armour(prefix + "_Armor", armor, MechArmourTextures.Plate),
+                trim = Armour(prefix + "_Trim", trim, MechArmourTextures.Plate),
+                accent = Armour(prefix + "_Accent", accent, MechArmourTextures.Plate),
                 visor = Materials.Create(prefix + "_Visor", UnlitShader, visor),
                 crest = (int)crest,
             };
@@ -661,7 +675,7 @@ namespace Mech.EditorTools
             armor = skin.armor,
             trim = skin.trim,
             accent = skin.accent,
-            frame = Armour("Mech_Frame", new Color(0.2f, 0.21f, 0.25f)),
+            frame = Armour("Mech_Frame", new Color(0.2f, 0.21f, 0.25f), MechArmourTextures.Frame),
             visor = skin.visor,
             crest = (MechSkin.Crest)skin.crest,
         };
@@ -768,12 +782,14 @@ namespace Mech.EditorTools
         /// A blade on a chain. In the hand it sits on its hilt. A swing throws it out to the end of the chain,
         /// which <see cref="MechChainBlade"/> lays out link by link behind the wrist.
         /// </summary>
+        /// <summary>Length of the blade at the end of the chain, from the eye the chain is fixed to.</summary>
+        const float ChainHeadLength = 0.95f;
+
         static WeaponSlot ChainBlade(Materials materials, float reach, float bladeLength, Transform mech,
             Transform hand, Transform hilt)
         {
-            const float HeadLength = 0.9f;
+            const float HeadLength = ChainHeadLength;
             const int Links = 16;
-            Quaternion alongTheBlade = Quaternion.Euler(90f, 0f, 0f);
 
             // What is thrown: the links and the blade. It is not under the hand, because the chain lags the
             // hand, and it is laid out in the world.
@@ -786,39 +802,32 @@ namespace Mech.EditorTools
             var links = new Transform[Links];
             for (int i = 0; i < Links; i++)
             {
-                // Metal links, and between them links of the same light as the blade, so the chain reads at a
-                // distance and in the dark.
-                GameObject link = Visual(PrimitiveType.Cube, "Link", thrown,
-                    i % 2 == 0 ? materials.chainLink : materials.swordViolet);
-                link.transform.localScale = i % 2 == 0 ? new Vector3(0.16f, 0.06f, 1f) : new Vector3(0.07f, 0.07f, 1f);
-                link.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
+                // Oval steel links. The chain stretches each along its length and turns every other one a
+                // quarter, so they sit in each other the way the links of a chain do.
+                var link = new GameObject("Link");
+                link.transform.SetParent(thrown, false);
+                link.AddComponent<MeshFilter>().sharedMesh = MechChainBladeModel.Link;
+                var renderer = link.AddComponent<MeshRenderer>();
+                renderer.sharedMaterial = materials.chainLink;
+                renderer.shadowCastingMode = ShadowCastingMode.Off;
+                link.transform.localScale = new Vector3(0.2f, 0.06f, 1f);
                 links[i] = link.transform;
             }
 
-            // A broad, flat beam with a point, on a short metal shank the chain is fixed to.
+            // The blade: heavy steel with a glowing edge, hooked forward at the point. It is laid flat, so it
+            // shows its whole outline as it sweeps level round the mech, with the edge leading the first sweep.
             var head = new GameObject("Head").transform;
             head.SetParent(thrown, false);
-            GameObject shank = Visual(PrimitiveType.Cube, "Shank", head, materials.chainLink);
-            shank.transform.localPosition = new Vector3(0f, 0f, 0.07f);
-            shank.transform.localScale = new Vector3(0.2f, 0.07f, 0.14f);
-            GameObject beam = Visual(PrimitiveType.Cylinder, "Beam", head, materials.swordViolet);
-            beam.transform.localPosition = new Vector3(0f, 0f, 0.14f + (HeadLength - 0.14f) * 0.42f);
-            beam.transform.localRotation = alongTheBlade;
-            beam.transform.localScale = new Vector3(0.24f, (HeadLength - 0.14f) * 0.42f, 0.05f);
-            GameObject tip = Visual(PrimitiveType.Sphere, "Tip", head, materials.swordViolet);
-            tip.transform.localPosition = new Vector3(0f, 0f, HeadLength * 0.86f);
-            tip.transform.localScale = new Vector3(0.24f, 0.05f, HeadLength * 0.28f);
+            Blade("Blade", head, Quaternion.Euler(0f, 0f, -90f), Vector3.one, materials);
             thrown.gameObject.SetActive(false);
             root.SetActive(false);
 
             var carried = new GameObject("Held_ChainBlade");
             carried.transform.SetParent(hand, false);
             hilt.SetParent(carried.transform, false);
-            // The blade docked on the hilt.
-            GameObject stub = Visual(PrimitiveType.Cylinder, "Stub", carried.transform, materials.swordViolet);
-            stub.transform.localPosition = Emitter + Vector3.forward * 0.22f;
-            stub.transform.localRotation = alongTheBlade;
-            stub.transform.localScale = new Vector3(0.15f, 0.22f, 0.04f);
+            // In the hand the same blade sits on the hilt, edge down, like a short sword.
+            GameObject stub = Blade("Docked", carried.transform, Quaternion.identity, Vector3.one * 0.85f, materials);
+            stub.transform.localPosition = Emitter;
 
             chain.thrown = thrown;
             chain.links = links;
@@ -848,13 +857,16 @@ namespace Mech.EditorTools
             };
         }
 
-        /// <summary>Painted armour plate: slightly glossy, and able to flash when hit.</summary>
-        static Material Armour(string name, Color color) => Materials.Create(name, LitShader, color, m =>
-        {
-            m.SetFloat("_Smoothness", 0.3f);
-            m.SetFloat("_Metallic", 0.15f);
-            Materials.EnableFlash(m);
-        });
+        /// <summary>
+        /// Painted armour plate with seams, bolts, vents and worn edges from <paramref name="surface"/>, and able
+        /// to flash when hit. The colour is the paint, so every skin shares the same detail.
+        /// </summary>
+        static Material Armour(string name, Color color, MechArmourTextures.Set surface) =>
+            Materials.Create(name, LitShader, color, m =>
+            {
+                MechArmourTextures.Apply(m, surface);
+                Materials.EnableFlash(m);
+            });
 
         /// <summary>
         /// Both characters are the same mech: the player's is driven by devices, the bot's by
@@ -1343,6 +1355,7 @@ namespace Mech.EditorTools
                 GameObject flame = Visual(PrimitiveType.Sphere, "Flame", effect.transform, look.thruster);
                 flame.transform.localPosition = new Vector3(side * 0.5f, 0f, -0.36f);
                 flame.transform.localScale = new Vector3(0.14f, 0.14f, 0.8f);
+                MechEffectsBuilder.AddExhaust(flame.transform, look.thrusterGlow);
             }
 
             // Set back from the model so the glow lights the ground behind the mech instead of washing it out.
@@ -1692,6 +1705,8 @@ namespace Mech.EditorTools
             numberTemplate.outlineWidth = 0.25f;
             numberTemplate.outlineColor = new Color32(0, 0, 0, 255);
             numberTemplate.gameObject.SetActive(false);
+            // Sparks for every hit and a flash at every muzzle.
+            MechEffectsBuilder.AddToScene();
             var numbers = canvasObject.AddComponent<DamageNumbers>();
             numbers.worldCamera = hud.worldCamera;
             numbers.canvasRect = hud.canvasRect;
@@ -2320,6 +2335,19 @@ namespace Mech.EditorTools
         // ---- Helpers ----
 
         /// <summary>A primitive used only for its looks, without a collider.</summary>
+        /// <summary>The chain blade's blade, steel with a glowing edge.</summary>
+        static GameObject Blade(string name, Transform parent, Quaternion rotation, Vector3 scale, Materials materials)
+        {
+            var blade = new GameObject(name);
+            blade.transform.SetParent(parent, false);
+            blade.transform.localRotation = rotation;
+            blade.transform.localScale = scale;
+            blade.AddComponent<MeshFilter>().sharedMesh = MechChainBladeModel.Blade;
+            var renderer = blade.AddComponent<MeshRenderer>();
+            renderer.sharedMaterials = new[] { materials.chainSteel, materials.swordViolet };
+            return blade;
+        }
+
         internal static GameObject Visual(PrimitiveType type, string name, Transform parent, Material material)
         {
             GameObject visual = GameObject.CreatePrimitive(type);

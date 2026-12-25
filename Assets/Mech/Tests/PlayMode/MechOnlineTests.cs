@@ -60,6 +60,42 @@ namespace Mech.Tests
             return room;
         }
 
+        // ---- Two copies on one machine ----
+
+        [Test]
+        public void CommandLine_NamesThePilotForThisRunOnly()
+        {
+            string[] oldArgs = MechCommandLine.Args;
+            string oldSaved = PlayerPrefs.GetString(MechNet.NameKey, string.Empty);
+            try
+            {
+                PlayerPrefs.SetString(MechNet.NameKey, "SAVED NAME");
+                MechCommandLine.Args = new[] { "AimlessMech.exe", "-screen-fullscreen", "0", "-PILOT", "Guest<1>" };
+                MechNet.ReadNameFromCommandLine();
+                Assert.AreEqual("Guest1", MechNet.PilotName, "The name on the command line should be used, cleaned");
+                Assert.AreEqual("SAVED NAME", PlayerPrefs.GetString(MechNet.NameKey), "It must not be saved");
+                Assert.IsTrue(MechCommandLine.SetsTheWindow, "The window size on the command line should win");
+
+                // A name the pilot types takes over, and is kept.
+                MechNet.PilotName = "TYPED";
+                Assert.AreEqual("TYPED", MechNet.PilotName);
+                Assert.AreEqual("TYPED", PlayerPrefs.GetString(MechNet.NameKey));
+
+                // Without the flag, the saved name is used as before.
+                MechCommandLine.Args = new[] { "AimlessMech.exe" };
+                MechNet.ReadNameFromCommandLine();
+                Assert.AreEqual("TYPED", MechNet.PilotName);
+                Assert.IsFalse(MechCommandLine.SetsTheWindow);
+                Assert.IsNull(MechCommandLine.Value("-pilot"));
+            }
+            finally
+            {
+                MechCommandLine.Args = oldArgs;
+                MechNet.ReadNameFromCommandLine();
+                PlayerPrefs.SetString(MechNet.NameKey, oldSaved);
+            }
+        }
+
         // ---- The room ----
 
         [Test]
