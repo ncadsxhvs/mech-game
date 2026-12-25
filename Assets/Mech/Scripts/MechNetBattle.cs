@@ -158,6 +158,7 @@ namespace Mech
             if (!mech.TryGetComponent(out MechTypeKit kit)) return;
             if (loadout != null)
             {
+                MechCharacters.Fit(loadout);
                 kit.SetCustomLoadout(loadout.weapons, loadout.special);
                 if (mech.TryGetComponent(out MechItems items)) items.Equip(loadout.item);
             }

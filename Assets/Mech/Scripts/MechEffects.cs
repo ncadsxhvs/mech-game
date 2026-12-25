@@ -29,6 +29,9 @@ namespace Mech
         [Tooltip("Added for a blade: sparks fanned out across the cut.")]
         public GameObject bladeSparks;
 
+        [Tooltip("Rises off a unit as it is repaired.")]
+        public GameObject repairGlow;
+
         [Header("Guns")]
         public GunFlash[] gunFlashes;
 
@@ -43,12 +46,14 @@ namespace Mech
         {
             s_Active = this;
             Damageable.AnyDamaged += OnDamaged;
+            Damageable.AnyRepaired += OnRepaired;
         }
 
         void OnDisable()
         {
             if (s_Active == this) s_Active = null;
             Damageable.AnyDamaged -= OnDamaged;
+            Damageable.AnyRepaired -= OnRepaired;
         }
 
         /// <summary>Flashes the muzzle of the gun that just fired. Does nothing in a scene without effects.</summary>
@@ -61,6 +66,16 @@ namespace Mech
                 Instantiate(entry.flash, origin, Quaternion.LookRotation(direction.sqrMagnitude > 0f ? direction : Vector3.forward));
                 return;
             }
+        }
+
+        float _lastRepairGlow;
+
+        /// <summary>A repair lifts green motes off the unit, at most a few times a second for a stream of them.</summary>
+        void OnRepaired(Damageable unit, float amount)
+        {
+            if (repairGlow == null || Time.time - _lastRepairGlow < 0.2f) return;
+            _lastRepairGlow = Time.time;
+            Instantiate(repairGlow, unit.AimPoint, Quaternion.LookRotation(Vector3.up));
         }
 
         void OnDamaged(Damageable victim, DamageInfo info)

@@ -28,6 +28,9 @@ namespace Mech
         public GameObject carried;
         [Tooltip("Picture of the weapon for the HUD and the hangar.")]
         public Sprite icon;
+        [Tooltip("Optional. The same weapon worn on the body, as Reaper wears its scythe on its back. Hidden " +
+                 "while the weapon is in the hand.")]
+        public GameObject stowed;
 
         [Header("Gun")]
         public Projectile projectilePrefab;
@@ -51,6 +54,11 @@ namespace Mech
         public float boostDrain;
         [Tooltip("How hard firing kicks the camera of the mech that fires.")]
         public float recoilShake;
+        [Tooltip("Shots fired at once by one pull of the trigger, each with its own spread. One for most guns.")]
+        public int pellets = 1;
+        [Tooltip("Armour a shot repairs on a team mate it hits. A gun that heals locks on to team mates and not " +
+                 "enemies, and still does its shot damage to an enemy it hits.")]
+        public float heal;
         [Tooltip("Heard every time the gun fires.")]
         public AudioClip fireSound;
 
@@ -72,9 +80,17 @@ namespace Mech
         public float finisherPull;
         [Tooltip("Set for a blade that is thrown out on a chain. It shows itself, and is swung in wide sweeps.")]
         public MechChainBlade chain;
+        [Tooltip("Swung in wide level sweeps round the mech, as a scythe is, and not in cuts.")]
+        public bool wideSweeps;
+        [Tooltip("Part of the armour a hit of this blade takes that the mech wielding it gets back.")]
+        [Range(0f, 1f)] public float lifeSteal;
 
         public bool IsEmpty => kind == WeaponKind.None;
         public bool IsGun => kind == WeaponKind.Gun;
+        /// <summary>Locks on to team mates, to repair them.</summary>
+        public bool Heals => IsGun && heal > 0f;
+        /// <summary>Swung round the mech in level sweeps, as a chain blade or a scythe is.</summary>
+        public bool Sweeps => chain != null || wideSweeps;
 
         /// <summary>Shots left in the magazine. Every gun has its own.</summary>
         public int Ammo { get; internal set; }
@@ -197,10 +213,25 @@ namespace Mech
         static readonly RaycastHit[] s_Hits = new RaycastHit[16];
         readonly HashSet<Damageable> _struck = new HashSet<Damageable>();
 
+        Damageable _self;
+
         void Awake()
         {
+            _self = GetComponent<Damageable>();
             // A type kit may have handed over the loadout before this component woke up.
             if (SelectedIndex < 0) SetLoadout(slots, startingSlot);
+        }
+
+        void OnEnable()
+        {
+            if (_self != null) _self.DamageDealt += OnDamageDealt;
+        }
+
+        /// <summary>A blade that drains life gives its wielder back part of what its hit took.</summary>
+        void OnDamageDealt(DamageInfo info)
+        {
+            if (!info.melee || LitSword == null || LitSword.lifeSteal <= 0f || _self == null) return;
+            _self.Heal(info.amount * LitSword.lifeSteal);
         }
 
         /// <summary>
@@ -224,6 +255,7 @@ namespace Mech
                     if (slot == null) continue;
                     if (slot.carried != null) slot.carried.SetActive(false);
                     if (slot.swingBlade != null) slot.swingBlade.SetActive(false);
+                    if (slot.stowed != null) slot.stowed.SetActive(true);
                 }
             }
 
@@ -243,7 +275,11 @@ namespace Mech
             LoadoutChanged?.Invoke();
         }
 
-        void OnDisable() => CancelSwing();
+        void OnDisable()
+        {
+            if (_self != null) _self.DamageDealt -= OnDamageDealt;
+            CancelSwing();
+        }
 
         /// <summary>Cancels any swing in progress and keeps the weapons from being used for a while.</summary>
         public void Interrupt(float duration)
@@ -336,6 +372,7 @@ namespace Mech
                 if (slot == null) continue;
                 bool selected = i == SelectedIndex;
                 if (slot.carried != null) slot.carried.SetActive(selected);
+                if (slot.stowed != null) slot.stowed.SetActive(!selected);
                 if (slot.swingBlade != null) slot.swingBlade.SetActive(selected);
             }
         }
@@ -370,6 +407,7 @@ namespace Mech
                 if (slot == null) continue;
                 if (slot.carried != null) slot.carried.SetActive(slot == sword);
                 if (slot.swingBlade != null) slot.swingBlade.SetActive(slot == sword);
+                if (slot.stowed != null) slot.stowed.SetActive(slot != sword);
             }
         }
 
@@ -427,26 +465,37 @@ namespace Mech
             Damageable target = targeting != null ? targeting.Current : null;
             Vector3 origin = muzzle != null ? muzzle.position : transform.position + Vector3.up * 1.2f;
             Vector3 aimPoint = target != null ? target.AimPoint : FreeAimPoint(gun.shotRange);
-            Vector3 direction = aimPoint - origin;
-            if (direction.sqrMagnitude < 0.0001f) direction = transform.forward;
-            direction.Normalize();
-            if (gun.aimSpreadDegrees > 0f)
+            Vector3 aim = aimPoint - origin;
+            if (aim.sqrMagnitude < 0.0001f) aim = transform.forward;
+            aim.Normalize();
+            Vector3 direction = aim;
+
+            for (int pellet = 0; pellet < Mathf.Max(1, gun.pellets); pellet++)
             {
-                Vector2 error = UnityEngine.Random.insideUnitCircle * gun.aimSpreadDegrees;
-                direction = Quaternion.LookRotation(direction) * Quaternion.Euler(error.y, error.x, 0f) * Vector3.forward;
+                direction = aim;
+                if (gun.aimSpreadDegrees > 0f)
+                {
+                    Vector2 error = UnityEngine.Random.insideUnitCircle * gun.aimSpreadDegrees;
+                    // Homing shots fired together fan out sideways and up, never into the ground, and turn in.
+                    if (gun.pellets > 1 && gun.shotHomingTurnRate > 0f) error.y = -Mathf.Abs(error.y);
+                    direction = Quaternion.LookRotation(aim) * Quaternion.Euler(error.y, error.x, 0f) * Vector3.forward;
+                }
+
+                Projectile shot = Instantiate(gun.projectilePrefab, origin, Quaternion.LookRotation(direction));
+                shot.Launch(gameObject, direction, new ShotStats
+                {
+                    speed = gun.projectileSpeed,
+                    damage = gun.shotDamage,
+                    knockback = gun.shotKnockback,
+                    range = gun.shotRange,
+                    homingTurnRate = gun.shotHomingTurnRate,
+                    splashRadius = gun.splashRadius,
+                    boostDrain = gun.boostDrain,
+                    heal = gun.heal,
+                }, target);
             }
 
-            Projectile shot = Instantiate(gun.projectilePrefab, origin, Quaternion.LookRotation(direction));
-            shot.Launch(gameObject, direction, new ShotStats
-            {
-                speed = gun.projectileSpeed,
-                damage = gun.shotDamage,
-                knockback = gun.shotKnockback,
-                range = gun.shotRange,
-                homingTurnRate = gun.shotHomingTurnRate,
-                splashRadius = gun.splashRadius,
-                boostDrain = gun.boostDrain,
-            }, target);
+            direction = aim;
 
             if (controller != null) controller.Face(direction, 0.35f);
             if (cameraRig != null && gun.recoilShake > 0f) cameraRig.Shake(gun.recoilShake, 0.2f);

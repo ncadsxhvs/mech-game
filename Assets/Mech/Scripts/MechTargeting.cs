@@ -61,6 +61,7 @@ namespace Mech
         Damageable _self;
         MechController _controller;
         MechBlind _blind;
+        MechWeapons _weapons;
         float _progress;
         bool _focused;
         readonly List<Damageable> _candidates = new List<Damageable>();
@@ -71,6 +72,7 @@ namespace Mech
             _self = GetComponent<Damageable>();
             _controller = GetComponent<MechController>();
             _blind = GetComponent<MechBlind>();
+            _weapons = GetComponent<MechWeapons>();
         }
 
         void OnDisable() => Track(null);
@@ -193,7 +195,7 @@ namespace Mech
         /// <summary>Whether a completed lock survives. More forgiving than acquiring one.</summary>
         bool IsStillValid(Damageable target)
         {
-            if (!target.CanBeTargeted) return false;
+            if (!target.CanBeTargeted || !IsWanted(target)) return false;
             Vector3 aim = target.AimPoint;
             if ((aim - Eye).sqrMagnitude > loseRange * loseRange) return false;
             // A focused target is where the camera is heading, it may still be off to the side or behind.
@@ -205,6 +207,14 @@ namespace Mech
         bool CanAcquire(Damageable target) => AcquireScore(target) >= 0f;
 
         Vector3 Eye => transform.position + Vector3.up * eyeHeight;
+
+        /// <summary>
+        /// Locks on to team mates while the weapon in hand repairs them, and to enemies otherwise. Changing to
+        /// the other kind of weapon drops a lock of the wrong side.
+        /// </summary>
+        public bool Friendly => _weapons != null && _weapons.Selected != null && _weapons.Selected.Heals;
+
+        bool IsWanted(Damageable candidate) => _self == null || (candidate.team == _self.team) == Friendly;
 
         Damageable Best()
         {
@@ -241,7 +251,7 @@ namespace Mech
         float Nearness(Damageable candidate)
         {
             if (candidate == _self || !candidate.CanBeTargeted) return -1f;
-            if (_self != null && candidate.team == _self.team) return -1f;
+            if (!IsWanted(candidate)) return -1f;
             if (Only != null && candidate != Only) return -1f;
 
             Vector3 eye = Eye;
@@ -255,7 +265,7 @@ namespace Mech
         float AcquireScore(Damageable candidate)
         {
             if (candidate == _self || !candidate.CanBeTargeted) return -1f;
-            if (_self != null && candidate.team == _self.team) return -1f;
+            if (!IsWanted(candidate)) return -1f;
             if (Only != null && candidate != Only) return -1f;
 
             Vector3 eye = Eye;

@@ -64,8 +64,10 @@ namespace Mech.EditorTools
         };
 
         /// <param name="weaponHand">
-        /// The right forearm. The guns are its children "Rifle", "Sniper", "Bazooka" and "Jammer". The sword
-        /// hilts, "Hilt_Long", "Hilt_Short" and "Hilt_Chain", are in the fist, under the hand joint of the animator.
+        /// The right forearm. The guns are its children "Rifle", "Sniper", "Bazooka", "Jammer", "Shotgun",
+        /// "MissilePod" and "HealGun". The sword hilts, "Hilt_Long", "Hilt_Short" and "Hilt_Chain", and Reaper's
+        /// "Scythe" are in the fist, under the hand joint of the animator. Reaper's body holds "Stowed_Scythe",
+        /// the scythe on its back.
         /// </param>
         /// <remarks>
         /// The chest carries one set of extra parts per mech type, "TypeMark_Melee", "TypeMark_Shooter" and
@@ -145,11 +147,12 @@ namespace Mech.EditorTools
             // the game switches on while the piece is in use: guns by the right forearm, sword hilts in the right
             // fist, the gear of each mech type on the chest.
             var gear = new Dictionary<string, Transform>();
-            foreach (string gun in new[] { "Rifle", "Sniper", "Bazooka", "Jammer" })
+            foreach (string gun in new[] { "Rifle", "Sniper", "Bazooka", "Jammer", "Shotgun", "MissilePod", "HealGun" })
                 gear[gun + "_"] = Pivot(gun, elbowR, Vector3.zero);
             gear["HiltLong_"] = Pivot("Hilt_Long", handR, Vector3.zero);
             gear["HiltShort_"] = Pivot("Hilt_Short", handR, Vector3.zero);
             gear["HiltChain_"] = Pivot("Hilt_Chain", handR, Vector3.zero);
+            gear["Scythe_"] = Pivot("Scythe", handR, Vector3.zero);
             foreach (string type in new[] { "Melee", "Shooter", "Support" })
                 gear[$"Mark{type}_"] = Pivot($"TypeMark_{type}", chest, Vector3.zero);
 
@@ -189,6 +192,13 @@ namespace Mech.EditorTools
                 Transform holder = null;
                 foreach (KeyValuePair<string, Transform> piece in gear)
                     if (name.StartsWith(piece.Key)) holder = piece.Value;
+
+                // Reaper's scythe on its back has a holder of its own, put away while the scythe is in the hand.
+                if (holder == null && name.StartsWith("Reaper_Scythe_"))
+                {
+                    Transform back = holders[body].Find("Stowed_Scythe");
+                    holder = back != null ? back : Pivot("Stowed_Scythe", holders[body], Vector3.zero);
+                }
 
                 if (holder != null) part.transform.SetParent(holder, true);
                 else if (name.StartsWith("Crest_Fin_")) part.transform.SetParent(fin, true);

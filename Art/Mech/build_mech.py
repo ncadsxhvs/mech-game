@@ -7,9 +7,10 @@ Run it with Blender, from the project folder:
 It writes Art/Mech/SdMech.blend and Assets/Mech/Models/SdMech.fbx. With --preview it also renders a few
 pictures of each body into DIR.
 
-Besides the bodies the file holds the gear every body shares: the four guns and the three sword hilts, which
-ride on the right forearm, and the three sets of type gear, which ride on the chest. The game shows the
-ones in use.
+Besides the bodies the file holds the gear every body shares: the seven guns, which ride on the right
+forearm, the three sword hilts and Reaper's scythe, which are held in the right fist, and the three sets of
+type gear, which ride on the chest. The game shows the ones in use. Three of the guns and the scythe are the
+characters' own weapons.
 
 The file holds every body a mech can wear, all on the one skeleton: the standard Vanguard and the themed
 Nocturne, Seraph and Reaper. Each body comes out as one mesh per paint colour, named Part_Colour
@@ -732,7 +733,8 @@ BODIES = (
 
 # ---- Gear: guns, sword hilts and type gear. Shared by every body. ----
 
-GEAR = ("Rifle", "Sniper", "Bazooka", "Jammer", "HiltLong", "HiltShort", "HiltChain", "MarkMelee", "MarkShooter", "MarkSupport")
+GEAR = ("Rifle", "Sniper", "Bazooka", "Jammer", "Shotgun", "MissilePod", "HealGun", "HiltLong", "HiltShort", "HiltChain",
+        "Scythe", "MarkMelee", "MarkShooter", "MarkSupport")
 
 
 def build_gear(m):
@@ -795,6 +797,44 @@ def build_gear(m):
     m.cyl("Jammer", E, "MarkSupport", g(-0.6, 0.19), 0.02, 0.16, axis="y", segments=12)
     m.ball("Jammer", E, "MarkSupport", g(-0.5, 0.19), 0.034)
 
+    # The characters' own guns. Vanguard's shotgun: a short double barrel over a pump, with a heavy stock.
+    grip("Shotgun")
+    m.box("Shotgun", E, "Frame", g(-0.36, 0.19), (0.1, 0.34, 0.12), bevel=0.02)
+    m.box("Shotgun", E, "Armor", g(-0.12, 0.18), (0.085, 0.16, 0.13), bevel=0.02, top=(0.85, 0.8))
+    for side in (-0.026, 0.026):
+        m.cyl("Shotgun", E, "Frame", g(-0.74, 0.205, side), 0.024, 0.46, axis="y", segments=16)
+        m.cyl("Shotgun", E, "Trim", g(-0.96, 0.205, side), 0.03, 0.04, axis="y", segments=16)
+    m.box("Shotgun", E, "Accent", g(-0.66, 0.145), (0.07, 0.2, 0.06), bevel=0.014)
+    for along in (-0.6, -0.66, -0.72):
+        m.box("Shotgun", E, "Trim", g(along, 0.112), (0.075, 0.018, 0.012), bevel=0.003)
+    m.box("Shotgun", E, "Accent", g(-0.36, 0.255), (0.03, 0.22, 0.025), bevel=0.006)
+    m.box("Shotgun", E, "Trim", g(-0.36, 0.19, 0.052), (0.008, 0.16, 0.06), bevel=0.002)
+
+    # Nocturne's missile pod: a squat box of four tubes, each with a glowing warhead inside, and a sight.
+    grip("MissilePod")
+    m.box("MissilePod", E, "Armor", g(-0.43, 0.24), (0.2, 0.48, 0.2), bevel=0.026, seg=3)
+    m.box("MissilePod", E, "Frame", g(-0.43, 0.24), (0.21, 0.06, 0.21), bevel=0.01)
+    m.box("MissilePod", E, "Frame", g(-0.67, 0.24), (0.21, 0.03, 0.21), bevel=0.008)
+    for side in (-0.05, 0.05):
+        for up in (0.19, 0.29):
+            m.cyl("MissilePod", E, "Frame", g(-0.69, up, side), 0.036, 0.04, axis="y", segments=16)
+            m.cyl("MissilePod", E, "MarkMelee", g(-0.7, up, side), 0.024, 0.02, axis="y", segments=12, bevel=0.0)
+    m.box("MissilePod", E, "Trim", g(-0.3, 0.36), (0.05, 0.16, 0.05), bevel=0.012)
+    m.box("MissilePod", E, "Visor", g(-0.36, 0.38), (0.035, 0.03, 0.02), bevel=0.004)
+    for side in (-0.105, 0.105):
+        m.box("MissilePod", E, "Trim", g(-0.43, 0.24, side), (0.012, 0.3, 0.12), bevel=0.003)
+
+    # Seraph's heal gun: a smooth white body, a nozzle ringed in green light and a glowing cell on top.
+    grip("HealGun")
+    m.box("HealGun", E, "Armor", g(-0.34, 0.19), (0.1, 0.32, 0.13), bevel=0.035, seg=3)
+    m.cyl("HealGun", E, "Frame", g(-0.62, 0.19), 0.03, 0.24, axis="y", segments=16)
+    m.cyl("HealGun", E, "Armor", g(-0.76, 0.19), 0.04, 0.05, axis="y", radius2=0.03, segments=16)
+    for along in (-0.56, -0.68):
+        m.ring("HealGun", E, "MarkSupport", g(along, 0.19), 0.048, 0.011)
+    m.cyl("HealGun", E, "MarkSupport", g(-0.32, 0.278), 0.028, 0.18, axis="y", segments=12)
+    m.box("HealGun", E, "Trim", g(-0.32, 0.262), (0.07, 0.2, 0.02), bevel=0.006)
+    m.box("HealGun", E, "Trim", g(-0.2, 0.19, 0.052), (0.008, 0.1, 0.08), bevel=0.002)
+
     # Sword hilts, gripped in the right fist the way a sword is: the handle runs through the closed hand
     # from back to front, so with the arm hanging the blade points ahead. They follow the hand joint, which
     # is the wrist that swings the blade. The beam itself is lit up by the game, from the front of the emitter.
@@ -821,6 +861,34 @@ def build_gear(m):
     m.box("HiltChain", H, "Trim", h(-0.095, -0.04), (0.03, 0.07, 0.022), bevel=0.008)
     m.cyl("HiltChain", H, "Frame", h(-0.13), 0.045, 0.022, axis="x", segments=16)
     m.ball("HiltChain", H, "Accent", h(-0.13), 0.024)
+
+    # Reaper's scythe: a long shaft through the fist with a pommel behind it, and at the top a curved blade
+    # that lies flat, sticking out to the left with its edge facing the wielder. The edge glows.
+    TOP = 2.6
+    m.cyl("Scythe", H, "Frame", h((TOP - 0.62) / 2), 0.03, TOP + 0.62, axis="z", segments=12)
+    m.ball("Scythe", H, "Accent", h(-0.66), 0.045)
+    for along in (-0.56, 0.12, 1.1):
+        m.cyl("Scythe", H, "Trim", h(along), 0.038, 0.05, axis="z", segments=12)
+    m.box("Scythe", H, "Trim", h(TOP), (0.12, 0.1, 0.13), bevel=0.016)
+    m.ball("Scythe", H, "Accent", h(TOP + 0.08), 0.035)
+
+    def arc(r, a):
+        """A point of the blade, in the flat of the blade: a circle round a centre behind the top of the shaft."""
+        a = math.radians(a)
+        return (r * math.cos(a), -1.0 + r * math.sin(a))
+
+    steps, start, end = 9, 90.0, 158.0
+    for i in range(steps):
+        t0, t1 = i / steps, (i + 1) / steps
+        a0, a1 = start + (end - start) * t0, start + (end - start) * t1
+        w0, w1 = 0.26 * (1 - t0), 0.26 * (1 - t1)
+        body = [arc(1.0 - w0, a0), arc(1.0, a0), arc(1.0, a1)]
+        if w1 > 1e-6:
+            body.append(arc(1.0 - w1, a1))
+        m.prism("Scythe", H, "Frame", h(TOP), body, 0.03, plane="xz", bevel=0.004, seg=1)
+        # The edge: a thinner strip along the inside of the curve that stands a little proud of it.
+        edge = [arc(1.0 - w0 - 0.025, a0), arc(1.0 - w0 + 0.02, a0), arc(1.0 - w1 + 0.02, a1), arc(1.0 - w1 - 0.025, a1)]
+        m.prism("Scythe", H, "Visor", h(TOP), edge, 0.014, plane="xz", bevel=0.0, seg=1)
 
     # Type gear. Every type has a gem in its colour on the chest plate and its own gear on the backpack:
     # crossed blade racks for melee, sensor pods and a range finder for the shooter, a radar dish for support.

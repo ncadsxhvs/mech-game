@@ -75,9 +75,17 @@ namespace Mech.EditorTools
             // From the mech's right, so the barrel or the blade points to the right of the picture. A gun rides
             // on a forearm that hangs down, so the picture of a gun is turned to lie level.
             bool hangs = bounds.size.y > bounds.size.z;
-            cameraObject.transform.SetPositionAndRotation(bounds.center + Vector3.right * 10f,
-                Quaternion.LookRotation(Vector3.left, hangs ? Vector3.forward : Vector3.up));
-            float length = hangs ? bounds.size.y : bounds.size.z, height = hangs ? bounds.size.z : bounds.size.y;
+            // A weapon that lies flat and spreads out to the side, as the scythe's blade does, would show only
+            // its edge from the side, so it is pictured from above, still pointing right.
+            bool flat = !hangs && bounds.size.x > bounds.size.y;
+            if (flat)
+                cameraObject.transform.SetPositionAndRotation(bounds.center + Vector3.up * 10f,
+                    Quaternion.LookRotation(Vector3.down, Vector3.left));
+            else
+                cameraObject.transform.SetPositionAndRotation(bounds.center + Vector3.right * 10f,
+                    Quaternion.LookRotation(Vector3.left, hangs ? Vector3.forward : Vector3.up));
+            float length = hangs ? bounds.size.y : bounds.size.z;
+            float height = hangs ? bounds.size.z : flat ? bounds.size.x : bounds.size.y;
             camera.orthographicSize = Mathf.Max(height, length * Height / Width) * 0.5f * 1.12f;
 
             var lightObject = new GameObject("IconLight");
@@ -86,7 +94,7 @@ namespace Mech.EditorTools
             light.intensity = 0.9f;
             light.cullingMask = 1 << IconLayer;
             lightObject.transform.rotation = Quaternion.LookRotation(
-                hangs ? new Vector3(-1f, 0.5f, -0.7f) : new Vector3(-1f, -0.7f, 0.5f));
+                hangs ? new Vector3(-1f, 0.5f, -0.7f) : flat ? new Vector3(0.5f, -1f, 0.4f) : new Vector3(-1f, -0.7f, 0.5f));
 
             bool fog = RenderSettings.fog;
             UnityEngine.Rendering.AmbientMode ambientMode = RenderSettings.ambientMode;

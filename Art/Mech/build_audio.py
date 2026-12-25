@@ -221,5 +221,27 @@ def build():
         (shaped(tone(0.06, 880, "square"), decay(60)), 0.5),
         (shaped(highpass(noise(0.06, rng), 3000), decay(110)), 0.5)), peak=0.45))
 
+    # The characters' own guns. They draw from a generator of their own, so the sounds above stay the same.
+    rng = random.Random(20261224)
+
+    # Shotgun: a wide, dull blast with a heavy boom under it and the pump racking after.
+    rack = mix((shaped(highpass(noise(0.05, rng), 2500), decay(90)), 0.6),
+               (delayed(shaped(highpass(noise(0.05, rng), 1800), decay(90)), 0.07), 0.5))
+    save("Shot_Shotgun", finish(mix(
+        (shaped(lowpass(noise(0.45, rng), lambda t: 4500 * math.exp(-9 * t) + 300), decay(11)), 1.0),
+        (shaped(tone(0.45, lambda t: 75 * math.exp(-4 * t) + 40), decay(10)), 1.0),
+        (delayed(rack, 0.34), 0.5))))
+
+    # Missile salvo: four quick whooshes, each a little later and higher than the one before.
+    whoosh = lambda pitch: shaped(lowpass(highpass(noise(0.4, rng), 400 * pitch),
+                                          lambda t: (900 + 3500 * min(1.0, t / 0.12)) * pitch), hump(0.4, 0.2, 1.2))
+    save("Shot_Missiles", finish(mix(*[(delayed(whoosh(1.0 + 0.08 * i), 0.07 * i), 0.8) for i in range(4)])))
+
+    # Heal gun: a soft rising chirp with a shimmer, quiet enough to hear many a second.
+    save("Shot_Heal", finish(mix(
+        (shaped(tone(0.14, lambda t: 820 + 2400 * t), decay(22, 0.004)), 1.0),
+        (shaped(tone(0.14, lambda t: 1640 + 4800 * t), decay(30, 0.004)), 0.3),
+        (shaped(highpass(noise(0.14, rng), 5000), decay(40)), 0.15)), peak=0.5))
+
 
 build()

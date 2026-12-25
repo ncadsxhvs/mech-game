@@ -22,6 +22,7 @@ namespace Mech.EditorTools
         static Material s_Glow, s_Smoke;
         static GameObject s_Hit, s_Heavy, s_Fatal, s_Blade;
         static GameObject s_Rifle, s_Sniper, s_Bazooka, s_Jammer;
+        static GameObject s_Shotgun, s_Missiles, s_Heal, s_Repair;
 
         /// <summary>
         /// Makes the materials and the effects that stand on their own. Call it before any mech stands in a
@@ -103,11 +104,41 @@ namespace Mech.EditorTools
                 shape.rotation = new Vector3(0f, 180f, 0f);
                 Light(root, orange, 4f, 7f, 0.1f);
             });
+            BuildSignatureEffects(orange, hot);
             s_Jammer = Effect("Fx_MuzzleJammer", 0.3f, root =>
             {
                 Flash(root, jam, 0.6f, 0.06f);
                 Ring(root, "Ring", 18, 5f, 0.2f, 0.1f, jam);
                 Sparks(root, "Sparks", 6, 15f, new Vector2(8f, 12f), new Vector2(0.03f, 0.05f), new Vector2(0.08f, 0.12f), jam, 0f);
+            });
+        }
+
+        /// <summary>The effects of the characters' own weapons, and of a repair.</summary>
+        static void BuildSignatureEffects(Color orange, Color hot)
+        {
+            Color heal = new Color(0.45f, 1f, 0.7f), red = new Color(1f, 0.35f, 0.3f);
+            s_Shotgun = Effect("Fx_MuzzleShotgun", 0.5f, root =>
+            {
+                Flash(root, orange, 1f, 0.07f);
+                Sparks(root, "Spray", 16, 18f, new Vector2(14f, 24f), new Vector2(0.04f, 0.07f), new Vector2(0.08f, 0.15f), hot, 0f);
+                Puffs(root, "Smoke", 4, new Vector2(1f, 2f), new Vector2(0.3f, 0.5f), new Vector2(0.3f, 0.5f), 0.4f);
+                Light(root, orange, 3f, 6f, 0.08f);
+            });
+            s_Missiles = Effect("Fx_MuzzleMissiles", 0.8f, root =>
+            {
+                Flash(root, red, 0.7f, 0.06f);
+                Puffs(root, "Smoke", 8, new Vector2(1f, 3f), new Vector2(0.3f, 0.5f), new Vector2(0.5f, 0.8f), 0.5f);
+            });
+            s_Heal = Effect("Fx_MuzzleHeal", 0.25f, root =>
+            {
+                Flash(root, heal, 0.35f, 0.05f);
+                Sparks(root, "Motes", 3, 10f, new Vector2(4f, 7f), new Vector2(0.03f, 0.05f), new Vector2(0.1f, 0.15f), heal, 0f);
+            });
+            s_Repair = Effect("Fx_Repair", 0.9f, root =>
+            {
+                // Green motes that rise off the mech, like a cross of light lifting away.
+                Flash(root, heal, 0.6f, 0.12f);
+                Bits(root, "Motes", 6, 35f, new Vector2(1.5f, 3f), new Vector2(0.08f, 0.13f), new Vector2(0.5f, 0.8f), heal, -0.2f);
             });
         }
 
@@ -125,7 +156,11 @@ namespace Mech.EditorTools
                 new MechEffects.GunFlash { weapon = "gun.sniper", flash = s_Sniper },
                 new MechEffects.GunFlash { weapon = "gun.bazooka", flash = s_Bazooka },
                 new MechEffects.GunFlash { weapon = "gun.jammer", flash = s_Jammer },
+                new MechEffects.GunFlash { weapon = "gun.shotgun", flash = s_Shotgun },
+                new MechEffects.GunFlash { weapon = "gun.missiles", flash = s_Missiles },
+                new MechEffects.GunFlash { weapon = "gun.heal", flash = s_Heal },
             };
+            effects.repairGlow = s_Repair;
         }
 
         /// <summary>Glowing embers and slow smoke thrown out of an explosion of this radius.</summary>

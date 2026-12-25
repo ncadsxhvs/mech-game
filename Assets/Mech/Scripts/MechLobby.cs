@@ -519,6 +519,7 @@ namespace Mech
             MechBodyEntry entry = body.Find(id);
             if (entry == null) return;
             Choice.body = id;
+            MechCharacters.Fit(Choice);
             Changed();
             ShowCharacterDetails();
         }
@@ -555,7 +556,8 @@ namespace Mech
         /// </summary>
         public void CycleSlot(int slot, int direction)
         {
-            if (slot < 0 || slot >= Choice.weapons.Length) return;
+            // The first slot holds the character's own weapon, which cannot be swapped out.
+            if (slot <= 0 || slot >= Choice.weapons.Length) return;
 
             var options = new List<string>();
             bool othersArmed = false;
@@ -564,6 +566,7 @@ namespace Mech
             if (othersArmed) options.Add(string.Empty);
             foreach (WeaponSlot weapon in kit.arsenal)
             {
+                if (MechCharacters.IsSignature(weapon.id)) continue;
                 int usedBy = Array.IndexOf(Choice.weapons, weapon.id);
                 if (usedBy < 0 || usedBy == slot) options.Add(weapon.id);
             }
@@ -644,6 +647,7 @@ namespace Mech
             }
 
             if (!armed) choice.weapons = fallback.weapons;
+            MechCharacters.Fit(choice);
             return choice;
         }
 
@@ -675,6 +679,10 @@ namespace Mech
                 }
 
                 if (i < slotPlates.Length) Mark(slotPlates[i], i == ShownSlot && weapon != null);
+                // The character's own weapon is fixed in its slot, so that slot has no arrows.
+                bool locked = MechCharacters.IsSignature(Choice.weapons[i]);
+                if (i < slotPrevious.Length && slotPrevious[i] != null) slotPrevious[i].gameObject.SetActive(!locked);
+                if (i < slotNext.Length && slotNext[i] != null) slotNext[i].gameObject.SetActive(!locked);
             }
 
             RefreshTriangle();
@@ -839,6 +847,11 @@ namespace Mech
             var text = new StringBuilder();
             text.AppendLine(MechText.T(entry.description));
             text.AppendLine(MechTypes.Description(type));
+            WeaponSlot signature = kit.FindWeapon(MechCharacters.SignatureOf(Choice.body));
+            if (signature != null)
+                text.AppendLine(MechText.F("Own weapon  {0}", MechText.T(signature.name)));
+            string style = MechCharacters.PlayStyleOf(Choice.body);
+            if (style.Length > 0) text.AppendLine(MechText.T(style));
             text.AppendLine();
             text.AppendLine(MechText.F("Armor  {0:0}", profile.maxHealth));
             text.AppendLine(MechText.F("Walk  {0:0.#} m/s    Dash  {1:0.#} m/s", profile.walkSpeed, profile.dashSpeed));
@@ -868,6 +881,9 @@ namespace Mech
 
             var text = new StringBuilder();
             text.AppendLine(MechText.T(weapon.description));
+            MechBodyEntry owner = body.Find(MechCharacters.OwnerOf(weapon.id));
+            if (owner != null)
+                text.AppendLine(MechText.F("{0}'s own weapon, always in slot 1", MechText.T(owner.name)));
             text.AppendLine();
             if (weapon.IsGun)
             {
@@ -885,6 +901,11 @@ namespace Mech
                     text.Append("\n" + MechText.F("Also hits everything within {0:0.#} m of the target", weapon.splashRadius));
                 if (weapon.boostDrain > 0f)
                     text.Append("\n" + MechText.F("Takes {0:0} boost from the mech it hits", weapon.boostDrain));
+                if (weapon.pellets > 1)
+                    text.Append("\n" + MechText.F("Fires {0} shots at once, each doing that damage", weapon.pellets));
+                if (weapon.Heals)
+                    text.Append("\n" + MechText.F("Repairs {0:0} armour on a team mate it hits, and locks on to team mates",
+                        weapon.heal));
             }
             else
             {
@@ -899,6 +920,8 @@ namespace Mech
                     text.AppendLine(MechText.F("Sweeps {0:0} degrees to either side", weapon.arcDegrees));
                 if (weapon.finisherPull > 0f)
                     text.AppendLine(MechText.T("The last hit hauls its target in"));
+                if (weapon.lifeSteal > 0f)
+                    text.AppendLine(MechText.F("Gives back {0:0}% of the armour each hit takes", weapon.lifeSteal * 100f));
                 text.Append(MechText.F("The damage comes from the mech type, {0}", MechTypes.Label(Choice.Type)));
             }
 

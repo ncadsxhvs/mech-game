@@ -16,7 +16,7 @@ namespace Mech.EditorTools
     /// Generates the phase 1 prototype scene (city map, both mechs, targets, HUD) and its assets from code, so the whole setup is reviewable
     /// and can be rebuilt at any time from the Mech menu.
     /// </summary>
-    public static class MechPrototypeSceneBuilder
+    public static partial class MechPrototypeSceneBuilder
     {
         public const string ScenePath = "Assets/Scenes/MechPrototype.unity";
         public const string DesertScenePath = "Assets/Scenes/MechDesert.unity";
@@ -149,6 +149,7 @@ namespace Mech.EditorTools
                 repairBurst = BuildImpactPrefab("RepairBurst", materials.repairBurst, 0.8f, 2.6f, 0.35f),
                 camouflage = materials.camouflage,
             };
+            BuildSignatureAssets(materials);
             MechSkinEntry[] skins = BuildSkins();
             MechLook playerLook = PlayerLook(materials, impactPrefab, skins);
             GameObject playerPrefab = BuildMechPrefab(playerLook, heavy, materials);
@@ -1247,7 +1248,9 @@ namespace Mech.EditorTools
             kit.profiles = profiles;
             kit.startingType = StartingType;
             // Everything a pilot can put in a slot in the lobby, whatever the mech's type.
-            kit.arsenal = new[] { Rifle(8f), longSword, shortSword, sniper, bazooka, jammer, chainBlade };
+            // The four characters' own weapons come last. Each is only offered to its own character.
+            kit.arsenal = new[] { Rifle(8f), longSword, shortSword, sniper, bazooka, jammer, chainBlade }
+                .Concat(BuildSignatureWeapons(weaponHand, rig.handR)).ToArray();
             // Every weapon gets a picture of its own model, wherever it is listed.
             MechIconBuilder.WeaponIcons(kit.arsenal);
             foreach (MechTypeProfile profile in profiles) MechIconBuilder.WeaponIcons(profile.slots);

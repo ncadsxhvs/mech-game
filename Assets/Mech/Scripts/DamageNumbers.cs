@@ -43,6 +43,8 @@ namespace Mech
         public float heavyScale = 1.15f;
         [Tooltip("A fatal hit dealt to another unit. One the player takes keeps the taken colour.")]
         public Color fatalColor = new Color(1f, 0.74f, 0.18f);
+        [Tooltip("A repair, shown with a plus.")]
+        public Color repairColor = new Color(0.45f, 1f, 0.7f);
         [Tooltip("A fatal hit's number is this many times the size of a plain one.")]
         public float fatalScale = 2f;
         [Tooltip("A fatal hit's number pops in at this many times its own size and overshoots as it settles.")]
@@ -77,12 +79,54 @@ namespace Mech
         Canvas _canvas;
         int _spawned;
 
-        void OnEnable() => Damageable.AnyDamaged += OnDamaged;
+        void OnEnable()
+        {
+            Damageable.AnyDamaged += OnDamaged;
+            Damageable.AnyRepaired += OnRepaired;
+        }
 
         void OnDisable()
         {
             Damageable.AnyDamaged -= OnDamaged;
+            Damageable.AnyRepaired -= OnRepaired;
             for (int i = _active.Count - 1; i >= 0; i--) Retire(i);
+        }
+
+        /// <summary>A repair shows as a green number with a plus, over the middle of the unit repaired.</summary>
+        void OnRepaired(Damageable unit, float repaired)
+        {
+            int amount = Mathf.RoundToInt(repaired);
+            if (template == null || amount <= 0) return;
+            Number number = Spawn(unit.AimPoint);
+            number.fatal = false;
+            number.lifetime = lifetime;
+            number.scale = 0.9f;
+            number.color = repairColor;
+            number.label.text = "+" + amount;
+            Show(number);
+        }
+
+        Number Spawn(Vector3 point)
+        {
+            Number number = _spare.Count > 0 ? _spare.Pop() : new Number
+            {
+                label = Instantiate(template, template.transform.parent),
+            };
+            number.anchor = point + Vector3.up * heightOffset;
+            number.bornAt = Time.time;
+            // Alternates sides and widens, so consecutive hits fan out instead of covering each other.
+            int step = _spawned++ % 5;
+            number.sideways = (step - 2) * 0.5f * scatter;
+            return number;
+        }
+
+        void Show(Number number)
+        {
+            number.label.gameObject.SetActive(true);
+            number.label.transform.SetAsLastSibling();
+            _active.Add(number);
+            _labels.Add(number.label);
+            Place(number);
         }
 
         void OnDamaged(Damageable victim, DamageInfo info)
@@ -90,18 +134,8 @@ namespace Mech
             int amount = Mathf.RoundToInt(info.amount);
             if (template == null || amount <= 0) return;
 
-            Number number = _spare.Count > 0 ? _spare.Pop() : new Number
-            {
-                label = Instantiate(template, template.transform.parent),
-            };
-
             // A hit that did not say where it landed shows over the middle of the unit.
-            Vector3 point = info.point.sqrMagnitude > 0.0001f ? info.point : victim.AimPoint;
-            number.anchor = point + Vector3.up * heightOffset;
-            number.bornAt = Time.time;
-            // Alternates sides and widens, so consecutive hits fan out instead of covering each other.
-            int step = _spawned++ % 5;
-            number.sideways = (step - 2) * 0.5f * scatter;
+            Number number = Spawn(info.point.sqrMagnitude > 0.0001f ? info.point : victim.AimPoint);
             number.fatal = info.grade == DamageGrade.Fatal;
             number.lifetime = number.fatal ? fatalLifetime : lifetime;
             number.scale = number.fatal ? fatalScale : info.grade == DamageGrade.Heavy ? heavyScale : 1f;
@@ -114,11 +148,7 @@ namespace Mech
             number.label.text = number.fatal
                 ? $"<size=50%>{MechText.T("FATAL")}</size>\n{amount}"
                 : amount.ToString();
-            number.label.gameObject.SetActive(true);
-            number.label.transform.SetAsLastSibling();
-            _active.Add(number);
-            _labels.Add(number.label);
-            Place(number);
+            Show(number);
         }
 
         void LateUpdate()

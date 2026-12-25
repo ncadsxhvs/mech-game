@@ -93,6 +93,8 @@ namespace Mech
 
         /// <summary>Set in an online match: a repair goes to the host's game, which tells everybody.</summary>
         public static event Action<Damageable> Healed;
+        /// <summary>A unit was repaired, by the armour it actually got back.</summary>
+        public static event Action<Damageable, float> AnyRepaired;
 
         static readonly List<Damageable> s_Active = new List<Damageable>();
 
@@ -230,8 +232,10 @@ namespace Mech
         public void Heal(float amount)
         {
             if (!IsAlive || amount <= 0f) return;
+            float before = Health;
             Health = Mathf.Min(maxHealth, Health + amount);
             Healed?.Invoke(this);
+            if (Health > before) AnyRepaired?.Invoke(this, Health - before);
         }
 
         /// <summary>Changes how much armour the unit has and fills it up.</summary>

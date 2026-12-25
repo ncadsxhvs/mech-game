@@ -14,8 +14,9 @@ namespace Mech
         /// <summary>The mech type, which comes with the character.</summary>
         public MechType Type => MechCharacters.TypeOf(body);
         public string skin = "skin.white";
-        [Tooltip("One weapon id per slot. An empty string leaves the slot empty.")]
-        public string[] weapons = { "gun.rifle", "sword.long", "sword.short", "gun.sniper", "gun.bazooka" };
+        [Tooltip("One weapon id per slot. An empty string leaves the slot empty. The first slot always holds the " +
+                 "character's own weapon, see MechCharacters.Fit.")]
+        public string[] weapons = { "gun.shotgun", "sword.long", "sword.short", "gun.sniper", "gun.bazooka" };
         public SpecialMove special = SpecialMove.Barrage;
         [Tooltip("Id of the one special item carried.")]
         public string item = "item.stealth";

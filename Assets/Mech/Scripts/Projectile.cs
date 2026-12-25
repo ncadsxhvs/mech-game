@@ -21,6 +21,8 @@ namespace Mech
         public float boostDrain;
         /// <summary>Fired by a special move. Its hits do not fill the shooter's SP gauge.</summary>
         public bool special;
+        /// <summary>Armour the shot repairs on a team mate of whoever fired it. Zero for a shot that only hurts.</summary>
+        public float heal;
     }
 
     /// <summary>
@@ -105,6 +107,14 @@ namespace Mech
 
         void Strike(Damageable struck, Vector3 point)
         {
+            // A shot that heals mends a team mate instead of hurting it.
+            if (_stats.heal > 0f && _owner != null && _owner.TryGetComponent(out Damageable shooter) &&
+                shooter.team == struck.team)
+            {
+                struck.Heal(_stats.heal);
+                return;
+            }
+
             // Who stands next to the struck unit is settled before the hit moves or removes it.
             _splashed.Clear();
             if (_stats.splashRadius > 0f)
