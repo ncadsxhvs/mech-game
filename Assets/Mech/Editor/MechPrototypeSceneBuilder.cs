@@ -140,10 +140,9 @@ namespace Mech.EditorTools
                     BuildExplosionPrefab("ExplosionBazooka", materials, 3.6f, 1.3f, 18, 0.7f, Sound("Explosion_Big"))),
                 jammer = BuildProjectilePrefab("JamShot", materials.jamShot,
                     BuildImpactPrefab("JamImpact", materials.jamShot, sound: Sound("Hit_Shot"), volume: 0.45f)),
-                // Special moves: a flash on the mech as one starts, and the support type's pulse, which grows to
-                // the 14 metre radius it reaches.
+                // Special moves: a flash on the mech as one starts, and the bang of Ironclad's landing.
                 specialFlash = BuildImpactPrefab("SpFlash", materials.spFlash, 1f, 3.4f, 0.22f, Sound("Special"), 0.9f),
-                specialPulse = BuildPulsePrefab(materials.spPulse, 14f),
+                slamBlast = BuildImpactPrefab("SlamBlast", materials.spFlash, 1.5f, 7f, 0.3f, Sound("Explosion_Big"), 1f),
                 flashGrenade = BuildFlashGrenadePrefab(materials),
                 // A green glow around a mech being repaired, small enough not to cover the screen.
                 repairBurst = BuildImpactPrefab("RepairBurst", materials.repairBurst, 0.8f, 2.6f, 0.35f),
@@ -274,7 +273,7 @@ namespace Mech.EditorTools
             public readonly Material sniperShot, rocketBody, rocketFlame;
             public readonly Material blastCore, blastFire, blastWave, blastSmoke, blastDebris;
             public readonly Material markMelee, markShooter, markSupport, jamShot;
-            public readonly Material spFlash, spPulse;
+            public readonly Material spFlash;
             public readonly Material camouflage, flashGrenade, flashBurst, repairBurst;
             public readonly Material bladeTrail;
             public readonly Material swordViolet, chainLink, chainSteel;
@@ -333,9 +332,6 @@ namespace Mech.EditorTools
                 markSupport = Create("TypeSupport", UnlitShader, MechTypes.Colour(MechType.Support));
                 jamShot = Create("JamShot", UnlitShader, new Color(0.5f, 1f, 0.45f));
                 spFlash = Create("SpFlash", UnlitShader, new Color(1f, 0.9f, 0.6f, 0.3f), MakeAdditive);
-                // Additive layers add their full colour whatever the alpha, so the pulse is kept dim: the ground
-                // has to show through it.
-                spPulse = Create("SpPulse", UnlitShader, new Color(0.07f, 0.26f, 0.1f, 1f), MakeAdditive);
                 // Optical camouflage: what is left of a hidden mech is a faint blue ghost.
                 camouflage = Create("Camouflage", UnlitShader, new Color(0.55f, 0.8f, 1f, 0.14f), MakeFading);
                 flashGrenade = Create("FlashGrenade", UnlitShader, new Color(1f, 1f, 0.9f));
@@ -440,22 +436,6 @@ namespace Mech.EditorTools
         /// The support type's pulse: a glowing disc that sweeps out along the ground to the radius the pulse
         /// reaches. Flat, so the camera, which ends up inside it, still sees it.
         /// </summary>
-        static GameObject BuildPulsePrefab(Material material, float radius)
-        {
-            var root = new GameObject("SpPulse");
-            GameObject disc = Visual(PrimitiveType.Cylinder, "Disc", root.transform, material);
-            disc.transform.localScale = new Vector3(1f, 0.004f, 1f);
-            // A low wall around the edge marks how far the pulse has got. The scale is per unit of diameter.
-            GameObject rim = Visual(PrimitiveType.Cylinder, "Rim", root.transform, material);
-            rim.transform.localScale = new Vector3(1f, 0.02f, 1f);
-
-            var effect = root.AddComponent<ImpactEffect>();
-            effect.startScale = 2f;
-            effect.endScale = radius * 2f;
-            effect.lifetime = 0.5f;
-            return SaveAsPrefab(root, root.name);
-        }
-
         /// <summary>The flashbang: a small bright canister, and the white burst it leaves where it goes off.</summary>
         static FlashGrenade BuildFlashGrenadePrefab(Materials materials)
         {
@@ -500,7 +480,7 @@ namespace Mech.EditorTools
         sealed class HeavyShots
         {
             public Projectile sniper, rocket, jammer;
-            public GameObject specialFlash, specialPulse;
+            public GameObject specialFlash, slamBlast;
             public FlashGrenade flashGrenade;
             public GameObject repairBurst;
             public Material camouflage;
@@ -1062,14 +1042,12 @@ namespace Mech.EditorTools
                     meleeDashSeconds = 2f,
                     slots = new[] { Rifle(6f), longSword, shortSword, Empty(), Empty() },
                     startingSlot = 1,
-                    special = SpecialMove.BladeRush,
                     mark = chest.Find("TypeMark_Melee").gameObject,
                 },
                 new MechTypeProfile
                 {
                     type = MechType.Shooter,
                     slots = new[] { Rifle(8f), longSword, shortSword, sniper, bazooka },
-                    special = SpecialMove.Barrage,
                     mark = chest.Find("TypeMark_Shooter").gameObject,
                 },
                 new MechTypeProfile
@@ -1081,7 +1059,6 @@ namespace Mech.EditorTools
                     comboDamage = new[] { 14f, 14f, 26f },
                     meleeDashSeconds = 1f,
                     slots = new[] { Rifle(8f), Empty(), shortSword, jammer, Empty() },
-                    special = SpecialMove.OverloadPulse,
                     mark = chest.Find("TypeMark_Support").gameObject,
                 },
             };
@@ -1124,7 +1101,7 @@ namespace Mech.EditorTools
             marker.input = input;
             marker.knockdown = knockdown;
             marker.respawn = respawn;
-            // The SP gauge and the special move of whichever type the mech is.
+            // The SP gauge and the special move of whichever character the mech is.
             var special = mech.AddComponent<MechSpecial>();
             special.input = input;
             special.controller = controller;
@@ -1134,7 +1111,13 @@ namespace Mech.EditorTools
             special.muzzle = muzzle;
             special.barrageShot = heavy.rocket;
             special.activateEffect = heavy.specialFlash;
-            special.pulseEffect = heavy.specialPulse;
+            special.drainEffect = MechEffectsBuilder.SoulDrain;
+            special.sanctuaryEffect = MechEffectsBuilder.Sanctuary;
+            special.aegisEffect = MechEffectsBuilder.Aegis;
+            special.slamEffect = MechEffectsBuilder.Slam;
+            special.slamBlast = heavy.slamBlast;
+            special.stormShot = s_signature.stormShot;
+            special.stormEffect = MechEffectsBuilder.SparkBurst;
 
             var disabledWhileDown = new List<Behaviour> { controller, weapons, targeting, rig, special };
 
@@ -1264,7 +1247,6 @@ namespace Mech.EditorTools
             MechIconBuilder.WeaponIcons(weapons.slots);
             kit.special = special;
             special.kit = kit;
-            special.move = starting.special;
 
             // What repaints the mech: which parts are armour, trim, accent and visor is read off the materials
             // the rig was built with.
@@ -1289,6 +1271,9 @@ namespace Mech.EditorTools
                 root = bodyHolders[i],
             }).ToArray();
             worn.startingBody = MechRigBuilder.Bodies[0].id;
+            // The special move comes with the character.
+            special.body = worn;
+            special.RefreshMove();
 
             if (!look.bot)
             {

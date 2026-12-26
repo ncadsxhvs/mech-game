@@ -13,7 +13,7 @@ namespace Mech.EditorTools
         /// <summary>The shots of the signature weapons, shared by every mech.</summary>
         sealed class SignatureAssets
         {
-            public Projectile pellet, missile, healShot, shieldShot, arcaneShot, hexShot;
+            public Projectile pellet, missile, healShot, shieldShot, arcaneShot, hexShot, stormShot;
             public Material healBeam;
             public MechMinion sparkling, thrall;
         }
@@ -43,6 +43,12 @@ namespace Mech.EditorTools
             Material arcaneBolt = Materials.Create("ArcaneShot", UnlitShader, new Color(1.4f, 0.8f, 2.6f));
             a.arcaneShot = BuildMageShot("ArcaneShot", arcaneBolt, new Vector3(0.18f, 0.18f, 0.5f), 0.15f, 0.2f, 0.14f,
                 BuildImpactPrefab("ArcaneImpact", arcaneBolt, 0.15f, 0.8f, 0.18f, Sound("Hit_Shot"), 0.35f));
+            // Magus's arcane storm: a long bright bolt that falls straight down and bursts where it lands.
+            // Its burst is a soft glow the size of the blast, which the ground shows through.
+            Material stormBlast = Materials.Create("StormBlast", UnlitShader, new Color(0.55f, 0.3f, 1f, 0.3f),
+                Materials.MakeAdditive);
+            a.stormShot = BuildMageShot("StormShot", arcaneBolt, new Vector3(0.45f, 0.45f, 2.2f), 0.3f, 0.3f, 0.4f,
+                BuildImpactPrefab("StormImpact", stormBlast, 0.5f, 6f, 0.3f, Sound("Explosion_Small"), 0.55f));
             Material hexBolt = Materials.Create("HexShot", UnlitShader, new Color(2.6f, 0.6f, 1f));
             a.hexShot = BuildMageShot("HexShot", hexBolt, new Vector3(0.36f, 0.36f, 0.36f), 0.25f, 0.1f, 0.26f,
                 BuildExplosionPrefab("ExplosionHex", materials, 2.2f, 0.5f, 6, 0.15f, Sound("Explosion_Small")));

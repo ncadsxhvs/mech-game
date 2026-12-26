@@ -25,6 +25,8 @@ namespace Mech
         public float heal;
         /// <summary>Shield the shot puts on a team mate of whoever fired it, for so many seconds, up to a cap.</summary>
         public float shield, shieldSeconds, shieldCap;
+        /// <summary>What a hit adds to the knockdown gauge of what it strikes, see <see cref="Topple"/>.</summary>
+        public float topple;
     }
 
     /// <summary>
@@ -141,6 +143,7 @@ namespace Mech
                 direction = _direction,
                 knockback = _stats.knockback,
                 boostDrain = _stats.boostDrain,
+                topple = _stats.topple,
                 special = _stats.special,
                 source = _owner,
                 precise = true,

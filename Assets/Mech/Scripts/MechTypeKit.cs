@@ -24,8 +24,6 @@ namespace Mech
         [Tooltip("What the type carries unless the pilot picked a loadout of their own.")]
         public WeaponSlot[] slots = new WeaponSlot[MechWeapons.SlotCount];
         public int startingSlot;
-        [Tooltip("The special move the type comes with unless the pilot picked another.")]
-        public SpecialMove special;
 
         [Header("Looks")]
         [Tooltip("Parts only this type wears. Shown while the mech is this type.")]
@@ -63,7 +61,6 @@ namespace Mech
 
         Damageable _damageable;
         WeaponSlot[] _customSlots;
-        SpecialMove _customSpecial;
 
         /// <summary>The weapon with an id in the arsenal, or null.</summary>
         public WeaponSlot FindWeapon(string id)
@@ -76,10 +73,10 @@ namespace Mech
 
         /// <summary>
         /// Gives the mech a loadout of the pilot's own instead of the one its type comes with: one weapon id
-        /// per slot, and a special move. It is used from the next time a type is applied, whichever type that
+        /// per slot. It is used from the next time a type is applied, whichever type that
         /// is. An id that is unknown, empty or already used by an earlier slot leaves its slot empty.
         /// </summary>
-        public void SetCustomLoadout(string[] weaponIds, SpecialMove specialMove)
+        public void SetCustomLoadout(string[] weaponIds)
         {
             var slots = new WeaponSlot[MechWeapons.SlotCount];
             for (int i = 0; i < slots.Length; i++)
@@ -90,10 +87,9 @@ namespace Mech
             }
 
             _customSlots = slots;
-            _customSpecial = specialMove;
         }
 
-        /// <summary>Goes back to the loadout and special move each type comes with.</summary>
+        /// <summary>Goes back to the loadout each type comes with.</summary>
         public void ClearCustomLoadout() => _customSlots = null;
 
         public bool HasCustomLoadout => _customSlots != null;
@@ -136,7 +132,8 @@ namespace Mech
                 else weapons.SetLoadout(profile.slots, profile.startingSlot);
             }
 
-            if (special != null) special.move = _customSlots != null ? _customSpecial : profile.special;
+            // The special move comes with the character, whatever the loadout.
+            if (special != null) special.RefreshMove();
 
             foreach (MechTypeProfile other in profiles)
                 if (other.mark != null) other.mark.SetActive(other == profile);

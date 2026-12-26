@@ -35,8 +35,9 @@ namespace Mech
         public Button[] bodyButtons = Array.Empty<Button>();
         [Tooltip("One button per skin, in the order of the skinner's skins.")]
         public Button[] skinButtons = Array.Empty<Button>();
-        [Tooltip("One button per special move, in the order of SpecialMoves.All.")]
-        public Button[] specialButtons = Array.Empty<Button>();
+        [Tooltip("Names the character's special move, which comes with it, and shows what it does.")]
+        public Button specialButton;
+        public TMP_Text specialName;
         [Tooltip("One button per special item, in the order of the mech's item arsenal. Only one is carried.")]
         public Button[] itemButtons = Array.Empty<Button>();
 
@@ -166,11 +167,7 @@ namespace Mech
                 skinButtons[i].onClick.AddListener(() => SelectSkin(id));
             }
 
-            for (int i = 0; i < specialButtons.Length && i < SpecialMoves.All.Length; i++)
-            {
-                SpecialMove move = SpecialMoves.All[i];
-                specialButtons[i].onClick.AddListener(() => SelectSpecial(move));
-            }
+            if (specialButton != null) specialButton.onClick.AddListener(ShowSpecialDetails);
 
             for (int i = 0; i < itemButtons.Length && i < items.arsenal.Length; i++)
             {
@@ -533,12 +530,8 @@ namespace Mech
             Show(MechText.T(skin.name).ToUpperInvariant(), MechText.T(skin.description));
         }
 
-        public void SelectSpecial(SpecialMove move)
-        {
-            Choice.special = move;
-            Changed();
-            ShowSpecialDetails(move);
-        }
+        /// <summary>The special move of the picked character. It comes with the character and cannot be swapped.</summary>
+        public SpecialMove Special => SpecialMoves.Of(Choice.body, Choice.Type);
 
         /// <summary>Picks the one special item the mech carries.</summary>
         public void SelectItem(string id)
@@ -629,7 +622,6 @@ namespace Mech
             var fallback = new MechLoadoutChoice();
             if (body.Find(choice.body) == null) choice.body = body.bodies.Length > 0 ? body.bodies[0].id : fallback.body;
             if (skinner.Find(choice.skin) == null) choice.skin = skinner.skins.Length > 0 ? skinner.skins[0].id : fallback.skin;
-            if (Array.IndexOf(SpecialMoves.All, choice.special) < 0) choice.special = fallback.special;
             if (items.Find(choice.item) == null)
                 choice.item = items.Find(fallback.item) != null ? fallback.item
                     : items.arsenal.Length > 0 ? items.arsenal[0].id
@@ -657,8 +649,7 @@ namespace Mech
                 Mark(bodyButtons[i], body.bodies[i].id == Choice.body);
             for (int i = 0; i < skinButtons.Length && i < skinner.skins.Length; i++)
                 Mark(skinButtons[i], skinner.skins[i].id == Choice.skin);
-            for (int i = 0; i < specialButtons.Length && i < SpecialMoves.All.Length; i++)
-                Mark(specialButtons[i], SpecialMoves.All[i] == Choice.special);
+            if (specialName != null) specialName.text = SpecialMoves.Label(Special);
             for (int i = 0; i < itemButtons.Length && i < items.arsenal.Length; i++)
                 Mark(itemButtons[i], items.arsenal[i].id == Choice.item);
 
@@ -916,6 +907,9 @@ namespace Mech
                 if (weapon.Heals && weapon.beamRange > 0f)
                     text.Append("\n" + MechText.F("Within {0:0} m of a locked team mate, a beam repairs {1:0} armour a second",
                         weapon.beamRange, weapon.beamHealPerSecond));
+                float topple = Topple.Of(Choice.Type, weapon);
+                if (topple > 0f)
+                    text.Append("\n" + MechText.F("Knockdown  +{0:0.##} a hit, down at {1:0}", topple, Topple.DefaultLimit));
             }
             else
             {
@@ -934,6 +928,9 @@ namespace Mech
                     text.AppendLine(MechText.F("Gives back {0:0}% of the armour each hit takes", weapon.lifeSteal * 100f));
                 if (weapon.quakeRadius > 0f)
                     text.AppendLine(MechText.F("The last hit knocks down everything within {0:0} m", weapon.quakeRadius));
+                float topple = Topple.Of(Choice.Type, weapon);
+                if (topple > 0f)
+                    text.AppendLine(MechText.F("Knockdown  +{0:0.##} a hit, down at {1:0}", topple, Topple.DefaultLimit));
                 text.Append(MechText.F("The damage comes from the mech type, {0}", MechTypes.Label(Choice.Type)));
             }
 
@@ -965,8 +962,10 @@ namespace Mech
             Show(MechText.T(item.name).ToUpperInvariant(), text.ToString());
         }
 
-        void ShowSpecialDetails(SpecialMove move)
+        /// <summary>Shows what the picked character's special move does.</summary>
+        public void ShowSpecialDetails()
         {
+            SpecialMove move = Special;
             var text = new StringBuilder();
             text.AppendLine(SpecialMoves.Description(move));
             text.AppendLine();
@@ -980,21 +979,49 @@ namespace Mech
                         text.AppendLine(MechText.F("Rushes a target within {0:0} m", special.rushRange));
                         text.AppendLine(MechText.F("Cuts everything within {0:0.#} m", special.slashReach));
                         break;
-                    case SpecialMove.OverloadPulse:
-                        text.AppendLine(MechText.F("Damage  {0:0} to every enemy within {1:0} m", special.pulseDamage,
-                            special.pulseRadius));
+                    case SpecialMove.SoulDrain:
+                        text.AppendLine(MechText.F("Damage  {0:0} to every enemy within {1:0} m", special.drainDamage,
+                            special.drainRadius));
                         text.AppendLine(MechText.T("Empties and overheats their thrusters"));
-                        text.AppendLine(MechText.F("Repairs {0:0}% of your armor", special.pulseRepairFraction * 100f));
+                        text.AppendLine(MechText.F("Repairs {0:0}% of your armor", special.drainRepairFraction * 100f));
+                        break;
+                    case SpecialMove.AssaultCharge:
+                        text.AppendLine(MechText.F("Charges up to {0:0} m at {1:0} m/s", special.chargeRange,
+                            special.chargeSpeed));
+                        text.AppendLine(MechText.F("Damage  {0:0} to everything in the way, and knocks it down",
+                            special.chargeDamage));
+                        break;
+                    case SpecialMove.Sanctuary:
+                        text.AppendLine(MechText.F("Repairs {0:0}% of the armor of every team mate within {1:0} m",
+                            special.sanctuaryRepairFraction * 100f, special.sanctuaryRadius));
+                        text.AppendLine(MechText.T("Repairs your own armor too"));
+                        break;
+                    case SpecialMove.MeteorSlam:
+                        text.AppendLine(MechText.F("Leaps onto a target within {0:0} m", special.slamRange));
+                        text.AppendLine(MechText.F("Damage  {0:0} to everything within {1:0} m, and knocks it down",
+                            special.slamDamage, special.slamRadius));
+                        break;
+                    case SpecialMove.AegisDome:
+                        text.AppendLine(MechText.F("Shield of {0:0} for {1:0} s on every team mate within {2:0} m",
+                            special.aegisShield, special.aegisShieldSeconds, special.aegisRadius));
+                        text.AppendLine(MechText.F("Throws back enemies within {0:0} m", special.aegisPushRadius));
+                        break;
+                    case SpecialMove.ArcaneStorm:
+                        text.AppendLine(MechText.F("Damage  {0} bolts of {1:0}", special.stormBolts, special.stormDamage));
+                        text.AppendLine(MechText.F("Each bolt hits everything within {0:0.#} m of where it lands",
+                            special.stormBlastRadius));
+                        text.AppendLine(MechText.F("Falls within {0:0} m of the target", special.stormRadius));
                         break;
                     default:
-                        text.AppendLine(MechText.F("Damage  {0} rockets of {1:0}", special.barrageShots, special.barrageDamage));
+                        text.AppendLine(MechText.F("Damage  {0} missiles of {1:0}", special.barrageShots, special.barrageDamage));
                         text.AppendLine(MechText.F("Range  {0:0} m", special.barrageRange));
-                        text.AppendLine(MechText.F("Each rocket also hits everything within {0:0.#} m",
+                        text.AppendLine(MechText.F("Each missile also hits everything within {0:0.#} m",
                             special.barrageSplashRadius));
                         break;
                 }
             }
 
+            text.AppendLine(MechText.T("Comes with the character and cannot be swapped."));
             text.Append(MechText.T("Needs a full SP gauge. Nothing can hurt the mech during the move."));
             Show(SpecialMoves.Label(move), text.ToString());
         }

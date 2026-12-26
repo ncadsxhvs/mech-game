@@ -213,13 +213,28 @@ namespace Mech
             UseSpecial(toEnemy.magnitude, visible);
         }
 
-        /// <summary>Spends a full SP gauge once the enemy is where the move of the bot's type can reach it.</summary>
+        /// <summary>
+        /// Spends a full SP gauge once the enemy is where the bot's move can reach it. A repair waits until
+        /// the bot or a team mate near it is badly hurt.
+        /// </summary>
         void UseSpecial(float distance, bool visible)
         {
             if (special == null || !special.IsReady || !visible) return;
-            float reach = special.move == SpecialMove.BladeRush ? special.rushRange * 0.8f
-                : special.move == SpecialMove.OverloadPulse ? special.pulseRadius * 0.8f
-                : fireRange;
+            if (special.move == SpecialMove.Sanctuary)
+            {
+                if (special.AnyAllyHurt(special.sanctuaryRadius, 0.6f)) input.QueueSpecial();
+                return;
+            }
+
+            float reach = special.move switch
+            {
+                SpecialMove.BladeRush => special.rushRange * 0.8f,
+                SpecialMove.SoulDrain => special.drainRadius * 0.8f,
+                SpecialMove.AssaultCharge => special.chargeRange * 0.8f,
+                SpecialMove.MeteorSlam => special.slamRange * 0.8f,
+                SpecialMove.AegisDome => special.aegisRadius,
+                _ => fireRange,
+            };
             if (distance <= reach) input.QueueSpecial();
         }
 

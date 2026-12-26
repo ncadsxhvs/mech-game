@@ -4,9 +4,11 @@ using UnityEngine;
 namespace Mech
 {
     /// <summary>
-    /// Close combat knockdown: after enough melee hits in a row the unit falls over, cannot act while it is
-    /// down, then gets back up. From the moment it falls nothing can hurt it for a while, which lasts a little
+    /// Knockdown: each hit that marks the unit adds to its knockdown gauge, see <see cref="Topple"/>, and once
+    /// the gauge reaches the unit's limit it falls over, cannot act while it is down, then gets back up. From the moment it falls nothing can hurt it for a while, which lasts a little
     /// past getting up and shows as the unit flickering once it is back on its feet.
+    /// Every melee hit that does not floor the unit staggers it for a moment instead: it can neither move nor
+    /// attack, but its special move and its special item still work.
     /// </summary>
     [RequireComponent(typeof(Damageable))]
     public sealed class Knockdown : MonoBehaviour
@@ -18,8 +20,8 @@ namespace Mech
         [Tooltip("Optional. Any swing is cancelled and it cannot attack while down.")]
         public MechWeapons weapons;
 
-        [Tooltip("Melee hits needed to knock the unit down.")]
-        public int hitsToKnockDown = 3;
+        [Tooltip("What the knockdown gauge has to reach for the unit to fall. Every unit starts with 1.")]
+        public float toppleLimit = Topple.DefaultLimit;
         [Tooltip("How long the unit stays down, including falling and getting up.")]
         public float downSeconds = 2.5f;
         [Tooltip("How long nothing can hurt the unit, counted from the moment it falls. Longer than the time " +
@@ -27,7 +29,10 @@ namespace Mech
         public float invulnerableSeconds = 3f;
         [Tooltip("Seconds between the visual going out and coming back while a unit on its feet is still covered.")]
         public float flickerInterval = 0.08f;
-        [Tooltip("The hit count starts over when no melee hit lands for this long.")]
+        [Tooltip("How long a melee hit that does not knock the unit down holds it: no moving, no attacking. " +
+                 "The special move and the special item still work.")]
+        public float staggerSeconds = 0.2f;
+        [Tooltip("The knockdown gauge empties when no hit marks the unit for this long.")]
         public float hitMemorySeconds = 4f;
         public float fallSeconds = 0.2f;
         public float riseSeconds = 0.25f;
@@ -41,11 +46,15 @@ namespace Mech
         public bool IsRising => IsDown && Time.time - _downAt > downSeconds - riseSeconds;
         /// <summary>Still covered by the knockdown: hits do nothing, down or already back up.</summary>
         public bool IsCovered => Time.time < _coveredUntil;
-        /// <summary>Melee hits counted towards the next knockdown.</summary>
-        public int MeleeHits { get; private set; }
+        /// <summary>What the knockdown gauge holds: the marks of the hits towards the next knockdown.</summary>
+        public float Toppled { get; private set; }
         public int TimesKnockedDown { get; private set; }
+        /// <summary>Held by a melee hit: it can neither move nor attack until this runs out.</summary>
+        public bool IsStaggered => !IsDown && Time.time < _staggeredUntil;
 
         public event Action KnockedDown;
+        /// <summary>A melee hit staggered the unit.</summary>
+        public event Action Staggered;
 
         Damageable _damageable;
         Vector3 _restPosition;
@@ -54,6 +63,7 @@ namespace Mech
         float _downAt;
         float _lastHitAt;
         float _coveredUntil;
+        float _staggeredUntil;
         Renderer[] _renderers;
         bool _hidden;
 
@@ -88,7 +98,7 @@ namespace Mech
                 // Back on its feet but still covered: flicker, so an attacker can see hits will not land.
                 Show(!IsCovered || flickerInterval <= 0f ||
                      Mathf.FloorToInt((_coveredUntil - Time.time) / flickerInterval) % 2 == 0);
-                if (MeleeHits > 0 && Time.time > _lastHitAt + hitMemorySeconds) MeleeHits = 0;
+                if (Toppled > 0f && Time.time > _lastHitAt + hitMemorySeconds) Toppled = 0f;
                 return;
             }
 
@@ -107,11 +117,39 @@ namespace Mech
         void OnDamaged(DamageInfo info)
         {
             // A hit that destroys the unit is handled by whatever removes it, not by falling over.
-            if (IsDown || !_damageable.IsAlive || !(info.melee || info.knocksDown)) return;
+            if (IsDown || !_damageable.IsAlive) return;
+            if (info.knocksDown)
+            {
+                Fall(info.direction);
+                return;
+            }
 
-            MeleeHits++;
-            _lastHitAt = Time.time;
-            if (info.knocksDown || MeleeHits >= hitsToKnockDown) Fall(info.direction);
+            if (info.topple > 0f)
+            {
+                Toppled += info.topple;
+                _lastHitAt = Time.time;
+                // A little short is as good as there: five marks of 0.2 add up to a hair under 1.
+                if (Toppled >= toppleLimit - 0.001f)
+                {
+                    Fall(info.direction);
+                    return;
+                }
+            }
+
+            if (info.melee) Stagger();
+        }
+
+        /// <summary>
+        /// Holds the unit for a moment: its swing is cut off, and it can neither move nor attack. Its special
+        /// move and its special item are not held back.
+        /// </summary>
+        void Stagger()
+        {
+            if (staggerSeconds <= 0f) return;
+            _staggeredUntil = Time.time + staggerSeconds;
+            if (controller != null) controller.LockControl(staggerSeconds);
+            if (weapons != null) weapons.Interrupt(staggerSeconds);
+            Staggered?.Invoke();
         }
 
         void OnDied(Damageable _) => StandUp();
@@ -119,7 +157,7 @@ namespace Mech
         void Fall(Vector3 hitDirection)
         {
             IsDown = true;
-            MeleeHits = 0;
+            Toppled = 0f;
             TimesKnockedDown++;
             _downAt = Time.time;
             _coveredUntil = Time.time + invulnerableSeconds;
@@ -139,7 +177,7 @@ namespace Mech
         void StandUp()
         {
             IsDown = false;
-            MeleeHits = 0;
+            Toppled = 0f;
             Pose(0f);
         }
 
@@ -158,6 +196,28 @@ namespace Mech
             if (tilt == null) return;
             tilt.localRotation = Quaternion.AngleAxis(90f * amount, _fallAxis) * _restRotation;
             tilt.localPosition = _restPosition + Vector3.up * (lieHeight * amount);
+        }
+    }
+
+    /// <summary>
+    /// What a hit adds to the knockdown gauge of the unit it lands on, kept in one place so it is easy to
+    /// retune. A melee character's close combat weapons mark 0.2 a hit and a shooter's sniper 0.25; every
+    /// other hit marks nothing. A unit falls once its gauge reaches its limit, 1 for everyone.
+    /// </summary>
+    public static class Topple
+    {
+        public const float DefaultLimit = 1f;
+        public const float MeleeWeapon = 0.2f;
+        public const float Sniper = 0.25f;
+        public const string SniperId = "gun.sniper";
+
+        /// <summary>The mark one hit of a weapon leaves when a mech of a type deals it.</summary>
+        public static float Of(MechType attacker, WeaponSlot weapon)
+        {
+            if (weapon == null) return 0f;
+            if (attacker == MechType.Melee && weapon.kind == WeaponKind.Sword) return MeleeWeapon;
+            if (attacker == MechType.Shooter && weapon.id == SniperId) return Sniper;
+            return 0f;
         }
     }
 }

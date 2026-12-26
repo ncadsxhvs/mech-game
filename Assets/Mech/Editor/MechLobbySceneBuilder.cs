@@ -256,15 +256,12 @@ namespace Mech.EditorTools
                 lobby.slotIcons[i].enabled = false;
             }
 
-            // Special move.
-            Section("SpecialLabel", "SPECIAL MOVE", -814f);
-            lobby.specialButtons = new Button[SpecialMoves.All.Length];
-            for (int i = 0; i < SpecialMoves.All.Length; i++)
-            {
-                SpecialMove move = SpecialMoves.All[i];
-                lobby.specialButtons[i] = Choice($"Special_{move}", hangar, topLeft, new Vector2(184f + i * 220f, -862f),
-                    new Vector2(208f, 52f), SpecialMoves.Label(move), 19f, new Color(1f, 0.8f, 0.25f), lobby.idleColor);
-            }
+            // Special move: the character's own, named here. Clicking it shows what it does.
+            Section("SpecialLabel", "SPECIAL MOVE  -  COMES WITH THE CHARACTER", -814f);
+            lobby.specialButton = Choice("Special", hangar, topLeft, new Vector2(404f, -862f), new Vector2(648f, 52f),
+                SpecialMoves.Label(SpecialMoves.Of(lobby.body.startingBody, MechType.Shooter)), 21f,
+                new Color(1f, 0.8f, 0.25f), lobby.idleColor);
+            lobby.specialName = lobby.specialButton.GetComponentInChildren<TMP_Text>();
 
             // Special item: only one kind is carried, so picking one puts the other back.
             Section("ItemLabel", "SPECIAL ITEM  -  CARRY ONE", -918f);

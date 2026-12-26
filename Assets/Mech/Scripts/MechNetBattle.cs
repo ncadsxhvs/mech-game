@@ -159,7 +159,7 @@ namespace Mech
             if (loadout != null)
             {
                 MechCharacters.Fit(loadout);
-                kit.SetCustomLoadout(loadout.weapons, loadout.special);
+                kit.SetCustomLoadout(loadout.weapons);
                 if (mech.TryGetComponent(out MechItems items)) items.Equip(loadout.item);
             }
             else
@@ -336,6 +336,7 @@ namespace Mech
                 flags |= (byte)((int)info.grade << 3);
                 writer.WriteValueSafe(flags);
                 writer.WriteValueSafe(info.boostDrain);
+                writer.WriteValueSafe(info.topple);
                 writer.WriteValueSafe((sbyte)info.matchup);
                 writer.WriteValueSafe(left);
                 writer.WriteValueSafe(info.absorbed);
@@ -358,6 +359,7 @@ namespace Mech
             reader.ReadValueSafe(out info.knockback);
             reader.ReadValueSafe(out byte flags);
             reader.ReadValueSafe(out info.boostDrain);
+            reader.ReadValueSafe(out info.topple);
             reader.ReadValueSafe(out sbyte matchup);
             reader.ReadValueSafe(out float left);
             reader.ReadValueSafe(out info.absorbed);

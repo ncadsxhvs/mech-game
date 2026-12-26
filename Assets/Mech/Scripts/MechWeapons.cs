@@ -601,6 +601,7 @@ namespace Mech
                     shield = gun.shield,
                     shieldSeconds = gun.shieldSeconds,
                     shieldCap = gun.shieldCap,
+                    topple = Topple.Of(_self != null ? _self.type : MechType.None, gun),
                 }, target);
             }
 
@@ -898,6 +899,7 @@ namespace Mech
                     knockback = hauled ? sword.finisherPull : finisher ? meleeKnockback * 2f : meleeKnockback,
                     melee = true,
                     knocksDown = quake,
+                    topple = Topple.Of(_self != null ? _self.type : MechType.None, sword),
                     source = gameObject,
                 });
             }

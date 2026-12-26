@@ -241,7 +241,7 @@ namespace Mech.Tests
 
             // Every choice, so every name and every description is seen.
             IEnumerable<Button> choices = lobby.bodyButtons.Concat(lobby.skinButtons)
-                .Concat(lobby.specialButtons).Concat(lobby.itemButtons).Concat(lobby.slotPlates);
+                .Append(lobby.specialButton).Concat(lobby.itemButtons).Concat(lobby.slotPlates);
             foreach (Button button in choices)
             {
                 Click(button);

@@ -12,23 +12,51 @@ namespace Mech
         Support,
     }
 
-    /// <summary>The special moves an SP gauge can be spent on.</summary>
+    /// <summary>The special moves an SP gauge can be spent on. Each character has one of its own.</summary>
     public enum SpecialMove
     {
-        /// <summary>Rush the target and cut it down.</summary>
+        /// <summary>Reaper: rush the target and reap everything around the mech.</summary>
         BladeRush,
-        /// <summary>Empty a volley of homing rockets at the target.</summary>
+        /// <summary>Nocturne: empty a volley of homing missiles at the target.</summary>
         Barrage,
-        /// <summary>A pulse that strips the thrusters of everything nearby and repairs the mech.</summary>
-        OverloadPulse,
+        /// <summary>Warlock: a dark pulse that hurts everything nearby, strips its thrusters and repairs the mech.</summary>
+        SoulDrain,
+        /// <summary>Vanguard: charge straight ahead and knock down everything in the way.</summary>
+        AssaultCharge,
+        /// <summary>Seraph: repair every team mate nearby.</summary>
+        Sanctuary,
+        /// <summary>Ironclad: leap onto the target and slam down on everything around it.</summary>
+        MeteorSlam,
+        /// <summary>Oracle: shield every team mate nearby and throw back enemies close by.</summary>
+        AegisDome,
+        /// <summary>Magus: call down a storm of arcane bolts around the target.</summary>
+        ArcaneStorm,
     }
 
-    /// <summary>Names and blurbs of the special moves, and which one each type comes with.</summary>
+    /// <summary>Names and blurbs of the special moves, and the one each character comes with.</summary>
     public static class SpecialMoves
     {
         public static readonly SpecialMove[] All =
         {
-            SpecialMove.BladeRush, SpecialMove.Barrage, SpecialMove.OverloadPulse,
+            SpecialMove.AssaultCharge, SpecialMove.Barrage, SpecialMove.Sanctuary, SpecialMove.BladeRush,
+            SpecialMove.MeteorSlam, SpecialMove.AegisDome, SpecialMove.ArcaneStorm, SpecialMove.SoulDrain,
+        };
+
+        /// <summary>
+        /// The special move of the character with a body id. It comes with the character and cannot be swapped.
+        /// A body nobody knows gets the move of its type.
+        /// </summary>
+        public static SpecialMove Of(string bodyId, MechType type) => bodyId switch
+        {
+            "body.vanguard" => SpecialMove.AssaultCharge,
+            "body.nocturne" => SpecialMove.Barrage,
+            "body.seraph" => SpecialMove.Sanctuary,
+            "body.reaper" => SpecialMove.BladeRush,
+            "body.ironclad" => SpecialMove.MeteorSlam,
+            "body.oracle" => SpecialMove.AegisDome,
+            "body.magus" => SpecialMove.ArcaneStorm,
+            "body.warlock" => SpecialMove.SoulDrain,
+            _ => DefaultFor(type),
         };
 
         public static SpecialMove DefaultFor(MechType type)
@@ -36,33 +64,36 @@ namespace Mech
             switch (type)
             {
                 case MechType.Melee: return SpecialMove.BladeRush;
-                case MechType.Support: return SpecialMove.OverloadPulse;
+                case MechType.Support: return SpecialMove.Sanctuary;
                 default: return SpecialMove.Barrage;
             }
         }
 
-        public static string Label(SpecialMove move)
+        public static string Label(SpecialMove move) => MechText.T(move switch
         {
-            switch (move)
-            {
-                case SpecialMove.BladeRush: return MechText.T("BLADE RUSH");
-                case SpecialMove.OverloadPulse: return MechText.T("OVERLOAD PULSE");
-                default: return MechText.T("BARRAGE");
-            }
-        }
+            SpecialMove.BladeRush => "HARVEST",
+            SpecialMove.SoulDrain => "SOUL DRAIN",
+            SpecialMove.AssaultCharge => "ASSAULT CHARGE",
+            SpecialMove.Sanctuary => "SANCTUARY",
+            SpecialMove.MeteorSlam => "METEOR SLAM",
+            SpecialMove.AegisDome => "AEGIS DOME",
+            SpecialMove.ArcaneStorm => "ARCANE STORM",
+            _ => "MISSILE STORM",
+        });
 
-        public static string Description(SpecialMove move)
+        public static string Description(SpecialMove move) => MechText.T(move switch
         {
-            switch (move)
-            {
-                case SpecialMove.BladeRush:
-                    return MechText.T("Dashes to the target and spins the blade through everything around the mech.");
-                case SpecialMove.OverloadPulse:
-                    return MechText.T("A pulse that empties the thrusters of every enemy nearby and repairs your own armor.");
-                default:
-                    return MechText.T("Stands and fires a volley of homing rockets that explode on impact.");
-            }
-        }
+            SpecialMove.BladeRush => "Dashes to the target and spins the scythe through everything around the mech.",
+            SpecialMove.SoulDrain =>
+                "A dark pulse that hurts every enemy nearby, empties their thrusters and repairs your own armor.",
+            SpecialMove.AssaultCharge => "Charges straight ahead and knocks down everything in the way.",
+            SpecialMove.Sanctuary => "Repairs every team mate nearby, and yourself, by half their armor.",
+            SpecialMove.MeteorSlam =>
+                "Leaps onto the target and slams down, knocking down everything around where it lands.",
+            SpecialMove.AegisDome => "Shields every team mate nearby and yourself, and throws back enemies close by.",
+            SpecialMove.ArcaneStorm => "Calls down a storm of arcane bolts around the target.",
+            _ => "Stands and fires a volley of homing missiles that explode on impact.",
+        });
     }
 
     /// <summary>

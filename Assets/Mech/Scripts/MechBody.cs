@@ -127,13 +127,13 @@ namespace Mech
         public MechBodyEntry[] bodies = Array.Empty<MechBodyEntry>();
         public string startingBody;
 
-        /// <summary>Id of the body the mech wears.</summary>
-        public string Current { get; private set; }
+        /// <summary>Id of the body the mech wears: the starting body until another is put on.</summary>
+        public string Current => string.IsNullOrEmpty(_current) ? startingBody : _current;
 
-        void Awake()
-        {
-            if (string.IsNullOrEmpty(Current)) Current = startingBody;
-        }
+        /// <summary>The mech put on another body, by its id.</summary>
+        public event Action<string> Changed;
+
+        string _current;
 
         public MechBodyEntry Find(string id)
         {
@@ -148,7 +148,9 @@ namespace Mech
             if (Find(id) == null) return false;
             foreach (MechBodyEntry body in bodies)
                 if (body.root != null) body.root.SetActive(body.id == id);
-            Current = id;
+            bool changed = id != Current;
+            _current = id;
+            if (changed) Changed?.Invoke(id);
             return true;
         }
     }

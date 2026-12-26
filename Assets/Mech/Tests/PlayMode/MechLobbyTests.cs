@@ -97,13 +97,13 @@ namespace Mech.Tests
         {
             Assert.AreEqual(MechType.Shooter, _lobby.kit.Current);
             Assert.AreEqual("skin.white", _lobby.skinner.Current);
-            Assert.AreEqual(SpecialMove.Barrage, _lobby.special.move);
+            Assert.AreEqual(SpecialMove.AssaultCharge, _lobby.special.move);
+            Assert.AreEqual("ASSAULT CHARGE", _lobby.specialName.text);
             CollectionAssert.AreEqual(
                 new[] { "gun.shotgun", "sword.long", "sword.short", "gun.sniper", "gun.bazooka" }, SlotIds());
 
             Assert.AreEqual(8, _lobby.bodyButtons.Length);
             Assert.AreEqual(4, _lobby.skinButtons.Length);
-            Assert.AreEqual(3, _lobby.specialButtons.Length);
             Assert.AreEqual(3, _lobby.itemButtons.Length);
             Assert.AreEqual("item.stealth", _lobby.Choice.item);
             Assert.AreEqual("item.stealth", _lobby.items.Item.id);
@@ -129,7 +129,7 @@ namespace Mech.Tests
             }
 
             // Every choice is long enough to read in the details box too.
-            foreach (Button button in _lobby.bodyButtons.Concat(_lobby.skinButtons).Concat(_lobby.specialButtons)
+            foreach (Button button in _lobby.bodyButtons.Concat(_lobby.skinButtons).Append(_lobby.specialButton)
                          .Concat(_lobby.slotPlates))
             {
                 Click(button);
@@ -318,13 +318,33 @@ namespace Mech.Tests
         }
 
         [UnityTest]
-        public IEnumerator ClickingASpecial_SetsTheMechsMove()
+        public IEnumerator EachCharacter_BringsASpecialMoveOfItsOwnThatCannotBeSwapped()
         {
-            Click(_lobby.specialButtons[2]);
-            yield return null;
-            Assert.AreEqual(SpecialMove.OverloadPulse, _lobby.special.move);
-            Assert.AreEqual("OVERLOAD PULSE", _lobby.detailTitle.text);
-            Assert.AreEqual(MechType.Shooter, _lobby.kit.Current, "Picking a special changed the type");
+            var seen = new HashSet<SpecialMove>();
+            for (int i = 0; i < _lobby.bodyButtons.Length; i++)
+            {
+                Click(_lobby.bodyButtons[i]);
+                yield return null;
+                string id = _lobby.body.bodies[i].id;
+                SpecialMove move = SpecialMoves.Of(id, MechCharacters.TypeOf(id));
+                Assert.AreEqual(move, _lobby.special.move, $"{id} does not wear its own move");
+                Assert.AreEqual(SpecialMoves.Label(move), _lobby.specialName.text, $"{id}: the hangar names another move");
+                Assert.IsTrue(seen.Add(move), $"{id} shares its special move with another character");
+
+                // The button only tells what the move does: clicking it picks nothing.
+                Click(_lobby.specialButton);
+                yield return null;
+                Assert.AreEqual(move, _lobby.special.move);
+                Assert.AreEqual(SpecialMoves.Label(move), _lobby.detailTitle.text);
+                StringAssert.Contains("cannot be swapped", _lobby.detailBody.text);
+                _lobby.detailBody.ForceMeshUpdate();
+                _lobby.detailTitle.ForceMeshUpdate();
+                Assert.LessOrEqual(_lobby.detailBody.preferredHeight, _lobby.detailBody.rectTransform.rect.height + 0.5f,
+                    $"The details of {id}'s move do not fit: {_lobby.detailBody.text}");
+                Assert.IsFalse(_lobby.detailTitle.isTextOverflowing, $"Title overflows: {_lobby.detailTitle.text}");
+            }
+
+            Assert.AreEqual(SpecialMoves.All.Length, seen.Count, "Some special move belongs to no character");
         }
 
         [UnityTest]
@@ -384,7 +404,6 @@ namespace Mech.Tests
         {
             Click(_lobby.skinButtons[3]);          // navy
             Click(_lobby.bodyButtons[2]);          // seraph
-            Click(_lobby.specialButtons[0]);       // blade rush
             Click(_lobby.slotNext[3]);             // sniper -> jammer
             Click(_lobby.itemButtons[2]);          // regenerator
             yield return null;
@@ -406,7 +425,7 @@ namespace Mech.Tests
             Assert.AreEqual("skin.navy", player.GetComponent<MechSkinner>().Current);
             Assert.AreEqual("body.seraph", player.GetComponent<MechBody>().Current);
             Assert.IsTrue(player.GetComponent<MechBody>().Find("body.seraph").root.activeInHierarchy);
-            Assert.AreEqual(SpecialMove.BladeRush, player.GetComponent<MechSpecial>().move);
+            Assert.AreEqual(SpecialMove.Sanctuary, player.GetComponent<MechSpecial>().move, "Seraph's own move");
             CollectionAssert.AreEqual(
                 new[] { "gun.heal", "sword.long", "sword.short", "gun.jammer", "gun.bazooka" },
                 player.GetComponent<MechWeapons>().slots.Select(slot => slot.id ?? string.Empty).ToArray());
@@ -686,7 +705,6 @@ namespace Mech.Tests
         {
             Click(_lobby.bodyButtons[3]);
             Click(_lobby.skinButtons[1]);
-            Click(_lobby.specialButtons[2]);
             Click(_lobby.slotNext[4]);             // bazooka -> jammer
             yield return null;
 
@@ -696,7 +714,7 @@ namespace Mech.Tests
 
             Assert.AreEqual(MechType.Melee, _lobby.kit.Current);
             Assert.AreEqual("skin.dark", _lobby.skinner.Current);
-            Assert.AreEqual(SpecialMove.OverloadPulse, _lobby.special.move);
+            Assert.AreEqual(SpecialMove.BladeRush, _lobby.special.move, "Reaper's own move");
             Assert.AreEqual("gun.jammer", SlotIds()[4]);
             Assert.AreEqual(_lobby.selectedColor, _lobby.skinButtons[1].image.color);
         }
@@ -709,13 +727,12 @@ namespace Mech.Tests
                 body = "body.gone",
                 skin = "skin.gone",
                 weapons = new[] { "gun.gone", "gun.rifle", "gun.rifle", "", "sword.short" },
-                special = (SpecialMove)42,
             }));
             yield return LoadLobby();
 
             Assert.AreEqual(MechType.Shooter, _lobby.kit.Current);
             Assert.AreEqual("skin.white", _lobby.skinner.Current);
-            Assert.AreEqual(SpecialMove.Barrage, _lobby.special.move);
+            Assert.AreEqual(SpecialMove.AssaultCharge, _lobby.special.move);
             // The standard character's own weapon goes into the empty first slot.
             CollectionAssert.AreEqual(new[] { "gun.shotgun", "gun.rifle", "", "", "sword.short" }, SlotIds());
             Assert.AreEqual(0, _lobby.weapons.SelectedIndex);

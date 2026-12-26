@@ -398,8 +398,9 @@ namespace Mech.Tests
         {
             yield return Load(botsThink: true);
             _raid.markSeconds = 2f;
-            // The pilot keeps out of it, so the bots' only business is the deposits.
-            _health.targetable = false;
+            // Nobody can be aimed at, so the bots' only business is the deposits. Left to fight, they can
+            // keep breaking each other's marks for longer than the test waits.
+            foreach (Damageable unit in Damageable.Active) unit.targetable = false;
             yield return Until(() => _raid.HaulOf(Team.Blue).marksUsed > 0 && _raid.HaulOf(Team.Red).marksUsed > 0, 60f,
                 "The bots of both teams did not mark a deposit within a minute");
         }
