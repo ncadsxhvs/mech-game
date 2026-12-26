@@ -58,10 +58,13 @@ Details, numbers and known gaps are in `plan.md`.
 | 2026-12-24 | Chain blade and hit feel | The chain blade now ends in a real blade: heavy hooked steel with a glowing edge, carried on the hilt like a short blade and thrown out on oval steel links. Hit stop is longer (0.09 s, 0.18 s on the finisher) and freezes the mech that was cut as well as the one cutting, both shaking. Every hit knocks the body the way it travels, harder by grade and amount, and it springs back; a knocked-down mech goes limp with arms flung out and pulls its legs in to get up. | `c48f5ab` |
 | 2026-12-24 | Map detail | Neon City's buildings get window frames, sills, dirt streaks, smashed and boarded windows, a facade normal map, corner columns, ledges, cornices, stepped crowns on tall towers, neon roof lines, and blast damage with embers, bent bars and rubble on a third of them. Dune Sea, Frost Rift and Ore Basin get a second, finer layer on their ground and rock (sand ripples, cracked stone, packed snow, fractured ice, gravel) from `MechTerrainDetail.cs`. | `c48f5ab` |
 | 2026-12-24 | Mech surface detail | Every mech's armour has panel seams, bevels, bolts, vents, chipped edges and grime from tiling detail, normal and metal/smoothness maps made by `MechArmourTextures.cs`. The paint colour stays in the material, so every skin keeps its colours; the frame underneath gets a denser, bare-metal set. | `c48f5ab` |
+| 2026-12-25 | Character special moves | Each of the eight characters has a special move of its own, which comes with it and cannot be swapped; the hangar's special move row now names it instead of offering a choice. Vanguard charges through everything in its way and knocks it down, Nocturne fires a missile storm, Seraph's sanctuary repairs every team mate within 20 m by half, Reaper's harvest rushes in and reaps with the scythe, Ironclad leaps onto its target and slams down on everything within 8 m, Oracle's aegis dome shields every team mate within 20 m and throws back enemies close by, Magus calls down a storm of twelve arcane bolts around the target, and Warlock's soul drain hurts and strips the thrusters of everything near it and repairs itself. The area moves spread a ring on the ground the size of their reach, each in its own colour. Bots use their character's move too. | not committed yet |
+| 2026-12-25 | Stagger | A melee hit that does not knock a mech down staggers it for 0.2 s: it can neither move nor attack, and a swing it was in is cut off; only its special move and its special item still work. Shots and blasts do not stagger. | not committed yet |
+| 2026-12-26 | Knockdown gauge | Knockdowns now come from a gauge instead of three melee hits: every unit falls once its gauge reaches 1. A melee character's close combat weapons add 0.2 a hit (five hits), a shooter's sniper 0.25 (four hits), and nothing else adds any. Moves that floor a target outright still do, and the gauge empties after 4 s without a marking hit. The hangar's weapon details say what each weapon adds for the picked character. | not committed yet |
 
 ## Verification
 
-- 193 PlayMode tests pass, run from the command line on a copy of the project.
+- 204 PlayMode tests pass, run from the command line on a copy of the project.
 - Two macOS players on one machine played an online match against each other, once over Unity Relay and once directly, driven by a script: seats, positions, hits, kills, respawns, score and the trip back to the room agreed in both games.
 - Nobody has played online by hand, and not between two machines or from the Web build.
 - Nobody has play-tested the game or listened to the audio; all gameplay numbers are first estimates.
@@ -126,10 +129,13 @@ Details, numbers and known gaps are in `plan.md`.
 | 2026-12-24 | 锁链刃和打击感 | 锁链刃的链子末端是一把真正的刀:厚重的钩形钢刀,刃口发光,平时像短刀一样装在握柄上,出刀时连着椭圆钢链环甩出去。顿帧更长(0.09 秒,最后一刀 0.18 秒),而且出刀方和被砍中的一方一起定住、抖动。每次受击身体都会朝挨打的方向被推开,按伤害等级和伤害多少决定力度,再弹回来;被击倒时身体是软的,双臂甩开,起身时收腿撑地。 | `c48f5ab` |
 | 2026-12-24 | 地图细节 | Neon City 的建筑有了窗框、窗台、污痕、碎掉和钉了木板的窗户、外立面法线贴图、四角的竖柱、横向线脚、檐口、高楼上部收进的塔楼、楼顶霓虹灯带,三分之一的楼有带火星、钢筋和碎石的战斗破损。Dune Sea、Frost Rift 和 Ore Basin 的地面和岩石加了第二层更细的表面(沙纹、裂石、压实的雪、冰裂纹、碎石),由 `MechTerrainDetail.cs` 生成。 | `c48f5ab` |
 | 2026-12-24 | 机体表面细节 | 所有机体的装甲有了面板接缝、倒角、螺栓、通风格栅、掉漆的边缘和污渍,来自 `MechArmourTextures.cs` 生成的平铺细节图、法线图和金属度/光滑度图。颜色仍由材质决定,所以每种皮肤保留自己的配色;内部骨架用一套更密、裸金属的贴图。 | `c48f5ab` |
+| 2026-12-25 | 角色必杀技 | 八个角色各有自己的必杀技,随角色定,不能更换;机库的必杀技一栏只显示当前角色的必杀技,不再让人选。先锋的突击冲锋撞倒路上的一切,夜枭的导弹风暴,炽天使的圣域为 20 米内的每个队友修复一半装甲,死神收割冲上去挥镰刀,铁甲的陨石坠击跃到目标身边砸击 8 米内的一切,神谕的神盾领域给 20 米内的队友加护盾并震退身边的敌人,秘法师的奥术风暴在目标周围落下 12 道飞弹,术士的灵魂汲取伤害附近的敌人、清空它们的推进槽并修复自己。范围类的必杀技在地上铺开一圈刚好是作用范围、颜色各不相同的光圈。电脑也用自己角色的必杀技。 | 尚未提交 |
+| 2026-12-25 | 硬直 | 被近战命中但没有被击倒的机体硬直 0.2 秒:不能移动、不能攻击,正在进行的挥砍被打断,只能发动必杀技和使用特殊道具。子弹和爆炸不会造成硬直。 | 尚未提交 |
+| 2026-12-26 | 倒地值 | 倒地不再是近战命中 3 次,而是看倒地值:每个单位积累到 1 就倒地。近战型角色的近战武器每次命中加 0.2(5 次倒地),射击型的狙击枪加 0.25(4 次倒地),其余武器不加。直接击倒的攻击照旧直接击倒;4 秒没有加倒地值的命中,倒地值清零。机库的武器说明会写出当前角色用它每次加多少。 | 尚未提交 |
 
 ### 验证
 
-- 193 个 PlayMode 测试全部通过,是在项目的副本里用命令行跑的。
+- 204 个 PlayMode 测试全部通过,是在项目的副本里用命令行跑的。
 - 在一台电脑上开两个 macOS 包,由脚本操作打了一场联网对战,一次走 Unity Relay,一次直连:座位、位置、命中、击毁、重生、比分和回到房间,两边都一致。
 - 还没有人亲手联网玩过,也没有在两台电脑之间或者用网页版测过。
 - 没有人实际试玩过,也没有人听过音效;所有玩法数值都是初始估计。

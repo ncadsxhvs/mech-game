@@ -3,8 +3,8 @@ using UnityEngine;
 
 namespace Mech
 {
-    /// <summary>What a pilot picked in the lobby: the mech's type, its body, its skin, its five weapons, its
-    /// special move and the one special item it carries.</summary>
+    /// <summary>What a pilot picked in the lobby: the character (which brings its type and its special move),
+    /// its skin, its five weapons and the one special item it carries.</summary>
     [Serializable]
     public sealed class MechLoadoutChoice
     {
@@ -17,7 +17,6 @@ namespace Mech
         [Tooltip("One weapon id per slot. An empty string leaves the slot empty. The first slot always holds the " +
                  "character's own weapon, see MechCharacters.Fit.")]
         public string[] weapons = { "gun.shotgun", "sword.long", "sword.short", "gun.sniper", "gun.bazooka" };
-        public SpecialMove special = SpecialMove.Barrage;
         [Tooltip("Id of the one special item carried.")]
         public string item = "item.stealth";
 
@@ -26,7 +25,6 @@ namespace Mech
             body = body,
             skin = skin,
             weapons = (string[])weapons.Clone(),
-            special = special,
             item = item,
         };
     }

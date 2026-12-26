@@ -4,7 +4,7 @@ namespace Mech
 {
     /// <summary>
     /// Sits on the player's mech and turns it into what the lobby chose: character (and with it the type),
-    /// skin, weapons, special move and special item.
+    /// skin, weapons and special item. The special move comes with the character.
     /// </summary>
     public sealed class MechLoadoutApplier : MonoBehaviour
     {
@@ -25,7 +25,7 @@ namespace Mech
             if (skinner != null) skinner.Apply(choice.skin);
             if (items != null && (items.Item == null || items.Item.id != choice.item)) items.Equip(choice.item);
             if (kit == null) return;
-            kit.SetCustomLoadout(choice.weapons, choice.special);
+            kit.SetCustomLoadout(choice.weapons);
             kit.Apply(choice.Type);
         }
     }

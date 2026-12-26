@@ -33,6 +33,16 @@ namespace Mech.EditorTools
         /// <summary>Where a sparkling bursts: a violet blast with sparks. Made by <see cref="Build"/>.</summary>
         public static GameObject SparkBurst { get; private set; }
 
+        /// <summary>
+        /// The special moves that reach all round the mech, laid flat on the ground: a disc that grows to the
+        /// move's reach, so it can be seen who was caught, and sparks in the colour of the character. Made by
+        /// <see cref="Build"/>.
+        /// </summary>
+        public static GameObject SoulDrain { get; private set; }
+        public static GameObject Sanctuary { get; private set; }
+        public static GameObject Aegis { get; private set; }
+        public static GameObject Slam { get; private set; }
+
         /// <summary>The glow of the mages' magic: violet for Magus, a sickly red for Warlock.</summary>
         public static readonly Color ArcaneViolet = new Color(0.75f, 0.45f, 1f);
         public static readonly Color HexRed = new Color(1f, 0.3f, 0.45f);
@@ -225,6 +235,89 @@ namespace Mech.EditorTools
                 Puffs(root, "Smoke", 5, new Vector2(1f, 2f), new Vector2(0.5f, 0.8f), new Vector2(0.5f, 0.8f), 0.4f);
                 Light(root, violet, 4f, 7f, 0.12f);
             });
+            BuildSpecialEffects(orange);
+        }
+
+        /// <summary>The effects of the special moves that reach all round the mech. Radii are the moves' defaults.</summary>
+        static void BuildSpecialEffects(Color orange)
+        {
+            Color heal = new Color(0.45f, 1f, 0.7f), blue = ShieldBlue, hex = HexRed;
+            Color dust = new Color(0.62f, 0.56f, 0.48f, 0.7f), rock = new Color(1f, 0.6f, 0.3f);
+
+            SoulDrain = Effect("Fx_SoulDrain", 1.4f, root =>
+            {
+                // A dark red wave, smoke that clings to the ground and red motes that rise off it.
+                Wave(root, "SoulDrainWave", new Color(0.3f, 0.03f, 0.1f), 14f, 0.5f);
+                Flash(root, hex, 2.5f, 0.15f);
+                Ring(root, "Ring", 48, 28f, 0.5f, 0.4f, hex);
+                Ring(root, "Smoke", 24, 10f, 1f, 1.6f, new Color(0.2f, 0.05f, 0.1f, 0.6f), s_Smoke);
+                Bits(root, "Motes", 30, 70f, new Vector2(2f, 5f), new Vector2(0.08f, 0.15f), new Vector2(0.7f, 1.2f), hex, -0.5f);
+                Light(root, hex, 5f, 14f, 0.3f);
+            });
+            Sanctuary = Effect("Fx_Sanctuary", 1.8f, root =>
+            {
+                // A wide green wave, a white ring and green motes that drift up like a field of light.
+                Wave(root, "SanctuaryWave", new Color(0.05f, 0.3f, 0.12f), 20f, 0.6f);
+                Flash(root, heal, 3f, 0.2f);
+                Ring(root, "Ring", 64, 33f, 0.6f, 0.4f, heal);
+                Ring(root, "InnerRing", 30, 8f, 0.8f, 0.25f, Color.white);
+                Bits(root, "Motes", 48, 80f, new Vector2(1.5f, 4f), new Vector2(0.1f, 0.18f), new Vector2(1f, 1.6f), heal, -0.3f);
+                Light(root, heal, 6f, 18f, 0.6f);
+            });
+            Aegis = Effect("Fx_Aegis", 1.6f, root =>
+            {
+                // A wide blue wave, a hard ring at the reach of the push and blue motes.
+                Wave(root, "AegisWave", new Color(0.04f, 0.12f, 0.32f), 20f, 0.6f);
+                Flash(root, blue, 3f, 0.18f);
+                Ring(root, "Ring", 64, 33f, 0.6f, 0.4f, blue);
+                Ring(root, "Push", 36, 27f, 0.3f, 0.5f, Color.white);
+                Bits(root, "Motes", 36, 70f, new Vector2(2f, 4f), new Vector2(0.1f, 0.16f), new Vector2(0.8f, 1.3f), blue, -0.3f);
+                Light(root, blue, 6f, 18f, 0.5f);
+            });
+            Slam = Effect("Fx_Slam", 1.8f, root =>
+            {
+                // A bigger quake: a hot wave, a shock ring, a wall of dust thrown out and rock flung up.
+                Wave(root, "SlamWave", new Color(0.35f, 0.14f, 0.03f), 8f, 0.35f);
+                Flash(root, orange, 4f, 0.12f);
+                Ring(root, "Shock", 64, 23f, 0.35f, 0.6f, orange);
+                Ring(root, "DustRing", 40, 12f, 0.9f, 1.5f, dust, s_Smoke);
+                Bits(root, "Rocks", 26, 40f, new Vector2(7f, 13f), new Vector2(0.16f, 0.3f), new Vector2(0.7f, 1.1f), rock, 2.5f);
+                Puffs(root, "Dust", 14, new Vector2(1.5f, 4f), new Vector2(1.2f, 2f), new Vector2(0.9f, 1.4f), 0.5f);
+                Light(root, orange, 8f, 14f, 0.15f);
+            });
+        }
+
+        /// <summary>
+        /// A dim disc with a low rim, growing to a radius over some seconds and then gone. The effect is laid
+        /// flat, with its forward up, so the disc is turned to lie in its plane.
+        /// </summary>
+        static void Wave(Transform root, string name, Color colour, float radius, float seconds)
+        {
+            // Additive layers add their full colour whatever the alpha, so the colour is kept dark: the ground
+            // has to show through it.
+            Material material = Create.Create(name, "Universal Render Pipeline/Unlit", colour, Create.MakeAdditive);
+            var wave = new GameObject("Wave");
+            wave.transform.SetParent(root, false);
+            wave.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            Disc("Disc", wave.transform, material, 0.004f);
+            Disc("Rim", wave.transform, material, 0.02f);
+            var grow = wave.AddComponent<ImpactEffect>();
+            grow.startScale = 2f;
+            grow.endScale = radius * 2f;
+            grow.lifetime = seconds;
+        }
+
+        static void Disc(string name, Transform parent, Material material, float height)
+        {
+            GameObject disc = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            disc.name = name;
+            Object.DestroyImmediate(disc.GetComponent<Collider>());
+            disc.transform.SetParent(parent, false);
+            disc.transform.localScale = new Vector3(1f, height, 1f);
+            var renderer = disc.GetComponent<MeshRenderer>();
+            renderer.sharedMaterial = material;
+            renderer.shadowCastingMode = ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
         }
 
         /// <summary>Puts the effects into a battle scene.</summary>

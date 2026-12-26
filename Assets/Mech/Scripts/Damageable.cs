@@ -18,10 +18,15 @@ namespace Mech
         /// <summary>World direction the hit travels in, used for knockback.</summary>
         public Vector3 direction;
         public float knockback;
-        /// <summary>Dealt by a blade or another close combat weapon. Counts towards a knockdown.</summary>
+        /// <summary>Dealt by a blade or another close combat weapon. Staggers the victim for a moment.</summary>
         public bool melee;
-        /// <summary>Knocks the victim down outright, without counting hits.</summary>
+        /// <summary>Knocks the victim down outright, whatever its knockdown gauge holds.</summary>
         public bool knocksDown;
+        /// <summary>
+        /// What the hit adds to the victim's knockdown gauge, which floors it once it reaches the victim's
+        /// limit. Filled in by the weapon, see <see cref="Topple"/>.
+        /// </summary>
+        public float topple;
         /// <summary>Thruster gauge taken from a mech that is hit, on top of the damage.</summary>
         public float boostDrain;
         /// <summary>Dealt by a special move. Does not fill the attacker's SP gauge.</summary>

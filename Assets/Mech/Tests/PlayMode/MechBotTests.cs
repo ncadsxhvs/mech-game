@@ -134,13 +134,16 @@ namespace Mech.Tests
             _brain.enabled = false;
             var knockdown = _player.GetComponent<Knockdown>();
             var weapons = _player.GetComponent<MechWeapons>();
-            var slash = new DamageInfo { amount = 5f, direction = Vector3.forward, source = _bot, melee = true };
+            // Cuts as a melee character deals them, each a mark of 0.2 towards the knockdown.
+            var slash = new DamageInfo
+            {
+                amount = 5f, direction = Vector3.forward, source = _bot, melee = true, topple = Topple.MeleeWeapon,
+            };
 
-            _playerHealth.ApplyDamage(slash);
-            _playerHealth.ApplyDamage(slash);
+            for (int i = 0; i < 4; i++) _playerHealth.ApplyDamage(slash);
             Assert.IsFalse(knockdown.IsDown);
             _playerHealth.ApplyDamage(slash);
-            Assert.IsTrue(knockdown.IsDown, "Three blade hits should knock the mech down");
+            Assert.IsTrue(knockdown.IsDown, "Five marked blade hits should knock the mech down");
 
             Vector3 start = _player.transform.position;
             _playerInput.Move = Vector2.up;
@@ -289,12 +292,13 @@ namespace Mech.Tests
         // ---- Special moves ----
 
         [UnityTest]
-        public IEnumerator SupportSpecial_EmptiesTheThrustersAroundItAndRepairsItself()
+        public IEnumerator WarlockSpecial_EmptiesTheThrustersAroundItAndRepairsItself()
         {
             _brain.enabled = false;
             var botController = _bot.GetComponent<MechController>();
             var special = _player.GetComponent<MechSpecial>();
-            Assert.IsTrue(_player.GetComponent<MechTypeKit>().Apply(MechType.Support));
+            Assert.IsTrue(_player.GetComponent<MechBody>().Apply("body.warlock"));
+            Assert.AreEqual(SpecialMove.SoulDrain, special.move, "Warlock's own move");
             _playerController.Teleport(_bot.transform.position + new Vector3(0f, 0f, -9f), Quaternion.identity);
             yield return new WaitForSeconds(0.3f);
 
@@ -307,16 +311,16 @@ namespace Mech.Tests
 
             Assert.AreEqual(0f, botController.Boost, "The pulse should empty the thrusters of a mech it catches");
             Assert.IsTrue(botController.Overheated);
-            Assert.That(_botHealth.Health, Is.EqualTo(_botHealth.maxHealth - special.pulseDamage * 0.8f).Within(0.01f),
-                "Shooter beats support, so the pulse is weakened against the bot");
+            Assert.That(_botHealth.Health, Is.EqualTo(_botHealth.maxHealth - special.drainDamage).Within(0.01f),
+                "Shooter against shooter: the drain lands in full");
             Assert.That(_playerHealth.Health,
-                Is.EqualTo(hurt + _playerHealth.maxHealth * special.pulseRepairFraction).Within(0.01f),
-                "The support mech should repair itself");
+                Is.EqualTo(hurt + _playerHealth.maxHealth * special.drainRepairFraction).Within(0.01f),
+                "Warlock should repair itself");
 
             // A mech outside the radius is left alone.
             Damageable far = GameObject.Find("TargetDummy_Center").GetComponent<Damageable>();
             Assert.That(Vector3.Distance(far.transform.position, _player.transform.position),
-                Is.GreaterThan(special.pulseRadius + 1f));
+                Is.GreaterThan(special.drainRadius + 1f));
             Assert.AreEqual(far.maxHealth, far.Health);
             yield return Until(() => !special.IsPerforming, 2f, "The pulse never ended");
         }
@@ -332,7 +336,7 @@ namespace Mech.Tests
 
             yield return Until(() => performed, 8f, "The bot never used its special move");
             yield return Until(() => _playerHealth.Health < _playerHealth.maxHealth, 4f,
-                "The bot's barrage never hurt the player");
+                "The bot's special move never hurt the player");
         }
 
         // ---- Mech types ----

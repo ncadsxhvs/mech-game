@@ -979,9 +979,13 @@ namespace Mech.Tests
         }
 
         [UnityTest]
-        public IEnumerator ThreeBladeHits_KnockTheTargetDownAndNothingHurtsItUntilShortlyAfterItIsUp()
+        public IEnumerator FiveBladeHitsOfAMeleeCharacter_KnockTheTargetDownAndNothingHurtsItUntilShortlyAfterItIsUp()
         {
+            Assert.IsTrue(_player.GetComponent<MechBody>().Apply("body.reaper"));
+            yield return ChooseType(MeleeKey);
             Damageable centre = Dummy("TargetDummy_Center");
+            // Enough armour to take five cuts of a melee mech standing.
+            centre.SetMaxHealth(1000f);
             var knockdown = centre.GetComponent<Knockdown>();
             Transform visual = knockdown.tilt;
             _controller.Teleport(new Vector3(0f, 0.05f, -8f), Quaternion.identity);
@@ -989,17 +993,25 @@ namespace Mech.Tests
             Assert.AreSame(centre, _targeting.Current, "The centre dummy was not locked");
             yield return SelectWeapon(LongSword);
 
-            for (int hit = 0; hit < 3; hit++)
+            for (int hit = 0; hit < 5; hit++)
             {
                 Assert.IsFalse(knockdown.IsDown, $"The dummy fell after only {hit} hits");
-                Assert.AreEqual(hit, knockdown.MeleeHits);
-                _input.QueueMelee();
-                yield return Until(() => _weapons.IsSwinging, 1f, $"Swing {hit + 1} never started");
+                Assert.That(knockdown.Toppled, Is.EqualTo(hit * Topple.MeleeWeapon).Within(0.001f));
                 float before = centre.Health;
-                yield return Until(() => centre.Health < before, 2f, $"Swing {hit + 1} did not connect");
+                // A swing still going takes the press as its follow up, so the press waits for it to end. After
+                // the third the combo needs a moment to recover, so the button is pressed until a swing starts.
+                yield return Until(() => !_weapons.IsSwinging, 2f, $"Swing {hit} never ended");
+                yield return Until(() =>
+                {
+                    // Not once more after it started: that would queue the next swing too.
+                    if (_weapons.IsSwinging) return true;
+                    _input.QueueMelee();
+                    return false;
+                }, 2f, $"Swing {hit + 1} never started");
+                yield return Until(() => centre.Health < before, 3f, $"Swing {hit + 1} did not connect");
             }
 
-            Assert.IsTrue(knockdown.IsDown, "The third blade hit should knock the target down");
+            Assert.IsTrue(knockdown.IsDown, "The fifth blade hit should knock the target down");
             float fellAt = Time.time;
             yield return new WaitForSeconds(0.4f);
             Assert.That(Vector3.Angle(visual.up, Vector3.up), Is.GreaterThan(80f), "The target should be lying flat");
@@ -1008,7 +1020,11 @@ namespace Mech.Tests
 
             Assert.AreEqual(2.5f, knockdown.downSeconds);
             Assert.AreEqual(3f, knockdown.invulnerableSeconds);
-            var poke = new DamageInfo { amount = 5f, direction = Vector3.forward, source = _player.gameObject, melee = true };
+            var poke = new DamageInfo
+            {
+                amount = 5f, direction = Vector3.forward, source = _player.gameObject, melee = true,
+                topple = Topple.MeleeWeapon,
+            };
             float health = centre.Health;
             Assert.IsFalse(centre.ApplyDamage(poke), "Nothing should hurt a target that is down");
             Renderer body = visual.GetComponentInChildren<Renderer>();
@@ -1035,7 +1051,7 @@ namespace Mech.Tests
             yield return null;
             Assert.IsTrue(body.enabled, "The flicker should end with the cover");
             Assert.IsTrue(centre.ApplyDamage(poke), "The target can be hurt again once the cover is over");
-            Assert.AreEqual(1, knockdown.MeleeHits, "Hits count towards the next knockdown again");
+            Assert.AreEqual(Topple.MeleeWeapon, knockdown.Toppled, 0.001f, "Hits count towards the next knockdown again");
         }
 
         [UnityTest]
@@ -1183,33 +1199,86 @@ namespace Mech.Tests
         }
 
         [UnityTest]
-        public IEnumerator Knockdown_IgnoresRifleHitsAndForgetsOldBladeHits()
+        public IEnumerator Knockdown_CountsOnlyMarkedHitsAndForgetsOldOnes()
         {
             Damageable centre = Dummy("TargetDummy_Center");
             var knockdown = centre.GetComponent<Knockdown>();
+            Assert.AreEqual(1f, knockdown.toppleLimit, "Every unit falls at a knockdown gauge of 1");
             var shot = new DamageInfo { amount = 1f, direction = Vector3.forward, source = _player.gameObject };
-            var slash = shot;
-            slash.melee = true;
+            // A blade in the hands of a mech that is not a melee character marks nothing.
+            var unmarked = shot;
+            unmarked.melee = true;
+            var slash = unmarked;
+            slash.topple = Topple.MeleeWeapon;
 
-            for (int i = 0; i < 5; i++) centre.ApplyDamage(shot);
-            Assert.AreEqual(0, knockdown.MeleeHits, "Rifle hits must not count towards a knockdown");
+            for (int i = 0; i < 6; i++) centre.ApplyDamage(shot);
+            for (int i = 0; i < 6; i++) centre.ApplyDamage(unmarked);
+            Assert.AreEqual(0f, knockdown.Toppled, "Hits that mark nothing must not count towards a knockdown");
+            Assert.IsFalse(knockdown.IsDown);
 
             knockdown.hitMemorySeconds = 0.3f;
             centre.ApplyDamage(slash);
             centre.ApplyDamage(slash);
-            Assert.AreEqual(2, knockdown.MeleeHits);
+            Assert.AreEqual(0.4f, knockdown.Toppled, 0.001f);
             yield return new WaitForSeconds(0.5f);
-            Assert.AreEqual(0, knockdown.MeleeHits, "Blade hits should be forgotten after a pause");
-            centre.ApplyDamage(slash);
-            Assert.IsFalse(knockdown.IsDown);
+            Assert.AreEqual(0f, knockdown.Toppled, "Old marks should be forgotten after a pause");
 
+            for (int i = 0; i < 4; i++) centre.ApplyDamage(slash);
+            Assert.IsFalse(knockdown.IsDown, "Four marks of 0.2 are short of 1");
+            centre.ApplyDamage(slash);
+            Assert.IsTrue(knockdown.IsDown, "Five marks of 0.2 reach 1");
             centre.ApplyDamage(slash);
             centre.ApplyDamage(slash);
-            Assert.IsTrue(knockdown.IsDown);
-            centre.ApplyDamage(slash);
-            centre.ApplyDamage(slash);
-            Assert.AreEqual(0, knockdown.MeleeHits, "Hits on a downed target must not build the next knockdown");
+            Assert.AreEqual(0f, knockdown.Toppled, "Hits on a downed target must not build the next knockdown");
             Assert.AreEqual(1, knockdown.TimesKnockedDown);
+        }
+
+        [UnityTest]
+        public IEnumerator Topple_MarksOnlyAMeleeCharactersBladesAndAShootersSniper()
+        {
+            var kit = _player.GetComponent<MechTypeKit>();
+            WeaponSlot sword = kit.FindWeapon("sword.long"), chain = kit.FindWeapon("sword.chain");
+            WeaponSlot sniper = kit.FindWeapon("gun.sniper"), rifle = kit.FindWeapon("gun.rifle");
+            WeaponSlot bazooka = kit.FindWeapon("gun.bazooka");
+            Assert.AreEqual(0.2f, Topple.Of(MechType.Melee, sword));
+            Assert.AreEqual(0.2f, Topple.Of(MechType.Melee, chain));
+            Assert.AreEqual(0.2f, Topple.Of(MechType.Melee, kit.FindWeapon("sword.scythe")));
+            Assert.AreEqual(0.2f, Topple.Of(MechType.Melee, kit.FindWeapon("sword.hammer")));
+            Assert.AreEqual(0.25f, Topple.Of(MechType.Shooter, sniper));
+            Assert.AreEqual(0f, Topple.Of(MechType.Shooter, sword), "A shooter's blade marks nothing");
+            Assert.AreEqual(0f, Topple.Of(MechType.Support, sword));
+            Assert.AreEqual(0f, Topple.Of(MechType.Melee, sniper), "Only a shooter's sniper marks");
+            Assert.AreEqual(0f, Topple.Of(MechType.Support, sniper));
+            Assert.AreEqual(0f, Topple.Of(MechType.Shooter, rifle));
+            Assert.AreEqual(0f, Topple.Of(MechType.Shooter, bazooka));
+            Assert.AreEqual(0f, Topple.Of(MechType.Melee, rifle));
+            yield break;
+        }
+
+        [UnityTest]
+        public IEnumerator Sniper_FourHitsOfAShooter_KnockTheTargetDown()
+        {
+            Damageable centre = Dummy("TargetDummy_Center");
+            // Enough armour to take four sniper shots standing.
+            centre.SetMaxHealth(1000f);
+            var knockdown = centre.GetComponent<Knockdown>();
+            yield return LockFrom(centre, 14f);
+            WeaponSlot sniper = _weapons.slots[Sniper];
+            yield return SelectWeapon(Sniper);
+
+            for (int shot = 0; shot < 4; shot++)
+            {
+                Assert.IsFalse(knockdown.IsDown, $"The dummy fell after only {shot} shots");
+                Assert.That(knockdown.Toppled, Is.EqualTo(shot * Topple.Sniper).Within(0.001f));
+                float before = centre.Health;
+                _input.FireHeld = true;
+                yield return Until(() => centre.Health < before, 1.5f, $"Shot {shot + 1} never hit");
+                // One shot per press, and not before the gun is ready again.
+                _input.FireHeld = false;
+                yield return new WaitForSeconds(sniper.fireInterval);
+            }
+
+            Assert.IsTrue(knockdown.IsDown, "The fourth sniper hit should knock the target down");
         }
 
         [UnityTest]
@@ -1277,9 +1346,11 @@ namespace Mech.Tests
         }
 
         [UnityTest]
-        public IEnumerator ShooterSpecial_FiresABarrageAndNothingCanHurtTheMechMeanwhile()
+        public IEnumerator NocturneSpecial_FiresAMissileStormAndNothingCanHurtTheMechMeanwhile()
         {
             var special = _player.GetComponent<MechSpecial>();
+            Assert.IsTrue(_player.GetComponent<MechBody>().Apply("body.nocturne"));
+            Assert.AreEqual(SpecialMove.Barrage, special.move, "Nocturne's own move");
             var health = _player.GetComponent<Damageable>();
             Damageable centre = Dummy("TargetDummy_Center");
             yield return LockFrom(centre, 14f);
@@ -1311,10 +1382,12 @@ namespace Mech.Tests
         }
 
         [UnityTest]
-        public IEnumerator MeleeSpecial_RushesTheLockedTargetAndCutsItDown()
+        public IEnumerator ReaperSpecial_RushesTheLockedTargetAndCutsItDown()
         {
             var special = _player.GetComponent<MechSpecial>();
+            Assert.IsTrue(_player.GetComponent<MechBody>().Apply("body.reaper"));
             yield return ChooseType(MeleeKey);
+            Assert.AreEqual(SpecialMove.BladeRush, special.move, "Reaper's own move");
             Damageable centre = Dummy("TargetDummy_Center");
             yield return LockFrom(centre, 18f);
 
