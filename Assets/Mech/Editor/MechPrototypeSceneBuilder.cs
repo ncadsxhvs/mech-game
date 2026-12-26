@@ -16,7 +16,7 @@ namespace Mech.EditorTools
     /// Generates the phase 1 prototype scene (city map, both mechs, targets, HUD) and its assets from code, so the whole setup is reviewable
     /// and can be rebuilt at any time from the Mech menu.
     /// </summary>
-    public static class MechPrototypeSceneBuilder
+    public static partial class MechPrototypeSceneBuilder
     {
         public const string ScenePath = "Assets/Scenes/MechPrototype.unity";
         public const string DesertScenePath = "Assets/Scenes/MechDesert.unity";
@@ -149,6 +149,7 @@ namespace Mech.EditorTools
                 repairBurst = BuildImpactPrefab("RepairBurst", materials.repairBurst, 0.8f, 2.6f, 0.35f),
                 camouflage = materials.camouflage,
             };
+            BuildSignatureAssets(materials);
             MechSkinEntry[] skins = BuildSkins();
             MechLook playerLook = PlayerLook(materials, impactPrefab, skins);
             GameObject playerPrefab = BuildMechPrefab(playerLook, heavy, materials);
@@ -892,6 +893,7 @@ namespace Mech.EditorTools
             health.team = look.team;
             health.maxHealth = 200f;
             health.aimOffset = new Vector3(0f, 1f, 0f);
+            MechEffectsBuilder.AddShieldShell(mech, health.aimOffset);
 
             var input = mech.AddComponent<MechInput>();
             var controller = mech.AddComponent<MechController>();
@@ -1108,6 +1110,10 @@ namespace Mech.EditorTools
             var respawn = mech.AddComponent<MechRespawn>();
             respawn.controller = controller;
             respawn.visualRoot = visual;
+            // Two kills in a row, and the mech evolves: twice the size and half again as strong, until destroyed.
+            var evolution = mech.AddComponent<MechEvolution>();
+            evolution.controller = controller;
+            evolution.evolveEffect = MechEffectsBuilder.Evolve;
             // Work on the other team's chest, on the maps that have chests.
             var unlocker = mech.AddComponent<MechUnlocker>();
             unlocker.input = input;
@@ -1234,6 +1240,8 @@ namespace Mech.EditorTools
             sound.reload = Sound("Reload");
             sound.itemUsed = Sound("Item");
             sound.knockedDown = Sound("Knockdown");
+            sound.evolution = mech.GetComponent<MechEvolution>();
+            sound.evolved = Sound("Evolve");
 
             respawn.disabledWhileDown = disabledWhileDown.ToArray();
 
@@ -1247,7 +1255,9 @@ namespace Mech.EditorTools
             kit.profiles = profiles;
             kit.startingType = StartingType;
             // Everything a pilot can put in a slot in the lobby, whatever the mech's type.
-            kit.arsenal = new[] { Rifle(8f), longSword, shortSword, sniper, bazooka, jammer, chainBlade };
+            // The characters' own weapons come last. Each is only offered to its own character.
+            kit.arsenal = new[] { Rifle(8f), longSword, shortSword, sniper, bazooka, jammer, chainBlade }
+                .Concat(BuildSignatureWeapons(weaponHand, rig.handR)).ToArray();
             // Every weapon gets a picture of its own model, wherever it is listed.
             MechIconBuilder.WeaponIcons(kit.arsenal);
             foreach (MechTypeProfile profile in profiles) MechIconBuilder.WeaponIcons(profile.slots);
@@ -1842,6 +1852,16 @@ namespace Mech.EditorTools
                 MechTypes.Label(startingType), 24f, TextAlignmentOptions.Left);
             hud.typeText.fontStyle = FontStyles.Bold;
             hud.typeText.color = MechTypes.Colour(startingType);
+            // Kills toward evolving, over the type, and a banner across the middle when the mech evolves.
+            hud.evolution = player.GetComponent<MechEvolution>();
+            hud.evolveText = Label("Evolve", root, bottomLeft, new Vector2(240f, 172f), new Vector2(360f, 26f),
+                "EVOLVE  0 / 2", 20f, TextAlignmentOptions.Left);
+            hud.evolveText.fontStyle = FontStyles.Bold;
+            hud.evolveBanner = Label("EvolveBanner", root, centre, new Vector2(0f, 230f), new Vector2(900f, 90f),
+                "EVOLVED", 64f, TextAlignmentOptions.Center);
+            hud.evolveBanner.fontStyle = FontStyles.Bold;
+            hud.evolveBanner.color = hud.evolveColor;
+            hud.evolveBanner.gameObject.SetActive(false);
 
             BuildRespawnScreen(root, hud, match);
             hud.destroyedText = Label("Destroyed", root, centre, new Vector2(0f, 120f), new Vector2(900f, 200f),
@@ -1874,6 +1894,11 @@ namespace Mech.EditorTools
             hud.weaponName.enableAutoSizing = true;
             hud.weaponName.fontSizeMin = 12f;
             hud.weaponName.fontSizeMax = 24f;
+            // Under a staff: when it can call its minions again.
+            hud.summonText = Label("Summon", root, bottomRight, new Vector2(-178f, 140f), new Vector2(285f, 20f),
+                "", 17f, TextAlignmentOptions.Center);
+            hud.summonText.fontStyle = FontStyles.Bold;
+            hud.summonText.textWrappingMode = TextWrappingModes.NoWrap;
             hud.ammoText = Label("Ammo", root, bottomRight, new Vector2(-108f, 104f), new Vector2(136f, 52f),
                 "12 / 12", 40f, TextAlignmentOptions.Right);
             hud.ammoText.textWrappingMode = TextWrappingModes.NoWrap;

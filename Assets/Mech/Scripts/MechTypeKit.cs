@@ -152,6 +152,7 @@ namespace Mech
                 if (slot == null) continue;
                 if (slot.carried != null) slot.carried.SetActive(false);
                 if (slot.swingBlade != null) slot.swingBlade.SetActive(false);
+                if (slot.stowed != null) slot.stowed.SetActive(true);
             }
         }
 

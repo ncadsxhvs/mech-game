@@ -223,7 +223,7 @@ namespace Mech.Tests
 
             var kit = _player.GetComponent<MechTypeKit>();
             AudioClip[] shots = kit.arsenal.Where(weapon => weapon.IsGun).Select(weapon => weapon.fireSound).ToArray();
-            Assert.AreEqual(4, shots.Length);
+            Assert.AreEqual(10, shots.Length);
             CollectionAssert.AllItemsAreNotNull(shots, "A gun fires without a sound");
             Assert.AreEqual(shots.Length, shots.Distinct().Count(), "Two guns sound the same");
 

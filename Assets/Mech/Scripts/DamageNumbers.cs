@@ -43,6 +43,10 @@ namespace Mech
         public float heavyScale = 1.15f;
         [Tooltip("A fatal hit dealt to another unit. One the player takes keeps the taken colour.")]
         public Color fatalColor = new Color(1f, 0.74f, 0.18f);
+        [Tooltip("A repair, shown with a plus.")]
+        public Color repairColor = new Color(0.45f, 1f, 0.7f);
+        [Tooltip("A shield put on a unit, and the part of a hit a shield took.")]
+        public Color shieldColor = new Color(0.45f, 0.75f, 1f);
         [Tooltip("A fatal hit's number is this many times the size of a plain one.")]
         public float fatalScale = 2f;
         [Tooltip("A fatal hit's number pops in at this many times its own size and overshoots as it settles.")]
@@ -77,31 +81,73 @@ namespace Mech
         Canvas _canvas;
         int _spawned;
 
-        void OnEnable() => Damageable.AnyDamaged += OnDamaged;
+        void OnEnable()
+        {
+            Damageable.AnyDamaged += OnDamaged;
+            Damageable.AnyRepaired += OnRepaired;
+            Damageable.AnyShielded += OnShielded;
+        }
 
         void OnDisable()
         {
             Damageable.AnyDamaged -= OnDamaged;
+            Damageable.AnyRepaired -= OnRepaired;
+            Damageable.AnyShielded -= OnShielded;
             for (int i = _active.Count - 1; i >= 0; i--) Retire(i);
         }
 
-        void OnDamaged(Damageable victim, DamageInfo info)
-        {
-            int amount = Mathf.RoundToInt(info.amount);
-            if (template == null || amount <= 0) return;
+        /// <summary>A repair shows as a green number with a plus, over the middle of the unit repaired.</summary>
+        void OnRepaired(Damageable unit, float repaired) => ShowPlain(unit.AimPoint, "+", repaired, repairColor);
 
+        /// <summary>A shield shows as a blue number with a plus.</summary>
+        void OnShielded(Damageable unit, float amount) => ShowPlain(unit.AimPoint, "+", amount, shieldColor);
+
+        void ShowPlain(Vector3 point, string sign, float value, Color color)
+        {
+            int amount = Mathf.RoundToInt(value);
+            if (template == null || amount <= 0) return;
+            Number number = Spawn(point);
+            number.fatal = false;
+            number.lifetime = lifetime;
+            number.scale = 0.9f;
+            number.color = color;
+            number.label.text = sign + amount;
+            Show(number);
+        }
+
+        Number Spawn(Vector3 point)
+        {
             Number number = _spare.Count > 0 ? _spare.Pop() : new Number
             {
                 label = Instantiate(template, template.transform.parent),
             };
-
-            // A hit that did not say where it landed shows over the middle of the unit.
-            Vector3 point = info.point.sqrMagnitude > 0.0001f ? info.point : victim.AimPoint;
             number.anchor = point + Vector3.up * heightOffset;
             number.bornAt = Time.time;
             // Alternates sides and widens, so consecutive hits fan out instead of covering each other.
             int step = _spawned++ % 5;
             number.sideways = (step - 2) * 0.5f * scatter;
+            return number;
+        }
+
+        void Show(Number number)
+        {
+            number.label.gameObject.SetActive(true);
+            number.label.transform.SetAsLastSibling();
+            _active.Add(number);
+            _labels.Add(number.label);
+            Place(number);
+        }
+
+        void OnDamaged(Damageable victim, DamageInfo info)
+        {
+            // What a shield took shows in blue, beside the number of what got through.
+            Vector3 at = info.point.sqrMagnitude > 0.0001f ? info.point : victim.AimPoint;
+            if (info.absorbed > 0f) ShowPlain(at, "", info.absorbed, shieldColor);
+            int amount = Mathf.RoundToInt(info.amount);
+            if (template == null || amount <= 0) return;
+
+            // A hit that did not say where it landed shows over the middle of the unit.
+            Number number = Spawn(info.point.sqrMagnitude > 0.0001f ? info.point : victim.AimPoint);
             number.fatal = info.grade == DamageGrade.Fatal;
             number.lifetime = number.fatal ? fatalLifetime : lifetime;
             number.scale = number.fatal ? fatalScale : info.grade == DamageGrade.Heavy ? heavyScale : 1f;
@@ -114,11 +160,7 @@ namespace Mech
             number.label.text = number.fatal
                 ? $"<size=50%>{MechText.T("FATAL")}</size>\n{amount}"
                 : amount.ToString();
-            number.label.gameObject.SetActive(true);
-            number.label.transform.SetAsLastSibling();
-            _active.Add(number);
-            _labels.Add(number.label);
-            Place(number);
+            Show(number);
         }
 
         void LateUpdate()

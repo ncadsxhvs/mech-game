@@ -61,7 +61,7 @@ namespace Mech
         {
             if (target == null) return;
             _yaw = target.eulerAngles.y;
-            _pivot = target.position + Vector3.up * pivotHeight;
+            _pivot = target.position + Vector3.up * (pivotHeight * Scale);
             Apply(0f);
         }
 
@@ -89,12 +89,12 @@ namespace Mech
         {
             // The camera looks from over the shoulder, and where the shoulder is depends on the yaw being solved
             // for. Two passes settle it.
-            Vector3 pivot = target.position + Vector3.up * pivotHeight;
+            Vector3 pivot = target.position + Vector3.up * (pivotHeight * Scale);
             float yaw = _yaw;
             float pitch = _pitch;
             for (int pass = 0; pass < 2; pass++)
             {
-                Vector3 shoulder = pivot + Quaternion.Euler(0f, yaw, 0f) * Vector3.right * shoulderOffset;
+                Vector3 shoulder = pivot + Quaternion.Euler(0f, yaw, 0f) * Vector3.right * (shoulderOffset * Scale);
                 Vector3 direction = point - shoulder;
                 if (direction.sqrMagnitude < 0.0001f) return;
                 Vector3 angles = Quaternion.LookRotation(direction).eulerAngles;
@@ -116,12 +116,12 @@ namespace Mech
         void Apply(float dt)
         {
             Quaternion rotation = Quaternion.Euler(_pitch, _yaw, 0f);
-            Vector3 targetPivot = target.position + Vector3.up * pivotHeight;
+            Vector3 targetPivot = target.position + Vector3.up * (pivotHeight * Scale);
             _pivot = dt > 0f && followSmoothTime > 0f
                 ? Vector3.SmoothDamp(_pivot, targetPivot, ref _pivotVelocity, followSmoothTime, Mathf.Infinity, dt)
                 : targetPivot;
 
-            Vector3 shoulder = _pivot + rotation * Vector3.right * shoulderOffset;
+            Vector3 shoulder = _pivot + rotation * Vector3.right * (shoulderOffset * Scale);
             Vector3 back = rotation * Vector3.back;
             float clearDistance = ClearDistance(shoulder, back);
 
@@ -143,10 +143,11 @@ namespace Mech
         /// <summary>How far back the camera can sit before static geometry blocks the view.</summary>
         float ClearDistance(Vector3 from, Vector3 direction)
         {
-            int count = Physics.SphereCastNonAlloc(from, collisionRadius, direction, s_Hits, distance,
+            float reach = distance * Scale;
+            int count = Physics.SphereCastNonAlloc(from, collisionRadius, direction, s_Hits, reach,
                 Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
 
-            float nearest = distance;
+            float nearest = reach;
             for (int i = 0; i < count; i++)
             {
                 Collider hit = s_Hits[i].collider;
@@ -158,6 +159,9 @@ namespace Mech
 
             return Mathf.Max(minDistance, nearest);
         }
+
+        /// <summary>How many times its usual size the mech is: an evolved mech is seen from further back.</summary>
+        float Scale => target != null ? Mathf.Max(0.01f, target.lossyScale.y) : 1f;
 
         public void Shake(float amplitude, float duration)
         {

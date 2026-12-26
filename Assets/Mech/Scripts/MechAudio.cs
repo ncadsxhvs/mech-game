@@ -17,6 +17,7 @@ namespace Mech
         public MechTargeting targeting;
         public MechItems items;
         public Knockdown knockdown;
+        public MechEvolution evolution;
 
         [Header("Clips")]
         [Tooltip("Sword swings. Each swing of a combo plays the next one.")]
@@ -30,6 +31,7 @@ namespace Mech
         public AudioClip reload;
         public AudioClip itemUsed;
         public AudioClip knockedDown;
+        public AudioClip evolved;
         [Range(0f, 1f)] public float volume = 0.8f;
 
         /// <summary>The clip played last, and how many have been played. For whoever wants to check.</summary>
@@ -58,10 +60,12 @@ namespace Mech
                 weapons.ShotFired += OnShotFired;
                 weapons.SwingStarted += OnSwingStarted;
                 weapons.MeleeConnected += OnMeleeConnected;
+                weapons.Summoned += OnSummoned;
             }
 
             if (items != null) items.ItemUsed += OnItemUsed;
             if (knockdown != null) knockdown.KnockedDown += OnKnockedDown;
+            if (evolution != null) evolution.EvolutionStarted += OnEvolved;
         }
 
         void OnDisable()
@@ -72,10 +76,12 @@ namespace Mech
                 weapons.ShotFired -= OnShotFired;
                 weapons.SwingStarted -= OnSwingStarted;
                 weapons.MeleeConnected -= OnMeleeConnected;
+                weapons.Summoned -= OnSummoned;
             }
 
             if (items != null) items.ItemUsed -= OnItemUsed;
             if (knockdown != null) knockdown.KnockedDown -= OnKnockedDown;
+            if (evolution != null) evolution.EvolutionStarted -= OnEvolved;
         }
 
         void Update()
@@ -116,7 +122,14 @@ namespace Mech
 
         void OnMeleeConnected(int combo) => Play(bladeHit, 1f);
         void OnItemUsed() => Play(itemUsed, 0.7f);
+
+        void OnSummoned()
+        {
+            WeaponSlot staff = weapons.Selected;
+            if (staff != null) Play(staff.summonSound, 1f);
+        }
         void OnKnockedDown() => Play(knockedDown, 1f);
+        void OnEvolved() => Play(evolved, 1f);
         void OnDied(Damageable _) => Play(destroyed, 1f);
 
         void Play(AudioClip clip, float scale)

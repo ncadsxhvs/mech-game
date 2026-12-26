@@ -20,6 +20,7 @@ namespace Mech
 
         public void Apply(MechLoadoutChoice choice)
         {
+            MechCharacters.Fit(choice);
             if (body != null) body.Apply(choice.body);
             if (skinner != null) skinner.Apply(choice.skin);
             if (items != null && (items.Item == null || items.Item.id != choice.item)) items.Equip(choice.item);

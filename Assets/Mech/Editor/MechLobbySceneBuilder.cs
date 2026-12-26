@@ -186,20 +186,27 @@ namespace Mech.EditorTools
                 label.color = muted;
             }
 
-            // Character: one tall button each, with its name over its mech type, underlined in the type's colour.
+            // Character: one button each, with its name over its mech type, underlined in the type's colour. More
+            // than four go in two rows, in the same space.
             Section("CharacterLabel", "CHARACTER", -178f);
             MechBodyEntry[] bodies = lobby.body.bodies;
             lobby.bodyButtons = new Button[bodies.Length];
-            float bodyWidth = (648f - (bodies.Length - 1) * 12f) / bodies.Length;
+            int rows = bodies.Length > 4 ? 2 : 1;
+            int columns = (bodies.Length + rows - 1) / rows;
+            float bodyWidth = (648f - (columns - 1) * 12f) / columns;
+            float bodyHeight = (156f - (rows - 1) * 10f) / rows;
             for (int i = 0; i < bodies.Length; i++)
             {
                 MechType type = MechCharacters.TypeOf(bodies[i].id);
+                int row = i / columns, column = i % columns;
+                float y = -278f + 78f - bodyHeight * 0.5f - row * (bodyHeight + 10f);
                 lobby.bodyButtons[i] = Choice($"Body_{bodies[i].name}", hangar, topLeft,
-                    new Vector2(80f + bodyWidth * 0.5f + i * (bodyWidth + 12f), -278f), new Vector2(bodyWidth, 156f),
+                    new Vector2(80f + bodyWidth * 0.5f + column * (bodyWidth + 12f), y), new Vector2(bodyWidth, bodyHeight),
                     bodies[i].name.ToUpperInvariant(), 22f, MechTypes.Colour(type), lobby.idleColor);
                 Transform button = lobby.bodyButtons[i].transform;
-                ((RectTransform)button.Find("Label")).anchoredPosition = new Vector2(0f, 18f);
-                TMP_Text typeName = Label("Type", button, centre, new Vector2(0f, -22f), new Vector2(bodyWidth - 12f, 26f),
+                float spread = bodyHeight * 0.13f;
+                ((RectTransform)button.Find("Label")).anchoredPosition = new Vector2(0f, spread);
+                TMP_Text typeName = Label("Type", button, centre, new Vector2(0f, -spread - 6f), new Vector2(bodyWidth - 12f, 26f),
                     MechTypes.Label(type), 17f, TextAlignmentOptions.Center);
                 typeName.fontStyle = FontStyles.Bold;
                 typeName.color = MechTypes.Colour(type);

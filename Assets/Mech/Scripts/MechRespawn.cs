@@ -48,6 +48,9 @@ namespace Mech
         CharacterController _body;
         Vector3 _spawnPosition;
         Quaternion _spawnRotation;
+
+        /// <summary>Where the mech starts the fight and comes back after it is destroyed.</summary>
+        public Vector3 SpawnPosition => _spawnPosition;
         float _respawnAt;
 
         void Awake()

@@ -143,7 +143,7 @@ namespace Mech
             // A destroyed ally is hidden until it comes back, and so is one behind the camera.
             if (ally != null && ally.isActiveAndEnabled && ally.IsAlive && worldCamera != null && canvasRect != null)
             {
-                Vector3 screen = worldCamera.WorldToScreenPoint(ally.AimPoint + Vector3.up * heightOffset);
+                Vector3 screen = worldCamera.WorldToScreenPoint(ally.AimPoint + Vector3.up * (heightOffset * ally.transform.lossyScale.y));
                 if (screen.z > 0f && RectTransformUtility.ScreenPointToLocalPointInRectangle(
                         canvasRect, screen, CanvasCamera(), out Vector2 local) && canvasRect.rect.Contains(local))
                 {

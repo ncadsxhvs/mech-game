@@ -221,5 +221,68 @@ def build():
         (shaped(tone(0.06, 880, "square"), decay(60)), 0.5),
         (shaped(highpass(noise(0.06, rng), 3000), decay(110)), 0.5)), peak=0.45))
 
+    # The characters' own guns. They draw from a generator of their own, so the sounds above stay the same.
+    rng = random.Random(20261224)
+
+    # Shotgun: a wide, dull blast with a heavy boom under it and the pump racking after.
+    rack = mix((shaped(highpass(noise(0.05, rng), 2500), decay(90)), 0.6),
+               (delayed(shaped(highpass(noise(0.05, rng), 1800), decay(90)), 0.07), 0.5))
+    save("Shot_Shotgun", finish(mix(
+        (shaped(lowpass(noise(0.45, rng), lambda t: 4500 * math.exp(-9 * t) + 300), decay(11)), 1.0),
+        (shaped(tone(0.45, lambda t: 75 * math.exp(-4 * t) + 40), decay(10)), 1.0),
+        (delayed(rack, 0.34), 0.5))))
+
+    # Missile salvo: four quick whooshes, each a little later and higher than the one before.
+    whoosh = lambda pitch: shaped(lowpass(highpass(noise(0.4, rng), 400 * pitch),
+                                          lambda t: (900 + 3500 * min(1.0, t / 0.12)) * pitch), hump(0.4, 0.2, 1.2))
+    save("Shot_Missiles", finish(mix(*[(delayed(whoosh(1.0 + 0.08 * i), 0.07 * i), 0.8) for i in range(4)])))
+
+    # Heal gun: a soft rising chirp with a shimmer, quiet enough to hear many a second.
+    save("Shot_Heal", finish(mix(
+        (shaped(tone(0.14, lambda t: 820 + 2400 * t), decay(22, 0.004)), 1.0),
+        (shaped(tone(0.14, lambda t: 1640 + 4800 * t), decay(30, 0.004)), 0.3),
+        (shaped(highpass(noise(0.14, rng), 5000), decay(40)), 0.15)), peak=0.5))
+
+    # Shield projector: a low thrum that rises into a bright ping, like a bell struck under glass.
+    save("Shot_Shield", finish(mix(
+        (shaped(tone(0.35, lambda t: 180 + 500 * min(1.0, t / 0.08)), decay(10, 0.004)), 0.8),
+        (shaped(mix((tone(0.35, 1480), 1.0), (tone(0.35, 2230), 0.5)), decay(12, 0.01)), 0.5),
+        (shaped(highpass(noise(0.35, rng), 4000), decay(35)), 0.12)), peak=0.55))
+
+    # Arcane staff: a bright zip that falls away, with a glassy sparkle on top.
+    save("Shot_Arcane", finish(mix(
+        (shaped(tone(0.2, lambda t: 1500 - 3000 * t), decay(18, 0.003)), 0.8),
+        (shaped(tone(0.2, lambda t: 3200 - 4000 * t), decay(26, 0.003)), 0.3),
+        (shaped(highpass(noise(0.2, rng), 6000), decay(30)), 0.15)), peak=0.5))
+
+    # Hex staff: a low, throaty pulse with a growl of noise under it.
+    save("Shot_Hex", finish(mix(
+        (shaped(tone(0.45, lambda t: 140 - 60 * t, "saw"), decay(7, 0.01)), 0.6),
+        (shaped(tone(0.45, lambda t: 280 - 120 * t), decay(9, 0.01)), 0.5),
+        (shaped(lowpass(noise(0.45, rng), 900), decay(8, 0.01)), 0.5)), peak=0.6))
+
+    # Summon: a rising sweep with two voices a fifth apart, swelling and then ringing off.
+    save("Summon", finish(mix(
+        (shaped(tone(0.9, lambda t: 220 + 440 * min(1.0, t / 0.5)), hump(0.9, 0.45, 1.0)), 0.7),
+        (shaped(tone(0.9, lambda t: 330 + 660 * min(1.0, t / 0.5)), hump(0.9, 0.5, 1.2)), 0.4),
+        (shaped(highpass(noise(0.9, rng), 5000), hump(0.9, 0.55, 2.0)), 0.12)), peak=0.6))
+
+    # Evolve: a deep boom under a chord that climbs an octave, with a bright shimmer at the top.
+    climb = lambda base: (lambda t: base * (1.0 + min(1.0, t / 0.8)))
+    save("Evolve", finish(mix(
+        (shaped(lowpass(noise(1.4, rng), 160), decay(3, 0.01)), 0.9),
+        (shaped(tone(1.4, 55), decay(2.5, 0.01)), 0.6),
+        (shaped(tone(1.4, climb(220)), hump(1.4, 0.6, 1.0)), 0.45),
+        (shaped(tone(1.4, climb(277)), hump(1.4, 0.6, 1.0)), 0.35),
+        (shaped(tone(1.4, climb(330)), hump(1.4, 0.6, 1.0)), 0.35),
+        (shaped(highpass(noise(1.4, rng), 6000), hump(1.4, 0.7, 2.0)), 0.12)), peak=0.75))
+
+    # Heal beam: a soft two-note hum with a shimmer that swells six times a second. It is played in a loop,
+    # so every part repeats a whole number of times in its one second and the ends meet without a click.
+    hum = mix((tone(1.0, 220), 1.0), (tone(1.0, 330), 0.6),
+              (shaped(tone(1.0, 1320), lambda t: 0.5 + 0.5 * math.sin(2 * math.pi * 6 * t)), 0.25))
+    top = max(abs(x) for x in hum)
+    save("Beam_Heal", [x / top * 0.4 for x in hum])
+
 
 build()

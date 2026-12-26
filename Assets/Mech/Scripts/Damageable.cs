@@ -39,6 +39,11 @@ namespace Mech
         public bool precise;
         /// <summary>Filled in when the hit lands: how well it landed. The amount already includes it.</summary>
         public DamageGrade grade;
+        /// <summary>
+        /// Filled in when the hit lands: the part of it a shield took. The amount is what was left over for the
+        /// armour, without it.
+        /// </summary>
+        public float absorbed;
     }
 
     /// <summary>Anything that has health and can be locked on to.</summary>
@@ -49,6 +54,8 @@ namespace Mech
         public Team team;
         [Tooltip("Decides which other types this unit hits harder and which hit it harder. None stays out of it.")]
         public MechType type;
+        [Tooltip("Scales the damage of every hit this unit deals. Above one for an evolved mech.")]
+        public float power = 1f;
         public float maxHealth = 100f;
         [Tooltip("Local position weapons and the lock-on reticle aim at.")]
         public Vector3 aimOffset = new Vector3(0f, 1f, 0f);
@@ -93,6 +100,50 @@ namespace Mech
 
         /// <summary>Set in an online match: a repair goes to the host's game, which tells everybody.</summary>
         public static event Action<Damageable> Healed;
+        /// <summary>A unit was repaired, by the armour it actually got back.</summary>
+        public static event Action<Damageable, float> AnyRepaired;
+        /// <summary>A unit was given a shield, by how much the shield grew.</summary>
+        public static event Action<Damageable, float> AnyShielded;
+
+        float _shield, _shieldEndsAt;
+
+        /// <summary>
+        /// A shield over the armour, which takes hits first until it is used up or runs out. Zero when there is
+        /// none.
+        /// </summary>
+        public float Shield => IsAlive && Time.time < _shieldEndsAt ? _shield : 0f;
+
+        /// <summary>
+        /// Puts a shield on a unit that is standing, or adds to the one it has, up to a cap, and makes it last
+        /// for so many seconds from now.
+        /// </summary>
+        public void GiveShield(float amount, float cap, float seconds)
+        {
+            if (!IsAlive || amount <= 0f || seconds <= 0f) return;
+            float before = Shield;
+            _shield = Mathf.Min(Mathf.Max(cap, amount), before + amount);
+            _shieldEndsAt = Time.time + seconds;
+            if (_shield > before) AnyShielded?.Invoke(this, _shield - before);
+        }
+
+        /// <summary>
+        /// Lets the shield take what it can of a hit. On the host of an online match this happens once, where
+        /// the hit is decided.
+        /// </summary>
+        public void Absorb(ref DamageInfo info)
+        {
+            float shield = Shield;
+            if (shield <= 0f || info.amount <= 0f) return;
+            info.absorbed = Mathf.Min(shield, info.amount);
+            info.amount -= info.absorbed;
+            _shield = shield - info.absorbed;
+        }
+
+        /// <summary>What the host of an online match says is left of the unit's shield after a hit.</summary>
+        void SyncShield(float shield)
+        {
+            if (shield >= 0f && Time.time < _shieldEndsAt) _shield = shield;
+        }
 
         static readonly List<Damageable> s_Active = new List<Damageable>();
 
@@ -113,7 +164,7 @@ namespace Mech
             {
                 if (attacker.team == team) return false; // no friendly fire
                 info.matchup = MechTypes.Matchup(attacker.type, type);
-                info.amount *= MechTypes.DamageMultiplier(attacker.type, type);
+                info.amount *= MechTypes.DamageMultiplier(attacker.type, type) * attacker.power;
             }
 
             DamageGrades.Apply(this, attacker, ref info);
@@ -121,6 +172,7 @@ namespace Mech
             // The shot stops here as it would anyway, but what it did is for the host to say.
             if (Decide != null && Decide(this, info)) return true;
 
+            Absorb(ref info);
             info.amount = Mathf.Min(info.amount, Health);
             Land(info, Health - info.amount, attacker);
             return true;
@@ -130,9 +182,10 @@ namespace Mech
         /// A hit the host of an online match decided: what it took and what armour is left. It lands whatever
         /// this game thinks of it.
         /// </summary>
-        public void ApplyDecided(DamageInfo info, float healthLeft)
+        public void ApplyDecided(DamageInfo info, float healthLeft, float shieldLeft = -1f)
         {
             if (!IsAlive) return;
+            SyncShield(shieldLeft);
             Damageable attacker = null;
             if (info.source != null && info.source != gameObject) info.source.TryGetComponent(out attacker);
             Land(info, Mathf.Clamp(healthLeft, 0f, maxHealth), attacker);
@@ -224,14 +277,20 @@ namespace Mech
             return Vector3.Distance(onA, onB);
         }
 
-        public void Restore() => Health = maxHealth;
+        public void Restore()
+        {
+            Health = maxHealth;
+            _shield = _shieldEndsAt = 0f;
+        }
 
         /// <summary>Repairs a unit that is still standing, up to its full armour.</summary>
         public void Heal(float amount)
         {
             if (!IsAlive || amount <= 0f) return;
+            float before = Health;
             Health = Mathf.Min(maxHealth, Health + amount);
             Healed?.Invoke(this);
+            if (Health > before) AnyRepaired?.Invoke(this, Health - before);
         }
 
         /// <summary>Changes how much armour the unit has and fills it up.</summary>

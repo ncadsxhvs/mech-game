@@ -231,6 +231,10 @@ namespace Mech
             ["Nocturne"] = "夜枭",
             ["Seraph"] = "炽天使",
             ["Reaper"] = "死神",
+            ["Ironclad"] = "铁甲",
+            ["Oracle"] = "神谕",
+            ["Magus"] = "秘法师",
+            ["Warlock"] = "术士",
             ["The standard frame. A big rounded helmet, heavy shoulders, a backpack and a shield. It wears the crest of its skin."] =
                 "标准机身。圆润的大头盔、厚肩甲、背包和盾牌。头部装饰跟随皮肤。",
             ["A night knight. A cowl with two tall ears, a scalloped cape and bladed gauntlets."] =
@@ -239,6 +243,14 @@ namespace Mech
                 "天使。一对羽翼、头盔后面的光环和上扬的肩甲。",
             ["Death itself. A skull in a hood, bare ribs under a ragged cloak and a scythe across the back."] =
                 "死神本尊。兜帽里的骷髅、破斗篷下露出的肋骨，背后斜挎一把镰刀。",
+            ["A walking fort. A great helm, a furnace in the chest and a hammer across the back."] =
+                "行走的堡垒。巨盔、胸口的熔炉，背后斜挎一把战锤。",
+            ["A seer. One great eye under a tall mitre, a lens on the chest and three orbs in a ring behind."] =
+                "先知。高冠下的一只巨眼、胸前的晶镜，背后一圈三颗宝珠。",
+            ["A battle mage. A peaked cowl, a long robe and a ring of runes behind its back."] =
+                "战斗法师。尖顶兜帽、长袍，背后一圈符文环。",
+            ["A dark caster. Curled horns, a ragged coat, chains on the chest and a lantern at the hip."] =
+                "黑暗施法者。弯曲的双角、破烂长外套、胸前的锁链，腰间挂着一盏提灯。",
 
             // ---- Skins ----
             ["Whiteout"] = "雪白",
@@ -263,6 +275,50 @@ namespace Mech
             ["Each hit does {0:0}% of that"] = "每一下是它的 {0:0}%",
             ["Sweeps {0:0} degrees to either side"] = "左右各扫 {0:0} 度",
             ["The last hit hauls its target in"] = "最后一下把目标拽过来",
+            ["Breaker shotgun"] = "破阵霰弹枪",
+            ["Swarm pod"] = "蜂群导弹舱",
+            ["Mender"] = "修复枪",
+            ["Reaper's scythe"] = "死神镰刀",
+            ["Quake hammer"] = "震地锤",
+            ["Aegis projector"] = "神盾投射器",
+            ["Arcane staff"] = "奥术法杖",
+            ["Hex staff"] = "咒术法杖",
+            ["Violet bolts that home in. The melee button calls three sparklings that run in and burst."] =
+                "紫色光弹会追踪目标。按近战键召唤三只火花精，冲上去自爆。",
+            ["Slow orbs that burst on what they hit. The melee button raises two thralls that shoot."] =
+                "缓慢的法球打中后爆开。按近战键召唤两个会射击的傀儡。",
+            ["Swarm caster: send sparklings to burst on a group, finish it with homing bolts."] =
+                "群攻法师:放火花精冲进敌群自爆,再用追踪光弹收尾。",
+            ["Summoner: raise thralls to hold a lane and hex the enemy from behind them."] =
+                "召唤师:召出傀儡守住一条路,自己躲在它们身后施咒。",
+            ["{0} calls up {1} {2} that fight for {3:0} s, every {4:0} s"] = "按 {0} 召唤 {1} 个{2},存在 {3:0} 秒,每 {4:0} 秒一次",
+            ["sparklings"] = "火花精",
+            ["EVOLVE  {0} / {1}"] = "进化  {0} / {1}",
+            ["EVOLVED  +{0:0}%"] = "已进化  +{0:0}%",
+            ["EVOLVED"] = "已进化",
+            ["thralls"] = "傀儡",
+            ["{0}  SUMMON"] = "{0}  召唤",
+            ["SUMMON IN {0}s"] = "召唤 {0} 秒",
+            ["Heavy, narrow blows, and a last one that slams the ground and knocks down all around."] = "沉重而集中的锤击,最后一击砸向地面,把周围的一切击倒。",
+            ["Bolts that put a shield on the team mate they hit, which takes hits before the armour."] = "射出的光弹给打中的队友加一层护盾,伤害先由护盾承受。",
+            ["Eight pellets a shot that shred anything close and spread out past twenty metres."] = "一枪八颗弹丸,近距离撕碎一切,二十米外就散开了。",
+            ["Four small missiles a shot that fan out and turn hard onto a locked target."] = "一次发射四枚小导弹,先散开,再急转扑向锁定的目标。",
+            ["Bolts that repair team mates and only sting enemies. Close to a locked team mate, a steady beam."] = "光弹修复队友,打敌人只是挠痒。锁定近处的队友时变成一道持续的光束。",
+            ["A long scythe swung in wide sweeps round the mech, drinking armour from what it cuts."] = "长柄镰刀,绕着机体大范围横扫,从砍中的目标身上吸回装甲。",
+            ["Front line brawler: walk in under fire and break the enemy up close with the shotgun."] = "前排打手:顶着火力冲上去,用霰弹枪在近距离打散敌人。",
+            ["Hunter from mid range: lock on from cover and let the missile swarm chase them down."] = "中距离猎手:躲在掩体后锁定,让导弹群去追杀目标。",
+            ["Medic: lock on to team mates with the heal gun and keep the front line standing."] = "医疗兵:用修复枪锁定队友,让前排一直站得住。",
+            ["Duellist: dash into a crowd, reap everything around you and drink back your armour."] = "收割者:冲进人堆,收割身边的一切,把装甲吸回来。",
+            ["Breaker: wade into a group and end the combo with a slam that floors them all."] = "破阵者:闯进敌群,用最后一记震地把他们全部击倒。",
+            ["Guardian: shield the team mate about to take the hit, before it lands."] = "守护者:在伤害落下之前,给要挨打的队友套上护盾。",
+            ["Own weapon  {0}"] = "专属武器  {0}",
+            ["{0}'s own weapon, always in slot 1"] = "{0}的专属武器,固定在第 1 格",
+            ["Fires {0} shots at once, each doing that damage"] = "一次射出 {0} 发,每发都是这个伤害",
+            ["Repairs {0:0} armour on a team mate it hits, and locks on to team mates"] = "打中队友时修复 {0:0} 装甲,并且锁定的是队友",
+            ["Within {0:0} m of a locked team mate, a beam repairs {1:0} armour a second"] = "锁定的队友在 {0:0} 米内时,光束每秒修复 {1:0} 装甲",
+            ["Gives back {0:0}% of the armour each hit takes"] = "每一下吸回造成伤害的 {0:0}%",
+            ["The last hit knocks down everything within {0:0} m"] = "最后一击击倒 {0:0} 米内的所有目标",
+            ["Shields a team mate it hits for {0:0}, up to {1:0}, for {2:0} s"] = "打中队友时加 {0:0} 点护盾,最多叠到 {1:0},持续 {2:0} 秒",
             ["Automatic rifle. Steady damage at any range, with light homing."] = "自动步枪。任何距离都有稳定的伤害，子弹有轻微追踪。",
             ["Long range rifle. Fast, straight shots that explode on impact."] = "远程步枪。子弹又快又直，命中后爆炸。",
             ["Slow rockets with the biggest blast and the hardest knockback."] = "火箭飞得慢，但爆炸最大，击退最强。",

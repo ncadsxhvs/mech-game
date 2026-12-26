@@ -380,7 +380,7 @@ namespace Mech
             }
             else if (sword)
             {
-                Cut[] combo = weapons.LitSword != null && weapons.LitSword.chain != null ? Sweeps : Cuts;
+                Cut[] combo = weapons.LitSword != null && weapons.LitSword.Sweeps ? Sweeps : Cuts;
                 cut = combo[Mathf.Clamp(weapons.ComboIndex, 0, combo.Length - 1)];
                 if (weapons.IsMeleeDashing)
                 {
