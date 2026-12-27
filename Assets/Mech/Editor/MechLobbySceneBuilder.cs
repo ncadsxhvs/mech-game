@@ -1,4 +1,6 @@
+using System.IO;
 using TMPro;
+using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -458,6 +460,8 @@ namespace Mech.EditorTools
                 "or press Esc", 18f, TextAlignmentOptions.Left).color = muted;
 
             BuildOnline(lobby, Page("Online"), backing, muted, teamBlue, teamRed, gold);
+            // Last, so the question and the drawing cover everything else.
+            lobby.fortuneTeller = BuildFortune(lobby, Page("Fortune"), backing, muted, gold);
 
             // The lobby opens in the hangar.
             teams.gameObject.SetActive(false);
@@ -597,6 +601,156 @@ namespace Mech.EditorTools
                 "<  MAIN MENU", 22f, Color.clear, lobby.idleColor);
 
             page.gameObject.SetActive(false);
+        }
+
+        const string FortuneFolder = "Assets/Mech/Textures/Fortune";
+
+        /// <summary>
+        /// One of the fortune pictures drawn by Art/Fortune/build_fortune_slips.py, imported as a sprite.
+        /// </summary>
+        internal static Sprite FortuneSprite(string name)
+        {
+            string path = $"{FortuneFolder}/{name}.png";
+            if (!File.Exists(path))
+                throw new FileNotFoundException(
+                    $"{path} is missing. Run python3 Art/Fortune/build_fortune_slips.py to draw it.", path);
+            AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceSynchronousImport);
+            var importer = (TextureImporter)AssetImporter.GetAtPath(path);
+            if (importer.textureType != TextureImporterType.Sprite || importer.mipmapEnabled || !importer.alphaIsTransparency)
+            {
+                importer.textureType = TextureImporterType.Sprite;
+                importer.spriteImportMode = SpriteImportMode.Single;
+                importer.alphaIsTransparency = true;
+                importer.mipmapEnabled = false;
+                importer.wrapMode = TextureWrapMode.Clamp;
+                importer.maxTextureSize = 2048;
+                importer.SaveAndReimport();
+            }
+            return AssetDatabase.LoadAssetAtPath<Sprite>(path);
+        }
+
+        /// <summary>
+        /// The fortune slips over the lobby. The question: whether to draw a slip before the battle, with an
+        /// upper and a lower slip either side of it. The drawing: a dark stage with the bamboo cylinder, the stick
+        /// that leaps out of it, the slip on its cord and the glow behind it, and what the slip does on the right.
+        /// </summary>
+        static MechFortuneTeller BuildFortune(MechLobby lobby, RectTransform page, Color backing, Color muted, Color gold)
+        {
+            var teller = page.gameObject.AddComponent<MechFortuneTeller>();
+            teller.lobby = lobby;
+            var centre = new Vector2(0.5f, 0.5f);
+            Sprite upper = FortuneSprite("Fortune_Upper"), lower = FortuneSprite("Fortune_Lower");
+            teller.upperSlip = upper;
+            teller.lowerSlip = lower;
+
+            // ---- The question ----
+            RectTransform question = Fill("Question", page);
+            teller.question = question.gameObject;
+            Image shade = question.gameObject.AddComponent<Image>();
+            shade.color = new Color(0f, 0f, 0f, 0.62f);
+            shade.raycastTarget = true; // nothing behind it can be clicked
+
+            Image box = Panel("Box", question, centre, new Vector2(0f, 10f), new Vector2(820f, 400f),
+                new Color(0.05f, 0.06f, 0.09f, 0.94f));
+            Panel("Edge", box.transform, new Vector2(0.5f, 1f), new Vector2(0f, -3f), new Vector2(820f, 6f), gold);
+            // An upper and a lower slip either side, as at a temple.
+            Panel("UpperSlip", question, centre, new Vector2(-560f, 10f), new Vector2(150f, 400f), Color.white).sprite = upper;
+            Panel("LowerSlip", question, centre, new Vector2(560f, 10f), new Vector2(150f, 400f), Color.white).sprite = lower;
+
+            TMP_Text title = Label("Title", box.transform, new Vector2(0.5f, 1f), new Vector2(0f, -66f),
+                new Vector2(760f, 50f), "DRAW A FORTUNE BEFORE THE BATTLE?", 36f, TextAlignmentOptions.Center);
+            title.fontStyle = FontStyles.Bold;
+            title.textWrappingMode = TextWrappingModes.NoWrap;
+            TMP_Text upperLine = Label("UpperLine", box.transform, new Vector2(0.5f, 1f), new Vector2(0f, -132f),
+                new Vector2(760f, 34f), "Upper slip: base stats +10% for the battle", 24f, TextAlignmentOptions.Center);
+            upperLine.color = MechFortunes.Colour(Fortune.Upper);
+            TMP_Text lowerLine = Label("LowerLine", box.transform, new Vector2(0.5f, 1f), new Vector2(0f, -170f),
+                new Vector2(760f, 34f), "Lower slip: base stats -10% for the battle", 24f, TextAlignmentOptions.Center);
+            lowerLine.color = MechFortunes.Colour(Fortune.Lower);
+            TMP_Text odds = Label("Odds", box.transform, new Vector2(0.5f, 1f), new Vector2(0f, -208f),
+                new Vector2(760f, 28f), "Even odds. Armour, damage, speed and thrusters.", 19f, TextAlignmentOptions.Center);
+            odds.color = muted;
+
+            teller.drawButton = Choice("Draw", box.transform, new Vector2(0.5f, 0f), new Vector2(-180f, 104f),
+                new Vector2(320f, 80f), "DRAW A SLIP", 30f, Color.clear, gold);
+            teller.drawButton.GetComponentInChildren<TMP_Text>().color = Color.black;
+            teller.withoutButton = Choice("Without", box.transform, new Vector2(0.5f, 0f), new Vector2(180f, 104f),
+                new Vector2(320f, 80f), "LAUNCH WITHOUT", 26f, Color.clear, new Color(1f, 1f, 1f, 0.16f));
+            teller.cancelButton = Choice("Cancel", box.transform, new Vector2(0f, 0f), new Vector2(84f, 34f),
+                new Vector2(120f, 40f), "BACK", 18f, Color.clear, Color.clear);
+            teller.cancelButton.GetComponentInChildren<TMP_Text>().color = muted;
+            TMP_Text keys = Label("Keys", box.transform, new Vector2(0.5f, 0f), new Vector2(0f, 34f),
+                new Vector2(460f, 26f), "Enter draws  -  Esc goes back", 18f, TextAlignmentOptions.Center);
+            keys.color = muted;
+
+            // ---- The drawing ----
+            RectTransform stage = Fill("Drawing", page);
+            teller.stage = stage.gameObject;
+            teller.dim = stage.gameObject.AddComponent<Image>();
+            teller.dim.color = new Color(0.02f, 0.015f, 0.01f, 0.95f);
+            teller.dim.raycastTarget = true;
+            teller.skipArea = stage.gameObject.AddComponent<Button>();
+            teller.skipArea.transition = Selectable.Transition.None;
+            teller.skipArea.navigation = new Navigation { mode = Navigation.Mode.None };
+
+            var slipCentre = new Vector2(-170f, 0f);
+            teller.glow = Panel("Glow", stage, centre, slipCentre + new Vector2(0f, 60f), new Vector2(860f, 860f), Color.clear);
+            teller.glow.sprite = FortuneSprite("Fortune_Glow");
+
+            // The stick sits behind the cylinder's front, at its mouth, until it leaps out.
+            teller.stick = Panel("Stick", stage, centre, slipCentre + new Vector2(0f, 60f), new Vector2(36f, 378f),
+                Color.white).rectTransform;
+            teller.stick.GetComponent<Image>().sprite = FortuneSprite("Fortune_Stick");
+            teller.cylinder = Panel("Cylinder", stage, centre, slipCentre + new Vector2(0f, -290f), new Vector2(380f, 659f),
+                Color.white).rectTransform;
+            teller.cylinder.GetComponent<Image>().sprite = FortuneSprite("Fortune_Cylinder");
+            // It shakes about a point low in the tube, as it would in a hand.
+            teller.cylinder.pivot = new Vector2(0.5f, 0.2f);
+
+            // The slip hangs from the top of its cord.
+            teller.slipPivot = Rect("SlipPivot", stage, centre, slipCentre + new Vector2(0f, 500f), Vector2.zero);
+            teller.slip = Panel("Slip", teller.slipPivot, new Vector2(0.5f, 0.5f), new Vector2(0f, -390f),
+                new Vector2(292.5f, 780f), Color.white);
+            teller.slip.sprite = upper;
+
+            var resultRect = Rect("Result", stage, centre, new Vector2(470f, 0f), new Vector2(620f, 520f));
+            teller.result = resultRect.gameObject.AddComponent<CanvasGroup>();
+            teller.resultTitle = Label("Title", resultRect, new Vector2(0.5f, 1f), new Vector2(0f, -60f),
+                new Vector2(620f, 80f), string.Empty, 64f, TextAlignmentOptions.Left);
+            teller.resultTitle.fontStyle = FontStyles.Bold;
+            teller.resultEffect = Label("Effect", resultRect, new Vector2(0.5f, 1f), new Vector2(0f, -136f),
+                new Vector2(620f, 56f), string.Empty, 42f, TextAlignmentOptions.Left);
+            teller.resultEffect.fontStyle = FontStyles.Bold;
+            teller.resultDetail = Label("Detail", resultRect, new Vector2(0.5f, 1f), new Vector2(0f, -214f),
+                new Vector2(620f, 80f), string.Empty, 24f, TextAlignmentOptions.TopLeft);
+            teller.resultDetail.color = new Color(1f, 1f, 1f, 0.85f);
+            // The texts are set when the slip is drawn, in the pilot's language.
+            foreach (TMP_Text text in new[] { teller.resultTitle, teller.resultEffect, teller.resultDetail })
+                UnityEngine.Object.DestroyImmediate(text.GetComponent<MechLabel>());
+            teller.launchButton = Choice("Launch", resultRect, new Vector2(0f, 0f), new Vector2(220f, 150f),
+                new Vector2(440f, 96f), "LAUNCH", 44f, Color.clear, gold);
+            teller.launchButton.GetComponentInChildren<TMP_Text>().color = Color.black;
+            Label("LaunchHint", resultRect, new Vector2(0f, 0f), new Vector2(220f, 82f), new Vector2(440f, 26f),
+                "or press Enter", 18f, TextAlignmentOptions.Center).color = muted;
+
+            teller.skipHint = Label("SkipHint", stage, new Vector2(0.5f, 0f), new Vector2(0f, 48f), new Vector2(600f, 28f),
+                "Click or press Enter to skip", 18f, TextAlignmentOptions.Center);
+            teller.skipHint.color = muted;
+
+            // Its own speaker, so a button's click does not cut the rattle short.
+            var speaker = page.gameObject.AddComponent<AudioSource>();
+            speaker.playOnAwake = false;
+            speaker.spatialBlend = 0f;
+            page.gameObject.AddComponent<MechVolume>().channel = VolumeChannel.Effects;
+            teller.audioSource = speaker;
+            teller.rattleSound = Sound("Fortune_Rattle");
+            teller.stickSound = Sound("Fortune_Stick");
+            teller.upperSound = Sound("Fortune_Upper");
+            teller.lowerSound = Sound("Fortune_Lower");
+
+            question.gameObject.SetActive(false);
+            stage.gameObject.SetActive(false);
+            return teller;
         }
 
         static RectTransform Fill(string name, Transform parent)

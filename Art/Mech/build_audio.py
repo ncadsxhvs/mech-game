@@ -284,5 +284,45 @@ def build():
     top = max(abs(x) for x in hum)
     save("Beam_Heal", [x / top * 0.4 for x in hum])
 
+    # The fortune slips. Their own random numbers, so adding them changes none of the sounds above.
+    frng = random.Random(8)
+
+    # Sticks rattling in a bamboo cylinder: short hollow clacks, faster and louder as the shaking builds.
+    def clack(freq):
+        return mix((shaped(tone(0.05, freq), decay(90, 0.0005)), 0.7),
+                   (shaped(highpass(lowpass(noise(0.05, frng), 5000), 900), decay(140, 0.0005)), 0.6))
+    rattle, t = [0.0] * int(1.5 * RATE), 0.0
+    while t < 1.42:
+        gap = 0.11 - 0.07 * (t / 1.42) + frng.uniform(-0.012, 0.012)
+        hit = clack(frng.uniform(700, 1150))
+        loud = 0.45 + 0.55 * (t / 1.42)
+        start = int(t * RATE)
+        for i, x in enumerate(hit):
+            if start + i < len(rattle):
+                rattle[start + i] += x * loud
+        t += max(0.025, gap)
+    save("Fortune_Rattle", finish(rattle, peak=0.7))
+
+    # One stick leaping out: a sharp clack and a rising whoosh.
+    save("Fortune_Stick", finish(mix(
+        (clack(980), 1.0),
+        (shaped(highpass(noise(0.45, frng), 1800), hump(0.45, 0.35, 1.5)), 0.45),
+        (shaped(tone(0.45, lambda t: 500 + 900 * t), hump(0.45, 0.3, 2.0)), 0.08)), peak=0.65))
+
+    # Upper slip: a bright temple bell, two partials ringing a long time over a soft shimmer.
+    save("Fortune_Upper", finish(mix(
+        (shaped(tone(2.2, 880), decay(1.8, 0.004)), 0.6),
+        (shaped(tone(2.2, 1318.5), decay(2.4, 0.004)), 0.35),
+        (shaped(tone(2.2, 2349), decay(4.0, 0.004)), 0.18),
+        (shaped(tone(2.2, 440), decay(1.4, 0.01)), 0.25),
+        (shaped(highpass(noise(2.2, frng), 7000), hump(2.2, 0.15, 2.0)), 0.06)), peak=0.6, fade=0.08))
+
+    # Lower slip: a low, dull gong with a slow beat in it, falling away.
+    save("Fortune_Lower", finish(mix(
+        (shaped(tone(2.2, lambda t: 98 - 6 * t), decay(1.6, 0.01)), 0.8),
+        (shaped(tone(2.2, lambda t: 101 - 6 * t), decay(1.6, 0.01)), 0.6),
+        (shaped(tone(2.2, 196), decay(2.6, 0.01)), 0.3),
+        (shaped(lowpass(noise(2.2, frng), 400), decay(5, 0.005)), 0.3)), peak=0.7, fade=0.08))
+
 
 build()

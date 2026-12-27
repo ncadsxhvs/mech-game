@@ -135,6 +135,8 @@ namespace Mech
         [Header("Online")]
         [Tooltip("The page for online rooms.")]
         public MechOnlinePage online;
+        [Tooltip("Asks, on the way into a battle, whether to draw a fortune slip first.")]
+        public MechFortuneTeller fortuneTeller;
 
         /// <summary>The online page is up.</summary>
         public bool ShowingOnline { get; private set; }
@@ -146,6 +148,8 @@ namespace Mech
             Cursor.visible = true;
             Time.timeScale = 1f;
             AudioListener.pause = false;
+            // A slip holds for one battle and its replays; back here it is spent.
+            MechSession.Fortune = Fortune.None;
 
             // Back from a battle the lobby shows what was flown, otherwise what was picked last time.
             MechLoadoutChoice start = MechSession.Choice ?? MechSession.LoadSaved() ?? new MechLoadoutChoice();
@@ -215,7 +219,7 @@ namespace Mech
 
             if (teamsButton != null) teamsButton.onClick.AddListener(Forward);
             if (backButton != null) backButton.onClick.AddListener(BackFromTeams);
-            if (launchButton != null) launchButton.onClick.AddListener(Launch);
+            if (launchButton != null) launchButton.onClick.AddListener(AskBeforeLaunch);
 
             // A module that was added from code has no actions to listen to until it is given the defaults.
             var module = FindAnyObjectByType<InputSystemUIInputModule>();
@@ -263,11 +267,13 @@ namespace Mech
             if (turntable != null) turntable.Rotate(0f, turnDegreesPerSecond * Time.deltaTime, 0f, Space.World);
             if (Keyboard.current == null) return;
             if (ShowingOnline && online != null && online.IsTyping) return;
+            // The fortune question and the drawing take the keys while they are up.
+            if (fortuneTeller != null && fortuneTeller.IsOpen) return;
             // Enter goes forward: from the hangar to the teams, from the teams into the battle.
             if (Keyboard.current.enterKey.wasPressedThisFrame || Keyboard.current.numpadEnterKey.wasPressedThisFrame)
             {
                 if (ShowingOnline) online.Launch();
-                else if (ShowingTeams) Launch();
+                else if (ShowingTeams) AskBeforeLaunch();
                 else Forward();
             }
             else if (Keyboard.current.escapeKey.wasPressedThisFrame)
@@ -585,7 +591,14 @@ namespace Mech
             ShowWeaponDetails(slot);
         }
 
-        /// <summary>Starts the battle with what is picked.</summary>
+        /// <summary>The way into the battle from the teams page: first the offer of a fortune slip.</summary>
+        public void AskBeforeLaunch()
+        {
+            if (fortuneTeller != null) fortuneTeller.Ask();
+            else Launch();
+        }
+
+        /// <summary>Starts the battle with what is picked, and the slip drawn if there is one.</summary>
         public void Launch()
         {
             MechSession.Choice = Choice.Clone();
@@ -909,7 +922,8 @@ namespace Mech
                         weapon.beamRange, weapon.beamHealPerSecond));
                 float topple = Topple.Of(Choice.Type, weapon);
                 if (topple > 0f)
-                    text.Append("\n" + MechText.F("Knockdown  +{0:0.##} a hit, down at {1:0}", topple, Topple.DefaultLimit));
+                    text.Append("\n" + MechText.F("Knockdown  +{0:0.##} a hit, down at {1:0.##}", topple,
+                        MechCombatRules.Current.toppleLimit));
             }
             else
             {
@@ -930,7 +944,8 @@ namespace Mech
                     text.AppendLine(MechText.F("The last hit knocks down everything within {0:0} m", weapon.quakeRadius));
                 float topple = Topple.Of(Choice.Type, weapon);
                 if (topple > 0f)
-                    text.AppendLine(MechText.F("Knockdown  +{0:0.##} a hit, down at {1:0}", topple, Topple.DefaultLimit));
+                    text.AppendLine(MechText.F("Knockdown  +{0:0.##} a hit, down at {1:0.##}", topple,
+                        MechCombatRules.Current.toppleLimit));
                 text.Append(MechText.F("The damage comes from the mech type, {0}", MechTypes.Label(Choice.Type)));
             }
 

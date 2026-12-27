@@ -1,4 +1,5 @@
 using NUnit.Framework;
+using UnityEngine;
 
 namespace Mech.Tests
 {
@@ -28,6 +29,9 @@ namespace Mech.Tests
             MechHangarIntro.Seen = true;
             // Hits land at their listed damage, so the tests can count it. The grade tests switch grading on.
             DamageGrades.Fixed = true;
+            // The combat numbers are the defaults written in the code, not whatever the rules asset has been
+            // tuned to, so tuning it does not break the tests. A test that changes them puts these back.
+            MechCombatRules.Use(ScriptableObject.CreateInstance<MechCombatRules>());
         }
 
         [OneTimeTearDown]
@@ -37,6 +41,7 @@ namespace Mech.Tests
             MechSettings.SaveKey = MechSettings.DefaultSaveKey;
             MechMissions.DeleteSaved();
             MechMissions.SaveKey = MechMissions.DefaultSaveKey;
+            MechCombatRules.UseAsset();
         }
     }
 }

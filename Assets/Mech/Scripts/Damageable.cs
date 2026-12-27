@@ -27,6 +27,11 @@ namespace Mech
         /// limit. Filled in by the weapon, see <see cref="Topple"/>.
         /// </summary>
         public float topple;
+        /// <summary>
+        /// The push drags the victim, as a chain blade's last cut hauls its target in: it carries the victim
+        /// even while a stagger holds it where it stands.
+        /// </summary>
+        public bool hauls;
         /// <summary>Thruster gauge taken from a mech that is hit, on top of the damage.</summary>
         public float boostDrain;
         /// <summary>Dealt by a special move. Does not fill the attacker's SP gauge.</summary>
@@ -61,6 +66,9 @@ namespace Mech
         public MechType type;
         [Tooltip("Scales the damage of every hit this unit deals. Above one for an evolved mech.")]
         public float power = 1f;
+        [Tooltip("Scales the base stats: armour and the damage of every hit, and through the type kit the speeds " +
+                 "and the thruster gauge. Set by the fortune slip the pilot drew; one for everybody else.")]
+        public float statScale = 1f;
         public float maxHealth = 100f;
         [Tooltip("Local position weapons and the lock-on reticle aim at.")]
         public Vector3 aimOffset = new Vector3(0f, 1f, 0f);
@@ -169,7 +177,7 @@ namespace Mech
             {
                 if (attacker.team == team) return false; // no friendly fire
                 info.matchup = MechTypes.Matchup(attacker.type, type);
-                info.amount *= MechTypes.DamageMultiplier(attacker.type, type) * attacker.power;
+                info.amount *= MechTypes.DamageMultiplier(attacker.type, type) * attacker.power * attacker.statScale;
             }
 
             DamageGrades.Apply(this, attacker, ref info);

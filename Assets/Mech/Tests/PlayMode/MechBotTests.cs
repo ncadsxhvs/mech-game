@@ -137,7 +137,7 @@ namespace Mech.Tests
             // Cuts as a melee character deals them, each a mark of 0.2 towards the knockdown.
             var slash = new DamageInfo
             {
-                amount = 5f, direction = Vector3.forward, source = _bot, melee = true, topple = Topple.MeleeWeapon,
+                amount = 5f, direction = Vector3.forward, source = _bot, melee = true, topple = MechCombatRules.Current.meleeWeaponTopple,
             };
 
             for (int i = 0; i < 4; i++) _playerHealth.ApplyDamage(slash);

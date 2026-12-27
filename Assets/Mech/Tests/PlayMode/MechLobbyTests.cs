@@ -90,6 +90,15 @@ namespace Mech.Tests
             ExecuteEvents.Execute(handler, pointer, ExecuteEvents.pointerClickHandler);
         }
 
+        /// <summary>The launch button, and then past the offer of a fortune slip.</summary>
+        IEnumerator LaunchWithoutSlip()
+        {
+            Click(_lobby.launchButton);
+            yield return null;
+            Assert.IsTrue(_lobby.fortuneTeller.Asking, "Launching did not offer a fortune slip");
+            Click(_lobby.fortuneTeller.withoutButton);
+        }
+
         string[] SlotIds() => _lobby.weapons.slots.Select(slot => slot.id ?? string.Empty).ToArray();
 
         [UnityTest]
@@ -409,7 +418,7 @@ namespace Mech.Tests
             yield return null;
             Click(_lobby.teamsButton);
             yield return null;
-            Click(_lobby.launchButton);
+            yield return LaunchWithoutSlip();
 
             yield return Until(() => SceneManager.GetActiveScene().name == "MechPrototype", 10f,
                 "Launch did not load the battle");
@@ -570,7 +579,7 @@ namespace Mech.Tests
             Assert.IsTrue(music.loop, "The hangar music stops after one play");
             Assert.AreNotSame(music, _lobby.uiAudio, "The clicks would be as loud as the music slider says");
 
-            Click(_lobby.launchButton);
+            yield return LaunchWithoutSlip();
             yield return Until(() => SceneManager.GetActiveScene().name == "MechDesert", 10f,
                 "Launch did not load the desert");
             yield return null;
@@ -594,7 +603,7 @@ namespace Mech.Tests
             Assert.IsNotNull(_lobby.mapPreview.sprite, "The canyon has no picture");
             AssertEverythingFits();
 
-            Click(_lobby.launchButton);
+            yield return LaunchWithoutSlip();
             yield return Until(() => SceneManager.GetActiveScene().name == "MechRift", 10f,
                 "Launch did not load the canyon");
             yield return null;
@@ -632,7 +641,7 @@ namespace Mech.Tests
             AssertEverythingFits();
             Click(_lobby.redSeats[0]);
 
-            Click(_lobby.launchButton);
+            yield return LaunchWithoutSlip();
             yield return Until(() => SceneManager.GetActiveScene().name == "MechPrototype", 10f,
                 "Launch did not load the battle");
             yield return null;
@@ -656,7 +665,7 @@ namespace Mech.Tests
             Click(_lobby.redSeats[1]);
             Click(_lobby.redSeats[2]);
             yield return null;
-            Click(_lobby.launchButton);
+            yield return LaunchWithoutSlip();
 
             yield return Until(() => SceneManager.GetActiveScene().name == "MechPrototype", 10f,
                 "Launch did not load the battle");

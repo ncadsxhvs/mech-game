@@ -61,7 +61,7 @@ namespace Mech.Tests
             Assert.IsNotNull(_raid, "The basin has no raid");
             _match = _raid.match;
             if (!botsThink)
-                foreach (MechBotBrain brain in UnityEngine.Object.FindObjectsByType<MechBotBrain>(FindObjectsSortMode.None))
+                foreach (MechBotBrain brain in UnityEngine.Object.FindObjectsByType<MechBotBrain>())
                     brain.enabled = false;
             yield return Until(() => _controller.IsGrounded, 3f, "The player's mech never landed");
             yield return Until(() => !_health.IsInvulnerable, 4f, "The pilot stayed invulnerable");
@@ -106,7 +106,7 @@ namespace Mech.Tests
             Assert.AreEqual("MechBasin", SceneManager.GetActiveScene().name);
             Assert.IsNotNull(GameObject.Find("Basin"), "The basin has no ground");
             Assert.IsNull(GameObject.Find("City"), "The city came along into the basin");
-            Assert.IsEmpty(UnityEngine.Object.FindObjectsByType<TargetDummy>(FindObjectsSortMode.None),
+            Assert.IsEmpty(UnityEngine.Object.FindObjectsByType<TargetDummy>(),
                 "The raid map has practice targets");
 
             Assert.AreEqual(5, _match.BlueCount, "The blue team is not five");

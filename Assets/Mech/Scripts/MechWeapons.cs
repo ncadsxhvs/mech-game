@@ -251,6 +251,9 @@ namespace Mech
         static readonly RaycastHit[] s_Hits = new RaycastHit[16];
         readonly HashSet<Damageable> _struck = new HashSet<Damageable>();
 
+        /// <summary>How far in front of the mech a chain blade's last cut leaves what it hauls in.</summary>
+        const float HaulStopDistance = 2.5f;
+
         Damageable _self;
 
         void Awake()
@@ -891,15 +894,26 @@ namespace Mech
                     : quake && away.sqrMagnitude > 0.0001f ? away.normalized
                     : transform.forward;
 
+                // Hauled no further than to stand just in front of the mech making the cut.
+                float pull = sword.finisherPull;
+                if (hauled)
+                {
+                    var dragged = damageable.GetComponent<MechController>();
+                    float damping = dragged != null ? dragged.impulseDamping : 35f;
+                    float room = Mathf.Max(0f, back.magnitude - HaulStopDistance);
+                    pull = Mathf.Min(pull, Mathf.Sqrt(2f * room * damping));
+                }
+
                 damageable.ApplyDamage(new DamageInfo
                 {
                     amount = damage,
                     point = point,
                     direction = direction,
-                    knockback = hauled ? sword.finisherPull : finisher ? meleeKnockback * 2f : meleeKnockback,
+                    knockback = hauled ? pull : finisher ? meleeKnockback * 2f : meleeKnockback,
                     melee = true,
                     knocksDown = quake,
                     topple = Topple.Of(_self != null ? _self.type : MechType.None, sword),
+                    hauls = hauled,
                     source = gameObject,
                 });
             }

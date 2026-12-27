@@ -211,6 +211,12 @@ namespace Mech
         /// <summary>The lobby opens on its online page the next time it loads.</summary>
         public static bool StartOnline { get; set; }
 
+        /// <summary>
+        /// The slip the pilot drew before launching, see <see cref="MechFortunes"/>. It holds for the battle and
+        /// for playing it again, and goes when the pilot is back in the lobby.
+        /// </summary>
+        public static Fortune Fortune { get; set; }
+
         static string TeamsSaveKey => SaveKey + ".teams";
 
         // The editor can keep statics alive from one play session to the next.
@@ -220,6 +226,7 @@ namespace Mech
             Choice = null;
             Teams = null;
             StartOnline = false;
+            Fortune = Fortune.None;
             SaveKey = DefaultSaveKey;
         }
 

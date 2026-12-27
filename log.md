@@ -61,10 +61,12 @@ Details, numbers and known gaps are in `plan.md`.
 | 2026-12-25 | Character special moves | Each of the eight characters has a special move of its own, which comes with it and cannot be swapped; the hangar's special move row now names it instead of offering a choice. Vanguard charges through everything in its way and knocks it down, Nocturne fires a missile storm, Seraph's sanctuary repairs every team mate within 20 m by half, Reaper's harvest rushes in and reaps with the scythe, Ironclad leaps onto its target and slams down on everything within 8 m, Oracle's aegis dome shields every team mate within 20 m and throws back enemies close by, Magus calls down a storm of twelve arcane bolts around the target, and Warlock's soul drain hurts and strips the thrusters of everything near it and repairs itself. The area moves spread a ring on the ground the size of their reach, each in its own colour. Bots use their character's move too. | `4293465` |
 | 2026-12-25 | Stagger | A melee hit that does not knock a mech down staggers it for 0.2 s: it can neither move nor attack, and a swing it was in is cut off; only its special move and its special item still work. Shots and blasts do not stagger. | `4293465` |
 | 2026-12-26 | Knockdown gauge | Knockdowns now come from a gauge instead of three melee hits: every unit falls once its gauge reaches 1. A melee character's close combat weapons add 0.2 a hit (five hits), a shooter's sniper 0.25 (four hits), and nothing else adds any. Moves that floor a target outright still do, and the gauge empties after 4 s without a marking hit. The hangar's weapon details say what each weapon adds for the picked character. | `4293465` |
+| 2026-12-26 | Stagger in place, combat rules file | A staggered mech is now held where it stands: it stops dead, cannot jump, and a cut's push does not move it, during the stagger or after. Each melee hit starts the 0.2 s again instead of adding to it. The chain blade's last cut still hauls its target in, to about 2.5 m in front. Every number that decides a hit (damage grades, type matchups, knockdown gauge, time down, invulnerability, stagger) now lives in one file, `Assets/Mech/Resources/MechCombatRules.asset`, with notes in English and Chinese; tests use the defaults in the code, so tuning it does not break them. | `2f8dcdc` |
+| 2026-12-26 | Fortune slips | Before a battle from the teams page, the game asks whether to draw a fortune slip. An upper slip (上签) raises the pilot's base stats by 10% for the battle, a lower slip (下签) cuts them by 10%, at even odds: armour, hit damage, walking and dash speed, and the thruster gauge. The drawing is its own scene: a bamboo cylinder is shaken, one stick leaps out, and the slip drops in on its cord and swings to rest with a bell or a gong; a click skips it. The HUD shows the slip by the armour. Offline only. | `9170264`, PR #21 |
 
 ## Verification
 
-- 204 PlayMode tests pass, run from the command line on a copy of the project.
+- 213 PlayMode tests pass, run from the command line on a copy of the project.
 - Two macOS players on one machine played an online match against each other, once over Unity Relay and once directly, driven by a script: seats, positions, hits, kills, respawns, score and the trip back to the room agreed in both games.
 - Nobody has played online by hand, and not between two machines or from the Web build.
 - Nobody has play-tested the game or listened to the audio; all gameplay numbers are first estimates.
@@ -132,10 +134,12 @@ Details, numbers and known gaps are in `plan.md`.
 | 2026-12-25 | 角色必杀技 | 八个角色各有自己的必杀技,随角色定,不能更换;机库的必杀技一栏只显示当前角色的必杀技,不再让人选。先锋的突击冲锋撞倒路上的一切,夜枭的导弹风暴,炽天使的圣域为 20 米内的每个队友修复一半装甲,死神收割冲上去挥镰刀,铁甲的陨石坠击跃到目标身边砸击 8 米内的一切,神谕的神盾领域给 20 米内的队友加护盾并震退身边的敌人,秘法师的奥术风暴在目标周围落下 12 道飞弹,术士的灵魂汲取伤害附近的敌人、清空它们的推进槽并修复自己。范围类的必杀技在地上铺开一圈刚好是作用范围、颜色各不相同的光圈。电脑也用自己角色的必杀技。 | `4293465` |
 | 2026-12-25 | 硬直 | 被近战命中但没有被击倒的机体硬直 0.2 秒:不能移动、不能攻击,正在进行的挥砍被打断,只能发动必杀技和使用特殊道具。子弹和爆炸不会造成硬直。 | `4293465` |
 | 2026-12-26 | 倒地值 | 倒地不再是近战命中 3 次,而是看倒地值:每个单位积累到 1 就倒地。近战型角色的近战武器每次命中加 0.2(5 次倒地),射击型的狙击枪加 0.25(4 次倒地),其余武器不加。直接击倒的攻击照旧直接击倒;4 秒没有加倒地值的命中,倒地值清零。机库的武器说明会写出当前角色用它每次加多少。 | `4293465` |
+| 2026-12-26 | 原地硬直、战斗配置文件 | 硬直中的机体原地不动:立刻停下、不能跳跃,近战的击退在硬直中和硬直后都不会推动它。每次近战命中重新计时 0.2 秒,不累加。锁链刃最后一击仍会把目标拉到身前约 2.5 米。所有判定参数(伤害判定、类型克制、倒地值、倒地时间、无敌时间、硬直)都集中在 `Assets/Mech/Resources/MechCombatRules.asset` 一个文件里,带中英文说明;测试用代码里的默认值,调整配置不会让测试失败。 | `2f8dcdc` |
+| 2026-12-26 | 算卦 | 从队伍页出击前,先问要不要算一卦。上签本场基础属性 +10%,下签 -10%,各一半概率;基础属性指装甲、命中伤害、行走和冲刺速度、推进槽。抽签有独立动画:签筒越摇越快,一支签跳出来,签挂着红绳落下、摆动停稳,配钟声或锣声,点击可跳过。战斗 HUD 在装甲旁显示所抽的签。只在单机出击时提供。 | `9170264`,PR #21 |
 
 ### 验证
 
-- 204 个 PlayMode 测试全部通过,是在项目的副本里用命令行跑的。
+- 213 个 PlayMode 测试全部通过,是在项目的副本里用命令行跑的。
 - 在一台电脑上开两个 macOS 包,由脚本操作打了一场联网对战,一次走 Unity Relay,一次直连:座位、位置、命中、击毁、重生、比分和回到房间,两边都一致。
 - 还没有人亲手联网玩过,也没有在两台电脑之间或者用网页版测过。
 - 没有人实际试玩过,也没有人听过音效;所有玩法数值都是初始估计。
