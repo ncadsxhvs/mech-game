@@ -228,7 +228,7 @@ namespace Mech.Tests
         [UnityTest]
         public IEnumerator EachGrade_ThrowsItsOwnSparks()
         {
-            Assert.IsNotNull(UnityEngine.Object.FindFirstObjectByType<MechEffects>(), "The battle has no effects");
+            Assert.IsNotNull(UnityEngine.Object.FindAnyObjectByType<MechEffects>(), "The battle has no effects");
             yield return StandBot(new Vector3(0f, 0.05f, 20f));
 
             // Rolls under a half are heavy, the rest plain; a hit travelling the way the bot faces is in its back.

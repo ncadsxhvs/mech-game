@@ -1971,6 +1971,7 @@ namespace Mech.EditorTools
             BuildHitConfirm(root, hud);
             BuildAlerts(root, hud);
             BuildChestHud(root, player);
+            BuildFortuneTag(root);
 
             // A flashbang whites out everything, the HUD included, so this goes on top of it all.
             var flash = (RectTransform)new GameObject("FlashOverlay", typeof(RectTransform)).transform;
@@ -2008,6 +2009,28 @@ namespace Mech.EditorTools
         /// unlock; at the top, under the score, the warning while an enemy works on the pilot's own chest. On a
         /// map without chests nothing of it ever shows.
         /// </summary>
+        /// <summary>
+        /// The slip drawn before the battle, in a small tag above the armour, right of the radar. Hidden when
+        /// the pilot drew none.
+        /// </summary>
+        static void BuildFortuneTag(Transform root)
+        {
+            var bottomLeft = new Vector2(0f, 0f);
+            Image backing = Panel("FortuneTag", root, bottomLeft, new Vector2(342f, 188f), new Vector2(188f, 44f),
+                new Color(0f, 0f, 0f, 0.6f));
+            var tag = backing.gameObject.AddComponent<MechFortuneTag>();
+            tag.upperSlip = MechLobbySceneBuilder.FortuneSprite("Fortune_Upper");
+            tag.lowerSlip = MechLobbySceneBuilder.FortuneSprite("Fortune_Lower");
+            tag.icon = Panel("Slip", backing.transform, new Vector2(0f, 0.5f), new Vector2(18f, 0f), new Vector2(15f, 40f),
+                Color.white);
+            tag.icon.sprite = tag.upperSlip;
+            tag.label = Label("Label", backing.transform, new Vector2(0f, 0.5f), new Vector2(104f, 1f),
+                new Vector2(150f, 34f), string.Empty, 20f, TextAlignmentOptions.Left);
+            tag.label.fontStyle = FontStyles.Bold;
+            tag.label.textWrappingMode = TextWrappingModes.NoWrap;
+            UnityEngine.Object.DestroyImmediate(tag.label.GetComponent<MechLabel>());
+        }
+
         static void BuildChestHud(Transform root, GameObject player)
         {
             var chestHud = root.gameObject.AddComponent<MechChestHud>();

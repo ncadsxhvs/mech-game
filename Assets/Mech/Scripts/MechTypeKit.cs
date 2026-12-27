@@ -109,13 +109,15 @@ namespace Mech
 
             Profile = profile;
             _damageable.type = type;
-            _damageable.SetMaxHealth(profile.maxHealth);
+            // A fortune slip moves the base stats up or down for the whole battle.
+            float scale = _damageable.statScale;
+            _damageable.SetMaxHealth(profile.maxHealth * scale);
 
             if (controller != null)
             {
-                controller.walkSpeed = profile.walkSpeed;
-                controller.dashSpeed = profile.dashSpeed;
-                controller.boostCapacity = profile.boostCapacity;
+                controller.walkSpeed = profile.walkSpeed * scale;
+                controller.dashSpeed = profile.dashSpeed * scale;
+                controller.boostCapacity = profile.boostCapacity * scale;
                 controller.regenPerSecond = profile.boostRegenPerSecond;
                 controller.RefillBoost();
             }

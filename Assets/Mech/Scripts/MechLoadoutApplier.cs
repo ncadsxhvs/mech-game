@@ -15,7 +15,11 @@ namespace Mech
 
         void Start()
         {
-            if (MechSession.Choice != null) Apply(MechSession.Choice);
+            if (MechSession.Choice == null) return;
+            // The slip drawn before launching, which the type kit then works into the stats.
+            var self = GetComponent<Damageable>();
+            if (self != null) self.statScale = MechFortunes.Scale(MechSession.Fortune);
+            Apply(MechSession.Choice);
         }
 
         public void Apply(MechLoadoutChoice choice)
