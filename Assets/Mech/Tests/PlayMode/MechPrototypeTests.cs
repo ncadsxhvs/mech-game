@@ -996,7 +996,7 @@ namespace Mech.Tests
             for (int hit = 0; hit < 5; hit++)
             {
                 Assert.IsFalse(knockdown.IsDown, $"The dummy fell after only {hit} hits");
-                Assert.That(knockdown.Toppled, Is.EqualTo(hit * Topple.MeleeWeapon).Within(0.001f));
+                Assert.That(knockdown.Toppled, Is.EqualTo(hit * MechCombatRules.Current.meleeWeaponTopple).Within(0.001f));
                 float before = centre.Health;
                 // A swing still going takes the press as its follow up, so the press waits for it to end. After
                 // the third the combo needs a moment to recover, so the button is pressed until a swing starts.
@@ -1018,12 +1018,12 @@ namespace Mech.Tests
             Assert.That(Vector3.Dot(visual.up, Vector3.forward), Is.GreaterThan(0.9f),
                 "The target should fall away from the attacker");
 
-            Assert.AreEqual(2.5f, knockdown.downSeconds);
-            Assert.AreEqual(3f, knockdown.invulnerableSeconds);
+            Assert.AreEqual(2.5f, knockdown.DownSeconds);
+            Assert.AreEqual(3f, knockdown.InvulnerableSeconds);
             var poke = new DamageInfo
             {
                 amount = 5f, direction = Vector3.forward, source = _player.gameObject, melee = true,
-                topple = Topple.MeleeWeapon,
+                topple = MechCombatRules.Current.meleeWeaponTopple,
             };
             float health = centre.Health;
             Assert.IsFalse(centre.ApplyDamage(poke), "Nothing should hurt a target that is down");
@@ -1031,7 +1031,7 @@ namespace Mech.Tests
             Assert.IsTrue(body.enabled, "A target lying down does not flicker");
 
             yield return Until(() => !knockdown.IsDown, 3f, "The target never got back up");
-            Assert.That(Time.time - fellAt, Is.InRange(knockdown.downSeconds - 0.05f, knockdown.downSeconds + 0.2f));
+            Assert.That(Time.time - fellAt, Is.InRange(knockdown.DownSeconds - 0.05f, knockdown.DownSeconds + 0.2f));
             Assert.That(Vector3.Angle(visual.up, Vector3.up), Is.LessThan(0.5f), "The target should be upright again");
             Assert.IsTrue(centre.IsAlive);
 
@@ -1045,13 +1045,13 @@ namespace Mech.Tests
                 yield return null;
             }
             Assert.IsTrue(wentOut, "The target should flicker while it is covered on its feet");
-            Assert.That(Time.time - fellAt, Is.InRange(knockdown.invulnerableSeconds - 0.05f, knockdown.invulnerableSeconds + 0.1f));
+            Assert.That(Time.time - fellAt, Is.InRange(knockdown.InvulnerableSeconds - 0.05f, knockdown.InvulnerableSeconds + 0.1f));
             Assert.AreEqual(health, centre.Health);
 
             yield return null;
             Assert.IsTrue(body.enabled, "The flicker should end with the cover");
             Assert.IsTrue(centre.ApplyDamage(poke), "The target can be hurt again once the cover is over");
-            Assert.AreEqual(Topple.MeleeWeapon, knockdown.Toppled, 0.001f, "Hits count towards the next knockdown again");
+            Assert.AreEqual(MechCombatRules.Current.meleeWeaponTopple, knockdown.Toppled, 0.001f, "Hits count towards the next knockdown again");
         }
 
         [UnityTest]
@@ -1203,25 +1203,34 @@ namespace Mech.Tests
         {
             Damageable centre = Dummy("TargetDummy_Center");
             var knockdown = centre.GetComponent<Knockdown>();
-            Assert.AreEqual(1f, knockdown.toppleLimit, "Every unit falls at a knockdown gauge of 1");
+            Assert.AreEqual(1f, knockdown.ToppleLimit, "Every unit falls at a knockdown gauge of 1");
             var shot = new DamageInfo { amount = 1f, direction = Vector3.forward, source = _player.gameObject };
             // A blade in the hands of a mech that is not a melee character marks nothing.
             var unmarked = shot;
             unmarked.melee = true;
             var slash = unmarked;
-            slash.topple = Topple.MeleeWeapon;
+            slash.topple = MechCombatRules.Current.meleeWeaponTopple;
 
             for (int i = 0; i < 6; i++) centre.ApplyDamage(shot);
             for (int i = 0; i < 6; i++) centre.ApplyDamage(unmarked);
             Assert.AreEqual(0f, knockdown.Toppled, "Hits that mark nothing must not count towards a knockdown");
             Assert.IsFalse(knockdown.IsDown);
 
-            knockdown.hitMemorySeconds = 0.3f;
-            centre.ApplyDamage(slash);
-            centre.ApplyDamage(slash);
-            Assert.AreEqual(0.4f, knockdown.Toppled, 0.001f);
-            yield return new WaitForSeconds(0.5f);
-            Assert.AreEqual(0f, knockdown.Toppled, "Old marks should be forgotten after a pause");
+            MechCombatRules rules = MechCombatRules.Current;
+            float memory = rules.toppleMemorySeconds;
+            rules.toppleMemorySeconds = 0.3f;
+            try
+            {
+                centre.ApplyDamage(slash);
+                centre.ApplyDamage(slash);
+                Assert.AreEqual(0.4f, knockdown.Toppled, 0.001f);
+                yield return new WaitForSeconds(0.5f);
+                Assert.AreEqual(0f, knockdown.Toppled, "Old marks should be forgotten after a pause");
+            }
+            finally
+            {
+                rules.toppleMemorySeconds = memory;
+            }
 
             for (int i = 0; i < 4; i++) centre.ApplyDamage(slash);
             Assert.IsFalse(knockdown.IsDown, "Four marks of 0.2 are short of 1");
@@ -1269,7 +1278,7 @@ namespace Mech.Tests
             for (int shot = 0; shot < 4; shot++)
             {
                 Assert.IsFalse(knockdown.IsDown, $"The dummy fell after only {shot} shots");
-                Assert.That(knockdown.Toppled, Is.EqualTo(shot * Topple.Sniper).Within(0.001f));
+                Assert.That(knockdown.Toppled, Is.EqualTo(shot * MechCombatRules.Current.sniperTopple).Within(0.001f));
                 float before = centre.Health;
                 _input.FireHeld = true;
                 yield return Until(() => centre.Health < before, 1.5f, $"Shot {shot + 1} never hit");
@@ -1664,12 +1673,14 @@ namespace Mech.Tests
 
             float Apart() => Vector3.Distance(_player.position, bot.transform.position);
 
-            // The first two cuts knock it away like any sword.
-            float start = Apart();
+            // The first two cuts stagger it, which holds it where it stands: their push does not move it.
+            Vector3 stood = bot.transform.position;
             yield return Swing();
             yield return Swing();
             yield return new WaitForSeconds(0.1f);
-            Assert.That(Apart(), Is.GreaterThan(start), "An ordinary cut should knock the mech away");
+            Vector3 moved = bot.transform.position - stood;
+            moved.y = 0f;
+            Assert.That(moved.magnitude, Is.LessThan(0.15f), "A staggered mech should stay where it stands");
             Assert.That(Apart(), Is.LessThan(_weapons.Selected.reach - 0.3f), "The mech should still be within reach of the chain");
 
             // The third hooks it and hauls it in.

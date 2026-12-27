@@ -112,6 +112,7 @@ namespace Mech.EditorTools
 
         static void BuildEverything()
         {
+            MechCombatRulesAsset.Ensure();
             Directory.CreateDirectory(MaterialFolder);
             Directory.CreateDirectory(PrefabFolder);
             Directory.CreateDirectory(Path.GetDirectoryName(ScenePath));

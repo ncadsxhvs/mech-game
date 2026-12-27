@@ -102,10 +102,10 @@ namespace Mech
     /// </summary>
     public static class MechTypes
     {
-        /// <summary>Damage dealt to the type the attacker beats is multiplied by this.</summary>
-        public const float AdvantageMultiplier = 1.25f;
-        /// <summary>Damage dealt to the type that beats the attacker is multiplied by this.</summary>
-        public const float DisadvantageMultiplier = 0.8f;
+        /// <summary>Damage dealt to the type the attacker beats is multiplied by this. From the combat rules.</summary>
+        public static float AdvantageMultiplier => MechCombatRules.Current.advantageMultiplier;
+        /// <summary>Damage dealt to the type that beats the attacker is multiplied by this. From the combat rules.</summary>
+        public static float DisadvantageMultiplier => MechCombatRules.Current.disadvantageMultiplier;
 
         /// <summary>The playable types in the order the type keys and the bot go through them.</summary>
         public static readonly MechType[] Playable = { MechType.Melee, MechType.Shooter, MechType.Support };

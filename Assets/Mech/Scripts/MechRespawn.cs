@@ -98,7 +98,9 @@ namespace Mech
             if (info.knockback <= 0f) return;
             Vector3 push = info.direction;
             push.y = 0f;
-            controller.AddImpulse(push.normalized * (info.knockback * knockbackScale));
+            Vector3 velocity = push.normalized * (info.knockback * knockbackScale);
+            if (info.hauls) controller.Drag(velocity);
+            else controller.AddImpulse(velocity);
         }
 
         void OnDied(Damageable _)

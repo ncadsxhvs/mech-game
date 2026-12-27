@@ -11,8 +11,9 @@ using UnityEditor.SceneManagement;
 namespace Mech.Tests
 {
     /// <summary>
-    /// A melee hit that does not floor a mech staggers it for 0.2 seconds: it can neither move nor attack, but
-    /// its special move and its special item still work.
+    /// A melee hit that does not floor a mech staggers it for 0.2 seconds: it is held where it stands and can
+    /// neither move, jump nor attack, but its special move and its special item still work. Another hit starts
+    /// the time again instead of adding to it. The numbers come from the combat rules.
     /// </summary>
     public sealed class MechStaggerTests
     {
@@ -46,6 +47,9 @@ namespace Mech.Tests
             yield return Until(() => _controller.IsGrounded, 3f, "The player's mech never landed");
         }
 
+        [TearDown]
+        public void PutTheRulesBack() => MechCombatRules.Use(ScriptableObject.CreateInstance<MechCombatRules>());
+
         static IEnumerator Until(Func<bool> condition, float timeout, string failure)
         {
             float deadline = Time.time + timeout;
@@ -56,14 +60,96 @@ namespace Mech.Tests
             }
         }
 
-        /// <summary>A cut from the enemy bot, without a push, so the mech stays where it stands.</summary>
-        void Slash() => _health.ApplyDamage(new DamageInfo
+        /// <summary>A cut from the enemy bot, without a push unless one is given.</summary>
+        void Slash(float knockback = 0f) => _health.ApplyDamage(new DamageInfo
         {
             amount = 10f,
             direction = Vector3.forward,
+            knockback = knockback,
             source = _bot,
             melee = true,
         });
+
+        static float Flat(Vector3 a, Vector3 b)
+        {
+            Vector3 d = a - b;
+            d.y = 0f;
+            return d.magnitude;
+        }
+
+        [UnityTest]
+        public IEnumerator AStaggeredMech_StaysWhereItStandsEvenWhenTheCutPushesIt()
+        {
+            // Walking at full speed, then cut hard: it stops dead and the push does not carry it off.
+            _input.Move = Vector2.up;
+            yield return new WaitForSeconds(0.6f);
+            Vector3 at = _player.transform.position;
+            Slash(knockback: 20f);
+            Assert.IsTrue(_controller.IsPinned, "A melee hit should pin the mech");
+            yield return new WaitForSeconds(_knockdown.StaggerSeconds * 0.9f);
+            Assert.That(Flat(_player.transform.position, at), Is.LessThan(0.05f), "A staggered mech should not move");
+
+            // Nor does the push catch up with it once the stagger is over.
+            _input.Move = Vector2.zero;
+            yield return Until(() => !_knockdown.IsStaggered, 0.5f, "The stagger never ended");
+            yield return new WaitForSeconds(0.3f);
+            Assert.That(Flat(_player.transform.position, at), Is.LessThan(0.05f), "The push should be gone");
+        }
+
+        [UnityTest]
+        public IEnumerator AStaggeredMech_CannotJump()
+        {
+            Slash();
+            _input.QueueJump();
+            _input.JumpHeld = true;
+            float ground = _player.transform.position.y;
+            yield return new WaitForSeconds(_knockdown.StaggerSeconds * 0.9f);
+            Assert.That(_player.transform.position.y - ground, Is.LessThan(0.05f), "A staggered mech should not jump");
+            Assert.IsTrue(_controller.IsGrounded);
+            _input.JumpHeld = false;
+
+            yield return Until(() => !_knockdown.IsStaggered, 0.5f, "The stagger never ended");
+            _input.QueueJump();
+            yield return Until(() => _player.transform.position.y > ground + 0.5f, 1f,
+                "The mech should jump again once the stagger is over");
+        }
+
+        [UnityTest]
+        public IEnumerator AnotherCut_StartsTheStaggerAgainInsteadOfAddingToIt()
+        {
+            float seconds = _knockdown.StaggerSeconds;
+            Slash();
+            yield return new WaitForSeconds(seconds * 0.75f);
+            Assert.IsTrue(_knockdown.IsStaggered);
+            Slash();
+            float again = Time.time;
+            yield return Until(() => !_knockdown.IsStaggered, 1f, "The stagger never ended");
+            // A full stagger from the second cut, not what was left of the first plus another.
+            Assert.That(Time.time - again, Is.InRange(seconds - 0.02f, seconds + 0.05f));
+            Assert.IsFalse(_controller.IsPinned);
+        }
+
+        [UnityTest]
+        public IEnumerator TheStagger_LastsAsLongAsTheCombatRulesSay()
+        {
+            var rules = ScriptableObject.CreateInstance<MechCombatRules>();
+            rules.staggerSeconds = 0.6f;
+            MechCombatRules.Use(rules);
+            Slash();
+            float at = Time.time;
+            yield return Until(() => !_knockdown.IsStaggered, 1.5f, "The stagger never ended");
+            Assert.That(Time.time - at, Is.InRange(0.58f, 0.65f));
+        }
+
+        [Test]
+        public void TheCombatRules_ComeFromTheAssetInResources()
+        {
+            MechCombatRules asset = MechCombatRules.Load();
+            // Made on the spot when there is no asset, it would have no name.
+            Assert.AreEqual(MechCombatRules.ResourcePath, asset.name,
+                "The rules should be read from Assets/Mech/Resources/MechCombatRules.asset");
+            Assert.AreEqual(0.2f, ScriptableObject.CreateInstance<MechCombatRules>().staggerSeconds);
+        }
 
         [UnityTest]
         public IEnumerator AMeleeHit_HoldsTheMechStillAndItsGunsSilentForAFifthOfASecond()
@@ -78,7 +164,7 @@ namespace Mech.Tests
             Assert.IsFalse(_knockdown.IsDown, "One cut is not enough to floor it");
             _input.Move = Vector2.up;
             _input.FireHeld = true;
-            yield return new WaitForSeconds(_knockdown.staggerSeconds * 0.75f);
+            yield return new WaitForSeconds(_knockdown.StaggerSeconds * 0.75f);
             Vector3 moved = _player.transform.position - at;
             moved.y = 0f;
             Assert.That(moved.magnitude, Is.LessThan(0.05f), "A staggered mech should not move");

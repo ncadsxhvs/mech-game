@@ -22,18 +22,22 @@ namespace Mech
     /// </summary>
     public static class DamageGrades
     {
-        public static readonly Vector2 HitRange = new Vector2(0.85f, 0.95f);
-        public static readonly Vector2 HeavyRange = new Vector2(0.95f, 1.10f);
-        public static readonly Vector2 FatalRange = new Vector2(1.75f, 2.00f);
+        // The numbers come from the combat rules, see MechCombatRules.
+        public static Vector2 HitRange => MechCombatRules.Current.hitRange;
+        public static Vector2 HeavyRange => MechCombatRules.Current.heavyRange;
+        public static Vector2 FatalRange => MechCombatRules.Current.fatalRange;
 
         /// <summary>A hit counts as from behind when it comes from within this many degrees of straight behind.</summary>
-        public const float BackDegrees = 60f;
+        public static float BackDegrees => MechCombatRules.Current.backDegrees;
 
         /// <summary>
         /// A shot is heavy when it strikes within this fraction of the body's half width and half height from
         /// its middle, as seen along the shot.
         /// </summary>
-        public const float CoreFraction = 0.5f;
+        public static float CoreFraction => MechCombatRules.Current.coreFraction;
+
+        /// <summary>The odds that a hit with no exact point is heavy rather than plain.</summary>
+        public static float HeavyChance => MechCombatRules.Current.heavyChance;
 
         /// <summary>
         /// Every hit lands at exactly its listed damage, ungraded. The tests that count damage set it.
@@ -61,7 +65,7 @@ namespace Mech
             DamageGrade grade = FromBehind(victim, attacker, info) ? DamageGrade.Fatal
                 : attacker != null && attacker.sureHeavy ? DamageGrade.Heavy
                 : info.precise ? (OnCore(victim, info) ? DamageGrade.Heavy : DamageGrade.Hit)
-                : Roll() < 0.5f ? DamageGrade.Heavy : DamageGrade.Hit;
+                : Roll() < HeavyChance ? DamageGrade.Heavy : DamageGrade.Hit;
 
             Vector2 range = RangeOf(grade);
             // A sure heavy hit lands at the top of its range.

@@ -909,7 +909,8 @@ namespace Mech
                         weapon.beamRange, weapon.beamHealPerSecond));
                 float topple = Topple.Of(Choice.Type, weapon);
                 if (topple > 0f)
-                    text.Append("\n" + MechText.F("Knockdown  +{0:0.##} a hit, down at {1:0}", topple, Topple.DefaultLimit));
+                    text.Append("\n" + MechText.F("Knockdown  +{0:0.##} a hit, down at {1:0.##}", topple,
+                        MechCombatRules.Current.toppleLimit));
             }
             else
             {
@@ -930,7 +931,8 @@ namespace Mech
                     text.AppendLine(MechText.F("The last hit knocks down everything within {0:0} m", weapon.quakeRadius));
                 float topple = Topple.Of(Choice.Type, weapon);
                 if (topple > 0f)
-                    text.AppendLine(MechText.F("Knockdown  +{0:0.##} a hit, down at {1:0}", topple, Topple.DefaultLimit));
+                    text.AppendLine(MechText.F("Knockdown  +{0:0.##} a hit, down at {1:0.##}", topple,
+                        MechCombatRules.Current.toppleLimit));
                 text.Append(MechText.F("The damage comes from the mech type, {0}", MechTypes.Label(Choice.Type)));
             }
 

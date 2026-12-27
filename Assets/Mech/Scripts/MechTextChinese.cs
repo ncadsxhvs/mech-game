@@ -340,7 +340,7 @@ namespace Mech
             ["A swing dashes to the locked target for up to {0:0.#} s"] = "挥剑时向锁定的目标冲刺，最长 {0:0.#} 秒",
             ["Three hit combo  {0}"] = "三连击  {0}",
             ["The damage comes from the mech type, {0}"] = "伤害由机体类型决定：{0}",
-            ["Knockdown  +{0:0.##} a hit, down at {1:0}"] = "倒地值  每次命中 +{0:0.##},累积到 {1:0} 倒地",
+            ["Knockdown  +{0:0.##} a hit, down at {1:0.##}"] = "倒地值  每次命中 +{0:0.##},累积到 {1:0.##} 倒地",
 
             // ---- Special moves ----
             ["HARVEST"] = "死神收割",

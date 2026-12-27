@@ -75,6 +75,7 @@ namespace Mech
         float _verticalVelocity;
         float _regenTimer;
         float _controlLockedUntil;
+        float _pinnedUntil;
         Vector3 _lungeVelocity;
         Vector3 _impulse;
         float _lungeUntil;
@@ -147,6 +148,12 @@ namespace Mech
                     _verticalVelocity = -2f; // keeps the controller pressed onto slopes and steps
                 else
                     _verticalVelocity = Mathf.Max(_verticalVelocity + gravity * dt, -maxFallSpeed);
+            }
+
+            if (!lunging && IsPinned)
+            {
+                _horizontalVelocity = Vector3.zero;
+                _impulse = Vector3.zero;
             }
 
             CollisionFlags flags = _controller.Move(Velocity * dt);
@@ -269,6 +276,18 @@ namespace Mech
         /// <summary>Shoves the mech, for example when it is hit. The shove fades on its own.</summary>
         public void AddImpulse(Vector3 velocity) => _impulse += velocity;
 
+        /// <summary>
+        /// Drags the mech as far as a push of this velocity would carry it, but as a lunge, so a stagger
+        /// holding it in place does not stop it.
+        /// </summary>
+        public void Drag(Vector3 velocity)
+        {
+            float speed = velocity.magnitude;
+            if (speed < 0.01f || impulseDamping <= 0f) return;
+            // A push slowing at the damping rate covers v^2 / 2d; half its speed for v / d covers the same.
+            Lunge(velocity * 0.5f, speed / impulseDamping);
+        }
+
         /// <summary>Turns the mech to face a world direction for a short time, overriding movement facing.</summary>
         public void Face(Vector3 worldDirection, float duration)
         {
@@ -282,6 +301,22 @@ namespace Mech
         public void LockControl(float duration)
         {
             _controlLockedUntil = Mathf.Max(_controlLockedUntil, Time.time + duration);
+        }
+
+        /// <summary>Held where it stands: no moving, no jumping, no thrusters, and no push carries it off.</summary>
+        public bool IsPinned => Time.time < _pinnedUntil;
+
+        /// <summary>
+        /// Holds the mech where it stands for the given duration, counted from now rather than added to a hold
+        /// already running: it ignores its controls, stops at once and no push moves it sideways. It still
+        /// falls if it is in the air, and a lunge, such as a special move's, still carries it.
+        /// </summary>
+        public void Pin(float duration)
+        {
+            _pinnedUntil = Time.time + duration;
+            LockControl(duration);
+            _horizontalVelocity = Vector3.zero;
+            _impulse = Vector3.zero;
         }
 
         /// <summary>Moves the mech at a fixed velocity for a duration, ignoring gravity. Used for melee lunges.</summary>

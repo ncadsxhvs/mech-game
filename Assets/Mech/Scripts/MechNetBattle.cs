@@ -334,6 +334,7 @@ namespace Mech
                 if (info.knocksDown) flags |= 2;
                 if (info.special) flags |= 4;
                 flags |= (byte)((int)info.grade << 3);
+                if (info.hauls) flags |= 32;
                 writer.WriteValueSafe(flags);
                 writer.WriteValueSafe(info.boostDrain);
                 writer.WriteValueSafe(info.topple);
@@ -369,6 +370,7 @@ namespace Mech
             info.knocksDown = (flags & 2) != 0;
             info.special = (flags & 4) != 0;
             info.grade = (DamageGrade)((flags >> 3) & 3);
+            info.hauls = (flags & 32) != 0;
             info.matchup = matchup;
 
             Damageable victim = MechAt(victimSeat);
