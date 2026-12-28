@@ -58,6 +58,10 @@ namespace Mech.EditorTools
             PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Gzip;
             PlayerSettings.WebGL.decompressionFallback = true;
 
+            // Unity adds to the folder without clearing it, so an earlier build would end up in the zip next to
+            // this one. Unity Play rejects such a zip as an invalid build, and it doubles the size.
+            if (Directory.Exists(output)) Directory.Delete(output, true);
+
             try
             {
                 var options = new BuildPlayerOptions

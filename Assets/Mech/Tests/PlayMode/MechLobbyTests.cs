@@ -321,6 +321,8 @@ namespace Mech.Tests
             Click(_lobby.slotPlates[4]);
             yield return null;
             Assert.AreEqual(4, _lobby.weapons.SelectedIndex);
+            // The hand fetches it from the back.
+            while (_lobby.weapons.IsSwapping) yield return null;
             Assert.IsTrue(_lobby.weapons.Selected.carried.activeInHierarchy, "The bazooka is not in the hand");
             Assert.AreEqual("SLOT 5  BAZOOKA", _lobby.detailTitle.text);
             StringAssert.Contains("Damage  70", _lobby.detailBody.text);

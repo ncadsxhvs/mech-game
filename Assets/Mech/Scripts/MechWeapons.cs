@@ -219,6 +219,29 @@ namespace Mech
         /// <summary>The weapon in use. Null only when the loadout is empty.</summary>
         public WeaponSlot Selected => SelectedIndex >= 0 ? slots[SelectedIndex] : null;
 
+        /// <summary>
+        /// The slot of the weapon in the hand. During a swap it is still the old weapon until the hand reaches the
+        /// back, and the selected one after.
+        /// </summary>
+        public int HeldIndex { get; private set; } = -1;
+        /// <summary>The weapon in the hand, see <see cref="HeldIndex"/>.</summary>
+        public WeaponSlot Held => slots != null && HeldIndex >= 0 && HeldIndex < slots.Length ? slots[HeldIndex] : null;
+
+        /// <summary>Seconds a swap takes, from the combat rules.</summary>
+        public static float SwapSeconds => Mathf.Max(0f, MechCombatRules.Current.swapSeconds);
+        float _swapStartedAt = float.NegativeInfinity;
+        bool _attackQueued, _meleeQueued;
+
+        /// <summary>The mech is changing weapons: the hand goes to the back and comes round with the new one.</summary>
+        public bool IsSwapping => Time.time - _swapStartedAt < SwapSeconds;
+        /// <summary>How far through the swap the mech is, from 0 to 1; 1 when it is not swapping.</summary>
+        public float SwapProgress => SwapSeconds > 0f ? Mathf.Clamp01((Time.time - _swapStartedAt) / SwapSeconds) : 1f;
+
+        /// <summary>The weapons the mech is not holding, on its back.</summary>
+        public MechWeaponRack Rack { get; } = new MechWeaponRack();
+        MechRigAnimator _rig;
+        MechBody _body;
+
         public event Action<int> WeaponChanged;
         /// <summary>The mech was handed a different set of weapons.</summary>
         public event Action LoadoutChanged;
@@ -259,6 +282,8 @@ namespace Mech
         void Awake()
         {
             _self = GetComponent<Damageable>();
+            _body = GetComponent<MechBody>();
+            if (_body != null) _body.Changed += OnBodyChanged;
             // A type kit may have handed over the loadout before this component woke up.
             if (SelectedIndex < 0) SetLoadout(slots, startingSlot);
         }
@@ -302,6 +327,7 @@ namespace Mech
                 }
             }
 
+            Rack.Clear();
             slots = loadout;
             this.startingSlot = startingSlot;
             foreach (WeaponSlot slot in slots)
@@ -314,9 +340,41 @@ namespace Mech
             }
 
             SelectedIndex = -1;
+            HeldIndex = -1;
+            _swapStartedAt = float.NegativeInfinity;
+            _attackQueued = _meleeQueued = false;
             if (!Select(startingSlot)) Cycle(1);
+            BuildRack();
             ShowSelected();
             LoadoutChanged?.Invoke();
+        }
+
+        void OnDestroy()
+        {
+            if (_body != null) _body.Changed -= OnBodyChanged;
+            Rack.Clear();
+        }
+
+        /// <summary>Another body has another back: the weapons on it are hung again.</summary>
+        void OnBodyChanged(string id)
+        {
+            BuildRack();
+            ShowSelected();
+        }
+
+        /// <summary>Hangs the weapons of the loadout on the back of the body worn.</summary>
+        void BuildRack()
+        {
+            if (_rig == null) _rig = GetComponentInChildren<MechRigAnimator>(true);
+            if (_body == null) _body = GetComponent<MechBody>();
+            MechBodyEntry worn = _body != null ? _body.Worn : null;
+            if (_rig == null || _rig.chest == null || worn == null || worn.torso.size == Vector3.zero)
+            {
+                Rack.Clear();
+                return;
+            }
+
+            Rack.Build(slots, transform, _rig.chest, worn.torso);
         }
 
         void OnDisable()
@@ -330,6 +388,7 @@ namespace Mech
         public void Interrupt(float duration)
         {
             CancelSwing();
+            _attackQueued = _meleeQueued = false;
             _interruptedUntil = Mathf.Max(_interruptedUntil, Time.time + duration);
         }
 
@@ -357,6 +416,13 @@ namespace Mech
         void UpdateWeapons()
         {
             UpdateBlade();
+            // Halfway through a swap the hand is at the back: the old weapon goes up, the new one comes down.
+            if (HeldIndex != SelectedIndex && (!IsSwapping || SwapProgress >= 0.5f))
+            {
+                HeldIndex = SelectedIndex;
+                ShowSelected();
+            }
+
             if (input == null) return;
             UpdateReloads();
 
@@ -367,13 +433,27 @@ namespace Mech
 
             if (input.WeaponPressed >= 0) Select(input.WeaponPressed);
             else if (input.WeaponCycle != 0) Cycle(input.WeaponCycle);
+            bool meleePressed = input.MeleePressed;
+            if (IsSwapping)
+            {
+                // A trigger held through the swap fires as soon as the new weapon is in the hand, and a press
+                // made during it is kept for then.
+                _fireWasHeld = false;
+                _attackQueued |= attackPressed;
+                _meleeQueued |= meleePressed;
+                return;
+            }
+
+            attackPressed |= _attackQueued;
+            meleePressed |= _meleeQueued;
+            _attackQueued = _meleeQueued = false;
 
             WeaponSlot weapon = Selected;
             if (weapon == null) return;
-            if (weapon.kind == WeaponKind.Sword) UpdateMelee(attackPressed || input.MeleePressed);
+            if (weapon.kind == WeaponKind.Sword) UpdateMelee(attackPressed || meleePressed);
             else if (weapon.IsGun)
             {
-                if (weapon.Summons && input.MeleePressed) Summon(weapon);
+                if (weapon.Summons && meleePressed) Summon(weapon);
                 UpdateGun(weapon, attackPressed);
             }
         }
@@ -435,9 +515,16 @@ namespace Mech
             if (index == SelectedIndex) return true;
             if (IsSwinging) return false;
 
+            // The first weapon of a loadout is simply in the hand. After that the hand fetches each from the back;
+            // a change of mind before the hand gets there only changes which one it fetches.
+            bool fetch = HeldIndex >= 0 && SwapSeconds > 0f && isActiveAndEnabled;
+            if (!fetch) HeldIndex = index;
+            else if (!IsSwapping || SwapProgress >= 0.5f) _swapStartedAt = Time.time;
+
             SelectedIndex = index;
             ComboIndex = -1;
             _nextSwingQueued = false;
+            StopBeam();
             ShowSelected();
             WeaponChanged?.Invoke(index);
             return true;
@@ -471,10 +558,11 @@ namespace Mech
             {
                 WeaponSlot slot = slots[i];
                 if (slot == null) continue;
-                bool selected = i == SelectedIndex;
-                if (slot.carried != null) slot.carried.SetActive(selected);
-                if (slot.stowed != null) slot.stowed.SetActive(!selected);
-                if (slot.swingBlade != null) slot.swingBlade.SetActive(selected);
+                bool held = i == HeldIndex;
+                if (slot.carried != null) slot.carried.SetActive(held);
+                if (slot.stowed != null) slot.stowed.SetActive(!held);
+                if (slot.swingBlade != null) slot.swingBlade.SetActive(held);
+                Rack.Show(slot, !held);
             }
         }
 
@@ -509,6 +597,7 @@ namespace Mech
                 if (slot.carried != null) slot.carried.SetActive(slot == sword);
                 if (slot.swingBlade != null) slot.swingBlade.SetActive(slot == sword);
                 if (slot.stowed != null) slot.stowed.SetActive(slot != sword);
+                Rack.Show(slot, slot != sword);
             }
         }
 

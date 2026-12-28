@@ -93,6 +93,37 @@ namespace Mech.EditorTools
         /// switched on. The first also holds the two helmet ornaments, "Crest_Fin" and "Crest_Horns", of which
         /// a skin shows one.
         /// </param>
+        /// <summary>
+        /// Box round a body's torso in the mech's space, from the vertices of its meshes standing at rest: what is
+        /// between the hips and the head and inside the shoulders. Weapons on the back hang behind it.
+        /// </summary>
+        public static Bounds Torso(Transform mech, GameObject body, MechRigAnimator rig)
+        {
+            Vector3 hips = mech.InverseTransformPoint(rig.hips.position);
+            Vector3 head = mech.InverseTransformPoint(rig.head.position);
+            float shoulders = Mathf.Abs(mech.InverseTransformPoint(rig.armR.position).x -
+                                        mech.InverseTransformPoint(rig.armL.position).x) * 0.5f;
+
+            bool any = false;
+            var box = new Bounds();
+            foreach (SkinnedMeshRenderer part in body.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+            {
+                if (part.sharedMesh == null) continue;
+                Matrix4x4 toMech = mech.worldToLocalMatrix * part.transform.localToWorldMatrix;
+                foreach (Vector3 vertex in part.sharedMesh.vertices)
+                {
+                    Vector3 point = toMech.MultiplyPoint3x4(vertex);
+                    if (point.y < hips.y || point.y > head.y || Mathf.Abs(point.x) > shoulders) continue;
+                    if (!any) box = new Bounds(point, Vector3.zero);
+                    else box.Encapsulate(point);
+                    any = true;
+                }
+            }
+
+            if (!any) throw new System.InvalidOperationException($"The body \"{body.name}\" has no torso.");
+            return box;
+        }
+
         public static MechRigAnimator Build(GameObject mech, Transform visual, MechSkin skin, out Transform weaponHand,
             out GameObject[] bodies)
         {

@@ -19,7 +19,7 @@ namespace Mech
     /// speed, and the thruster gauge.
     /// </summary>
     [AutoStaticsCleanup]
-    public static class MechFortunes
+    public static partial class MechFortunes
     {
         /// <summary>How much a slip moves the base stats, either way.</summary>
         public const float Change = 0.1f;
