@@ -181,6 +181,7 @@ namespace Mech.Tests
                 _input.QueueWeapon(slot);
                 yield return null;
                 yield return null;
+                while (_weapons.IsSwapping) yield return null;
                 Assert.AreEqual(slot, _weapons.SelectedIndex);
                 foreach (WeaponSlot other in _weapons.slots)
                     Assert.AreEqual(other == _weapons.Selected, other.carried.activeInHierarchy,

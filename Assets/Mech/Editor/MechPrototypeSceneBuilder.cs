@@ -1270,6 +1270,7 @@ namespace Mech.EditorTools
                 name = entry.name,
                 description = entry.description,
                 root = bodyHolders[i],
+                torso = MechRigBuilder.Torso(mech.transform, bodyHolders[i], rig),
             }).ToArray();
             worn.startingBody = MechRigBuilder.Bodies[0].id;
             // The special move comes with the character.

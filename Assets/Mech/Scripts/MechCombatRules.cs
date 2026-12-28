@@ -63,6 +63,12 @@ namespace Mech
                  "the time again. Held, it cannot move, jump or attack; only the item and the special move work.")]
         public float staggerSeconds = 0.2f;
 
+        [Header("换武器 Weapon swap")]
+        [Tooltip("换武器的动作多少秒:手伸到背后,一半时换到新武器,再拿回前面。期间不能攻击。" +
+                 "How long a weapon swap takes: the hand reaches to the back, takes the new weapon halfway, and " +
+                 "brings it round. Nothing can be fired or swung meanwhile.")]
+        public float swapSeconds = 0.4f;
+
         [Header("重击震屏 Hit jolt")]
         [Tooltip("被这些武器打中时,被打中的玩家屏幕震动一下。填武器 ID。" +
                  "Weapons whose hits jolt the screen of the player who is hit, by weapon ID.")]

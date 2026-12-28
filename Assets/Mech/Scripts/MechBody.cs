@@ -116,6 +116,9 @@ namespace Mech
         [TextArea] public string description;
         [Tooltip("Holds every mesh of this body. Only the body the mech wears is switched on.")]
         public GameObject root;
+        [Tooltip("Box round this body's torso in the mech's space, standing at rest: where the weapons it is not " +
+                 "holding hang on its back. Measured from the meshes when the mech is built.")]
+        public Bounds torso;
     }
 
     /// <summary>
@@ -134,6 +137,9 @@ namespace Mech
         public event Action<string> Changed;
 
         string _current;
+
+        /// <summary>The body the mech wears.</summary>
+        public MechBodyEntry Worn => Find(Current);
 
         public MechBodyEntry Find(string id)
         {

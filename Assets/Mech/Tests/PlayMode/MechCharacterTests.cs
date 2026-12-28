@@ -362,6 +362,7 @@ namespace Mech.Tests
                 _input.QueueWeapon(1);
                 yield return null;
                 yield return null;
+                while (_weapons.IsSwapping) yield return null;
                 Assert.AreNotSame(weapon, _weapons.Selected);
                 Assert.IsTrue(weapon.stowed.activeSelf, $"The {id} went back neither to the hand nor the back");
             }

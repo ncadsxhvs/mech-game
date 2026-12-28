@@ -50,6 +50,13 @@ namespace Mech
         public float landingDip = 0.09f;
         [Tooltip("How quickly joints move to their target pose. Higher is snappier.")]
         public float responsiveness = 16f;
+
+        [Header("Weapon swap")]
+        [Tooltip("Where the right hand goes to take a weapon off the back, from the right shoulder, in arm lengths " +
+                 "of the mech: over the shoulder and behind it.")]
+        public Vector3 swapReach = new Vector3(-0.15f, 0.45f, -0.55f);
+        [Tooltip("Degrees the chest turns into the reach.")]
+        public float swapChestTwist = 14f;
         [Tooltip("Seconds the rifle stays raised after a shot.")]
         public float aimHold = 0.6f;
 
@@ -375,6 +382,16 @@ namespace Mech
                 elbowRBend = -2f;
             }
 
+            // ---- Weapon swap ----
+            // The right hand goes over the shoulder to the back, where the weapons hang, takes the next one at the
+            // top of the reach and brings it round. The chest turns into the reach and the head dips with it.
+            float reach = SwapReach(swinging || whirling);
+            if (reach > 0f)
+            {
+                chestTwist += swapChestTwist * reach;
+                chestLean -= 6f * reach;
+            }
+
             // ---- Sword ----
             bool sword = (swinging || whirling) && handR != null && _upperArm > 0f;
             int stage = !sword ? -1 : whirling ? -2 : weapons.ComboIndex * 2 + (weapons.IsMeleeDashing ? 0 : 1);
@@ -553,6 +570,17 @@ namespace Mech
                 if (sword) _last = Between(_from, whirling ? HeldWhirling() : HeldAt(cut, _bladeAngle), arrived);
                 Reach(_last, _sword);
             }
+            else if (reach > 0f && handR != null && _upperArm > 0f)
+            {
+                // The hand over the shoulder, the elbow up and out in front, the palm toward the back.
+                var behind = new Hold
+                {
+                    hand = Shoulder() + swapReach * ArmLength,
+                    blade = new Vector3(0f, 0.4f, -1f).normalized,
+                    up = Vector3.up,
+                };
+                Reach(behind, reach, SwapPole);
+            }
 
             IsCutting = cutting;
             WeaponSlot lit = weapons != null ? weapons.LitSword : null;
@@ -575,6 +603,16 @@ namespace Mech
         {
             Vector3 outward = Quaternion.Euler(0f, _whirl, 0f) * new Vector3(0.96f, 0.05f, 0.28f).normalized;
             return new Hold { hand = Shoulder() + outward * (ArmLength * armExtended), blade = outward, up = Vector3.up };
+        }
+
+        /// <summary>
+        /// How far the right hand has reached to the back for a swap: up to 1 when it takes the next weapon,
+        /// halfway through, and down to 0 at the end.
+        /// </summary>
+        float SwapReach(bool swinging)
+        {
+            if (weapons == null || swinging || !weapons.IsSwapping) return 0f;
+            return Mathf.Sin(weapons.SwapProgress * Mathf.PI);
         }
 
         /// <summary>The right shoulder, relative to the mech, where the body has put it this frame.</summary>
@@ -663,15 +701,22 @@ namespace Mech
         /// Puts the right arm to the sword: bends the elbow so the wrist is where it has to be, with the elbow
         /// kept low and out, and turns the wrist so the blade points where it has to.
         /// </summary>
-        void Reach(Hold hold, float weight)
+        /// <summary>The elbow's side of the arm reaching for the back: up, out and forward.</summary>
+        static readonly Vector3 SwapPole = new Vector3(0.7f, 0.5f, 0.6f);
+        /// <summary>The elbow's side of the arm holding a sword: down, out and a little back.</summary>
+        static readonly Vector3 SwordPole = new Vector3(0.55f, -1f, -0.35f);
+
+        void Reach(Hold hold, float weight) => Reach(hold, weight, SwordPole);
+
+        void Reach(Hold hold, float weight, Vector3 elbowSide)
         {
             Vector3 shoulder = armR.position;
             Vector3 toHand = transform.TransformPoint(hold.hand) - shoulder;
             float distance = Mathf.Clamp(toHand.magnitude, Mathf.Abs(_upperArm - _forearm) + 0.01f, ArmLength - 0.005f);
             Vector3 along = toHand.sqrMagnitude > 0.0001f ? toHand.normalized : transform.forward;
 
-            // The elbow goes to the side of the line from shoulder to wrist that is down, out and a little back.
-            Vector3 pole = transform.TransformDirection(new Vector3(0.55f, -1f, -0.35f));
+            // The elbow goes to the given side of the line from shoulder to wrist.
+            Vector3 pole = transform.TransformDirection(elbowSide);
             Vector3 side = pole - along * Vector3.Dot(pole, along);
             if (side.sqrMagnitude < 0.0001f) side = transform.right;
             side.Normalize();

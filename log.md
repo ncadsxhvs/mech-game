@@ -65,10 +65,11 @@ Details, numbers and known gaps are in `plan.md`.
 | 2026-12-26 | Stagger in place, combat rules file | A staggered mech is now held where it stands: it stops dead, cannot jump, and a cut's push does not move it, during the stagger or after. Each melee hit starts the 0.2 s again instead of adding to it. The chain blade's last cut still hauls its target in, to about 2.5 m in front. Every number that decides a hit (damage grades, type matchups, knockdown gauge, time down, invulnerability, stagger) now lives in one file, `Assets/Mech/Resources/MechCombatRules.asset`, with notes in English and Chinese; tests use the defaults in the code, so tuning it does not break them. | `2f8dcdc`, PR #20 |
 | 2026-12-27 | Stagger reaction | A staggered mech acts it out: on the frame of the hit it reels the way the cut travelled, head snapped with it, arms thrown out and knees buckling, juddering, then straightens up just as the 0.2 s stagger ends; another cut plays it again. The spring sway of other hits stays out of it, so nothing lingers past the stagger. Practice dummies rock 14 degrees away from the cut for as long. Two flaky tests now measure over time instead of frames. | `c08f355` |
 | 2026-12-27 | Hit jolt | A sniper round or a bazooka shell that strikes your own mech jolts the screen hard for 0.1 s, at full strength the whole time, then stops dead. Nothing else shakes the screen while it plays, so the bazooka blast does not rumble on after it. Other hits keep their soft shake. The flag travels with each hit online. Which weapons, how long and how hard are in the combat rules file. | `c08f355` |
+| 2026-12-28 | Weapon swap and back rack | Weapons not in the hand hang on the back: the two longest crossed over it, the next two upright at the sides, the fifth across the waist, placed from each body's own torso, measured when the scenes are built. Changing weapons is a 0.4 s action: the right hand reaches over the shoulder, swaps the weapon halfway and brings the new one round. Nothing fires meanwhile; a press during the swap goes off when it ends. Length in the combat rules file. Also: the Web build no longer fails on `MechFortunes`, and starts from an empty folder so old builds stay out of the zip. | `1f10847` |
 
 ## Verification
 
-- 220 PlayMode tests pass, run from the command line on a copy of the project.
+- 227 PlayMode tests pass, run from the command line on a copy of the project.
 - Two macOS players on one machine played an online match against each other, once over Unity Relay and once directly, driven by a script: seats, positions, hits, kills, respawns, score and the trip back to the room agreed in both games.
 - Nobody has played online by hand, and not between two machines or from the Web build.
 - Nobody has play-tested the game or listened to the audio; all gameplay numbers are first estimates.
@@ -140,10 +141,11 @@ Details, numbers and known gaps are in `plan.md`.
 | 2026-12-26 | 算卦 | 从队伍页出击前,先问要不要算一卦。上签本场基础属性 +10%,下签 -10%,各一半概率;基础属性指装甲、命中伤害、行走和冲刺速度、推进槽。抽签有独立动画:签筒越摇越快,一支签跳出来,签挂着红绳落下、摆动停稳,配钟声或锣声,点击可跳过。战斗 HUD 在装甲旁显示所抽的签。只在单机出击时提供。 | `9170264`,PR #21 |
 | 2026-12-27 | 硬直受击动作 | 硬直中的机体有自己的受击动作:命中那一帧往刀砍来的方向仰,头跟着甩,双臂张开,膝盖一软,全身轻微抖动,在 0.2 秒硬直结束的同时站直;再挨一刀会重新来一次。不用普通受击的弹簧晃动,所以不会拖过硬直。训练假人在硬直期间往命中方向倾斜 14 度。两个不稳定的测试改成按时间而不是按帧来测。 | `c08f355` |
 | 2026-12-27 | 重击震屏 | 自己的机体被狙击枪或火箭筒打中时,屏幕重重地震 0.1 秒,全程同样幅度,到时间立刻停。震屏期间不叠加别的震动,所以火箭筒的爆炸震动不会接在后面。其他武器还是原来的轻微震动。联网时标记跟着命中一起发送。哪些武器、多久、多大都在战斗配置文件里。 | `c08f355` |
+| 2026-12-28 | 换武器和背挂武器 | 没拿在手上的武器挂在背上:最长的两把交叉斜挂,接下来两把竖挂在两边,第五把横挂在腰后,位置按每个角色自己的躯干算。换武器是 0.4 秒的动作:右手越过肩膀伸到背后,一半时换武器,再拿回前面。期间不能攻击,期间按下的攻击在换好后出手。时间在战斗配置文件里。另外:网页版打包不再因为 `MechFortunes` 失败,并且每次从空文件夹开始,旧的打包不会混进压缩包。 | `1f10847` |
 
 ### 验证
 
-- 220 个 PlayMode 测试全部通过,是在项目的副本里用命令行跑的。
+- 227 个 PlayMode 测试全部通过,是在项目的副本里用命令行跑的。
 - 在一台电脑上开两个 macOS 包,由脚本操作打了一场联网对战,一次走 Unity Relay,一次直连:座位、位置、命中、击毁、重生、比分和回到房间,两边都一致。
 - 还没有人亲手联网玩过,也没有在两台电脑之间或者用网页版测过。
 - 没有人实际试玩过,也没有人听过音效;所有玩法数值都是初始估计。

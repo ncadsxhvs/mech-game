@@ -72,11 +72,13 @@ namespace Mech.Tests
         const int Rifle = 0, LongSword = 1, ShortSword = 2, Sniper = 3, Bazooka = 4;
 
         /// <summary>Presses a weapon key and waits for the mech to act on it.</summary>
+        /// <summary>Changes weapons and waits for the hand to bring the new one round from the back.</summary>
         IEnumerator SelectWeapon(int slot)
         {
             _input.QueueWeapon(slot);
             yield return null;
             yield return null;
+            while (_weapons.IsSwapping) yield return null;
         }
 
         /// <summary>One full swing of the selected sword.</summary>
