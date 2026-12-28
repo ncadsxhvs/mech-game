@@ -324,5 +324,15 @@ def build():
         (shaped(tone(2.2, 196), decay(2.6, 0.01)), 0.3),
         (shaped(lowpass(noise(2.2, frng), 400), decay(5, 0.005)), 0.3)), peak=0.7, fade=0.08))
 
+    # The beam cannon. Its own random numbers too, so adding it changes none of the sounds above.
+    brng = random.Random(23)
+
+    # Shot: a hard electric snap, a bright tone falling away, and a hiss of air where the beam went.
+    save("Shot_Beam", finish(mix(
+        (shaped(highpass(noise(0.6, brng), 2500), decay(70)), 1.0),
+        (shaped(tone(0.6, lambda t: 2400 * math.exp(-9 * t) + 160, "saw"), decay(9)), 0.55),
+        (shaped(tone(0.6, lambda t: 90 * math.exp(-4 * t) + 40), decay(8)), 0.8),
+        (shaped(highpass(noise(0.6, brng), 6000), decay(5, 0.01)), 0.25)), peak=0.85))
+
 
 build()

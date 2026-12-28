@@ -248,8 +248,11 @@ namespace Mech
             bool offered = raid.Survivor == Own;
             if (vote.gameObject.activeSelf != offered) vote.gameObject.SetActive(offered);
             if (!offered) return;
+            string votes = raid.VotesNeeded > 1
+                ? "  " + MechText.F("({0} OF {1} VOTES)", raid.VotesIn, raid.VotesNeeded)
+                : string.Empty;
             vote.text = MechText.F("THE ENEMY TEAM IS WIPED OUT  -  {0}  END THE BATTLE NOW", MechKeys.Label(MechKey.Vote)) +
-                        "\n" + MechText.T("Crews at work finish their work when it ends.");
+                        votes + "\n" + MechText.T("Crews at work finish their work when it ends.");
         }
 
         static string Clock(float seconds)

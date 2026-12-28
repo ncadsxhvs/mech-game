@@ -24,7 +24,7 @@ namespace Mech.EditorTools
         static GameObject s_Rifle, s_Sniper, s_Bazooka, s_Jammer;
         static GameObject s_Shotgun, s_Missiles, s_Heal, s_Repair;
         static GameObject s_Shield, s_ShieldHit, s_ShieldUp, s_Quake;
-        static GameObject s_Arcane, s_Hex;
+        static GameObject s_Arcane, s_Hex, s_Beam;
 
         /// <summary>A gold burst laid flat under a mech as it evolves. Made by <see cref="Build"/>.</summary>
         public static GameObject Evolve { get; private set; }
@@ -126,6 +126,15 @@ namespace Mech.EditorTools
                 // Out of the back of the tube.
                 shape.rotation = new Vector3(0f, 180f, 0f);
                 Light(root, orange, 4f, 7f, 0.1f);
+            });
+            // The beam cannon: a white blue flash with a hard ring of light, no smoke, since nothing burns.
+            Color beam = new Color(0.55f, 0.85f, 1f);
+            s_Beam = Effect("Fx_MuzzleBeam", 0.45f, root =>
+            {
+                Flash(root, beam, 1f, 0.06f);
+                Ring(root, "Ring", 16, 6f, 0.25f, 0.12f, beam);
+                Sparks(root, "Sparks", 8, 20f, new Vector2(10f, 18f), new Vector2(0.03f, 0.05f), new Vector2(0.08f, 0.14f), beam, 0f);
+                Light(root, beam, 3.5f, 7f, 0.1f);
             });
             BuildSignatureEffects(orange, hot);
             s_Jammer = Effect("Fx_MuzzleJammer", 0.3f, root =>
@@ -340,6 +349,7 @@ namespace Mech.EditorTools
                 new MechEffects.GunFlash { weapon = "gun.shield", flash = s_Shield },
                 new MechEffects.GunFlash { weapon = "gun.arcane", flash = s_Arcane },
                 new MechEffects.GunFlash { weapon = "gun.hex", flash = s_Hex },
+                new MechEffects.GunFlash { weapon = "gun.beam", flash = s_Beam },
             };
             effects.repairGlow = s_Repair;
             effects.shieldHit = s_ShieldHit;

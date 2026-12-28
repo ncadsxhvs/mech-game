@@ -97,12 +97,17 @@ To end the beta or to shut out a leaked password, change the password or switch 
 
 ## Playing online
 
-The game has private rooms for up to three against three, and the Web build on Unity Play joins the same rooms as a desktop build.
+The game has private rooms on every map: up to three against three, or five against five on the Ore Basin resource raid.
+The Web build on Unity Play joins the same rooms as a desktop build.
+Online play goes through the same teams page as a game against bots.
 
-1. On the main screen click **PLAY ONLINE** and type a pilot name.
-2. One player clicks **CREATE ROOM** and sends the six letter room code to the others.
-3. The others type the code and click **JOIN**.
-4. The player who made the room picks seats, team size, bots, map and match length, then clicks **LAUNCH**.
+1. On the main screen click **PLAY**.
+2. At the top of the teams page type a pilot name.
+3. One player clicks **MAKE ROOM** and sends the six letter room code to the others.
+4. The others type the code and click **JOIN**.
+5. The player who made the room fills the empty seats with bots, picks the map and match length, and clicks **LAUNCH**.
+   The others click a seat to move to it, and **SWITCH SIDE** moves anybody to the other team.
+6. Every pilot is offered a fortune slip, as before a game against bots, and the fight starts once all of them have drawn or gone without.
 
 Rooms run on Unity Gaming Services: anonymous sign-in with Unity Authentication, and Unity Relay to carry the traffic over WebSockets.
 There is no game server to run; the game of the player who made the room hosts the match.
@@ -125,9 +130,9 @@ It runs one of two builds:
 
 Then:
 
-1. In the left window click **PLAY ONLINE**, then **CREATE ROOM**, and note the six letter code.
-2. In the right window click **PLAY ONLINE**, type the code and click **JOIN**.
-3. In the left window set up the room and click **LAUNCH**.
+1. In the left window click **PLAY**, then **MAKE ROOM**, and note the six letter code.
+2. In the right window click **PLAY**, type the code and click **JOIN**.
+3. In the left window set up the room and click **LAUNCH**, then answer the fortune slip question in both windows.
 
 The mouse is captured in battle; press **Esc** to free it before clicking the other window.
 

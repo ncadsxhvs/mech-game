@@ -58,6 +58,47 @@ namespace Mech
             return -1;
         }
 
+        /// <summary>The raid's side of the fight, on a raid map.</summary>
+        internal MechNetRaid Raid { get; private set; }
+
+        /// <summary>
+        /// What can be hit and is the same thing in every game: a mech by its seat, then a raid's mining crew
+        /// by its deposit. -1 for anything else.
+        /// </summary>
+        int IdOf(Damageable target)
+        {
+            int seat = SeatOf(target);
+            if (seat >= 0 || Raid == null) return seat;
+            int node = Raid.CrewNodeOf(target);
+            return node >= 0 ? CrewIds + node : -1;
+        }
+
+        Damageable At(int id)
+        {
+            if (id < CrewIds) return MechAt(id);
+            return Raid != null ? Raid.CrewAt(id - CrewIds) : null;
+        }
+
+        /// <summary>The team of the room a target is on, 0 or 1.</summary>
+        int RoomTeamOf(int id)
+        {
+            if (id < CrewIds) return MechRoom.TeamOf(id);
+            Damageable crew = At(id);
+            return crew == null ? -1 : RoomTeam(crew.team);
+        }
+
+        /// <summary>Ids of mining crews start here, after every seat.</summary>
+        const int CrewIds = 16;
+
+        /// <summary>The team of the room a team of this screen is: the pilot's own team is blue here.</summary>
+        internal int RoomTeam(Team team) => team == Team.Blue ? MyTeam : 1 - MyTeam;
+
+        /// <summary>The team of this screen a team of the room is.</summary>
+        internal Team ScreenTeam(int roomTeam) => roomTeam == MyTeam ? Team.Blue : Team.Red;
+
+        internal MechNet Net => _net;
+        internal MechRoom Room => _room;
+
         int SeatOf(GameObject source) => source != null && source.TryGetComponent(out Damageable mech) ? SeatOf(mech) : -1;
 
         /// <summary>The team of this game's pilot, 0 or 1. It is the blue team on this screen.</summary>
@@ -107,7 +148,9 @@ namespace Mech
                 if (controller != null) controller.Teleport(pose.position, pose.rotation);
                 else mech.transform.SetPositionAndRotation(pose.position, pose.rotation);
 
-                if (place != 0) Dress(mech, kind == MechSeatKind.Pilot ? room.seats[seat].loadout : null, seat);
+                if (place != 0)
+                    Dress(mech, kind == MechSeatKind.Pilot ? room.seats[seat].loadout : null, seat,
+                        kind == MechSeatKind.Pilot ? room.seats[seat].fortune : Fortune.None);
                 if (kind == MechSeatKind.Pilot && place != 0) _match.Name(mech, room.seats[seat].name);
 
                 var follower = mech.gameObject.AddComponent<MechNetMech>();
@@ -125,6 +168,16 @@ namespace Mech
             _match.keptElsewhere = !_host;
             if (_host) _match.Ended += OnMatchEnded;
 
+            // A raid rolls its deposits from the room's seed, so they are the same in every game.
+            var raid = GetComponent<MechRaid>();
+            if (raid == null) raid = MechRaid.Current;
+            if (raid != null)
+            {
+                raid.seed = room.seed;
+                Raid = gameObject.AddComponent<MechNetRaid>();
+                Raid.Begin(this, raid);
+            }
+
             Damageable.Decide = Decide;
             Damageable.Healed += OnHealed;
             MechNet.Changed += OnRoomChanged;
@@ -141,8 +194,10 @@ namespace Mech
         {
             var places = new Damageable[MechRoom.SeatCount];
             places[0] = _match.player;
-            for (int i = 0; i < 2; i++) places[1 + i] = i < _match.blueBots.Length ? _match.blueBots[i] : null;
-            for (int i = 0; i < 3; i++) places[3 + i] = i < _match.redBots.Length ? _match.redBots[i] : null;
+            for (int i = 0; i < MechRoom.SeatsPerTeam - 1; i++)
+                places[1 + i] = i < _match.blueBots.Length ? _match.blueBots[i] : null;
+            for (int i = 0; i < MechRoom.SeatsPerTeam; i++)
+                places[MechRoom.SeatsPerTeam + i] = i < _match.redBots.Length ? _match.redBots[i] : null;
             return places;
         }
 
@@ -150,9 +205,11 @@ namespace Mech
         /// Builds a mech the way its seat asks: a pilot's character, skin and weapons, or for a bot the character
         /// its place in the team gives it, with the weapons of its type.
         /// </summary>
-        static void Dress(Damageable mech, MechLoadoutChoice loadout, int seat)
+        static void Dress(Damageable mech, MechLoadoutChoice loadout, int seat, Fortune fortune)
         {
             MechLoadoutChoice look = loadout ?? MechRoom.BotLoadout(seat);
+            // The pilot's slip, which the type kit works into the stats, as their own game does.
+            mech.statScale = MechFortunes.Scale(fortune);
             if (mech.TryGetComponent(out MechBody body)) body.Apply(look.body);
             if (mech.TryGetComponent(out MechSkinner skinner)) skinner.Apply(look.skin);
             if (!mech.TryGetComponent(out MechTypeKit kit)) return;
@@ -213,7 +270,7 @@ namespace Mech
                 if (mech == null || seat == _mySeat || !_room.seats[seat].taken || room.seats[seat].taken) continue;
                 _room.seats[seat] = new MechRoomSeat();
                 _match.Name(mech.self, null);
-                if (!room.bots) mech.gameObject.SetActive(false);
+                if (room.Kind(seat) != MechSeatKind.Bot) mech.gameObject.SetActive(false);
                 else if (_host) mech.Fly(true, true);
             }
         }
@@ -287,7 +344,7 @@ namespace Mech
         /// </summary>
         bool Decide(Damageable victim, DamageInfo info)
         {
-            int victimSeat = SeatOf(victim);
+            int victimSeat = IdOf(victim);
             if (victimSeat < 0) return false;
             int attackerSeat = SeatOf(info.source);
             if (_host)
@@ -304,7 +361,7 @@ namespace Mech
         /// <summary>On the host: lands a hit and tells every other game what it did.</summary>
         void Land(int victimSeat, int attackerSeat, DamageInfo info)
         {
-            Damageable victim = MechAt(victimSeat);
+            Damageable victim = At(victimSeat);
             if (victim == null || !victim.IsAlive) return;
             // The host's own count of the victim's shield is the one that holds.
             info.absorbed = 0f;
@@ -375,13 +432,13 @@ namespace Mech
             info.jolts = (flags & 64) != 0;
             info.matchup = matchup;
 
-            Damageable victim = MechAt(victimSeat);
+            Damageable victim = victimSeat >= 0 ? At(victimSeat) : null;
             if (victim == null) return;
             if (_host)
             {
                 // A pilot says what they hit. The host checks it is their own mech that hit, and not a friend.
                 if (attackerSeat < 0 || !Owns(sender, attackerSeat)) return;
-                if (attackerSeat != victimSeat && MechRoom.TeamOf(attackerSeat) == MechRoom.TeamOf(victimSeat)) return;
+                if (attackerSeat != victimSeat && MechRoom.TeamOf(attackerSeat) == RoomTeamOf(victimSeat)) return;
                 info.amount = Mathf.Min(info.amount, victim.maxHealth);
                 Land(victimSeat, attackerSeat, info);
                 return;

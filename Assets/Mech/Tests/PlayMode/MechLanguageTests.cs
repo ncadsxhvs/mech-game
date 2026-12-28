@@ -261,8 +261,8 @@ namespace Mech.Tests
             yield return null;
             AssertScreenIsChinese("Teams");
             // The maps last: the raid map, which is among them, hides the seats it fills and the lengths.
-            foreach (Button button in lobby.blueSeats.Concat(lobby.redSeats).Concat(lobby.lengthButtons)
-                         .Concat(lobby.mapButtons))
+            foreach (Button button in lobby.seats.Where(seat => seat.gameObject.activeSelf && seat.interactable)
+                         .Concat(lobby.lengthButtons).Concat(lobby.mapButtons))
             {
                 Click(button);
                 yield return null;
@@ -277,28 +277,38 @@ namespace Mech.Tests
         }
 
         [UnityTest]
-        public IEnumerator Chinese_LeavesNoEnglishOnTheOnlinePage()
+        public IEnumerator Chinese_LeavesNoEnglishInAnOnlineRoom()
         {
             SetLanguage(MechText.Chinese);
             // The name goes into the seat. A pilot who picked a Latin name sees it as they typed it.
             string oldName = PlayerPrefs.GetString(MechNet.NameKey, string.Empty);
             MechNet.PilotName = "飞鹰";
-            MechSession.StartOnline = true;
+            MechSession.StartAtTeams = true;
             yield return LoadScene(LobbyPath);
             yield return null;
             var lobby = UnityEngine.Object.FindAnyObjectByType<MechLobby>();
-            Assert.IsTrue(lobby.ShowingOnline);
-            AssertScreenIsChinese("Online, out of a room");
+            Assert.IsTrue(lobby.ShowingTeams);
+            Assert.IsTrue(lobby.online.outside.activeInHierarchy);
+            AssertScreenIsChinese("Teams, out of a room");
 
             MechNet.HostDirect(7842, lobby.Choice.Clone());
             yield return Until(() => MechNet.InRoom, 10f, "The room was not made");
             yield return null;
             try
             {
-                AssertScreenIsChinese("Online, in a room");
-                lobby.online.botsButton.onClick.Invoke();
+                AssertScreenIsChinese("Teams, in a room");
+                lobby.seats[1].onClick.Invoke();
                 yield return null;
-                AssertScreenIsChinese("Online, in a room without bots");
+                AssertScreenIsChinese("Teams, in a room, after a seat");
+                lobby.online.switchButton.onClick.Invoke();
+                yield return null;
+                AssertScreenIsChinese("Teams, in a room, on the other side");
+                lobby.mapButtons[MechMaps.All.Length - 1].onClick.Invoke();
+                yield return null;
+                AssertScreenIsChinese("Teams, in a room, on a raid");
+                lobby.launchButton.onClick.Invoke();
+                yield return null;
+                AssertScreenIsChinese("Teams, in a room, asked about a slip");
             }
             finally
             {

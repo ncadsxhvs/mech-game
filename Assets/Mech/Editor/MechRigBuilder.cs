@@ -80,7 +80,7 @@ namespace Mech.EditorTools
 
         /// <param name="weaponHand">
         /// The right forearm. The guns are its children "Rifle", "Sniper", "Bazooka", "Jammer", "Shotgun",
-        /// "MissilePod", "HealGun", "ShieldGun", "ArcaneStaff" and "HexStaff". The sword hilts, "Hilt_Long", "Hilt_Short" and "Hilt_Chain",
+        /// "MissilePod", "HealGun", "ShieldGun", "ArcaneStaff", "HexStaff" and "BeamGun". The sword hilts, "Hilt_Long", "Hilt_Short" and "Hilt_Chain",
         /// Reaper's "Scythe" and Ironclad's "Hammer" are in the fist, under the hand joint of the animator.
         /// Reaper's body holds "Stowed_Scythe" and Ironclad's "Stowed_Hammer", the weapon on its back.
         /// </param>
@@ -122,6 +122,44 @@ namespace Mech.EditorTools
 
             if (!any) throw new System.InvalidOperationException($"The body \"{body.name}\" has no torso.");
             return box;
+        }
+
+        /// <summary>
+        /// Marks the mouth of a gun that lies along the right forearm: the middle of its parts furthest down the
+        /// forearm, past the fist. The mark hangs under the gun, so it follows the arm as it comes up.
+        /// </summary>
+        public static Transform MuzzleTip(Transform gun, MechRigAnimator rig)
+        {
+            Vector3 elbow = rig.elbowR.position;
+            Vector3 down = (rig.handR.position - elbow).normalized;
+            var points = new System.Collections.Generic.List<Vector3>();
+            float furthest = float.NegativeInfinity;
+            foreach (SkinnedMeshRenderer part in gun.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+            {
+                if (part.sharedMesh == null) continue;
+                Matrix4x4 toWorld = part.transform.localToWorldMatrix;
+                foreach (Vector3 vertex in part.sharedMesh.vertices)
+                {
+                    Vector3 point = toWorld.MultiplyPoint3x4(vertex);
+                    points.Add(point);
+                    furthest = Mathf.Max(furthest, Vector3.Dot(point - elbow, down));
+                }
+            }
+
+            if (points.Count == 0) throw new System.InvalidOperationException($"The gun \"{gun.name}\" has no model.");
+            Vector3 sum = Vector3.zero;
+            int count = 0;
+            foreach (Vector3 point in points)
+            {
+                if (Vector3.Dot(point - elbow, down) < furthest - 0.01f) continue;
+                sum += point;
+                count++;
+            }
+
+            Transform tip = new GameObject("MuzzleTip").transform;
+            tip.SetParent(gun, false);
+            tip.position = sum / count;
+            return tip;
         }
 
         public static MechRigAnimator Build(GameObject mech, Transform visual, MechSkin skin, out Transform weaponHand,
@@ -193,7 +231,7 @@ namespace Mech.EditorTools
             // the game switches on while the piece is in use: guns by the right forearm, sword hilts in the right
             // fist, the gear of each mech type on the chest.
             var gear = new Dictionary<string, Transform>();
-            foreach (string gun in new[] { "Rifle", "Sniper", "Bazooka", "Jammer", "Shotgun", "MissilePod", "HealGun", "ShieldGun", "ArcaneStaff", "HexStaff" })
+            foreach (string gun in new[] { "Rifle", "Sniper", "Bazooka", "Jammer", "Shotgun", "MissilePod", "HealGun", "ShieldGun", "ArcaneStaff", "HexStaff", "BeamGun" })
                 gear[gun + "_"] = Pivot(gun, elbowR, Vector3.zero);
             gear["HiltLong_"] = Pivot("Hilt_Long", handR, Vector3.zero);
             gear["HiltShort_"] = Pivot("Hilt_Short", handR, Vector3.zero);
