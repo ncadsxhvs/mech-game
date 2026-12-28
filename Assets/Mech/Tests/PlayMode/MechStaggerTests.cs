@@ -97,15 +97,67 @@ namespace Mech.Tests
         }
 
         [UnityTest]
+        public IEnumerator AStaggeredMech_ReelsFromTheHitAndStraightensUpJustAsTheStaggerEnds()
+        {
+            var body = _player.GetComponentInChildren<MechRigAnimator>();
+            Transform chest = body.chest, head = body.head;
+            yield return new WaitForSeconds(0.5f);
+            Quaternion chestAtRest = chest.localRotation, headAtRest = head.localRotation;
+
+            // Thrown into the reaction on the very frame of the hit.
+            Slash();
+            Assert.AreEqual(1f, _knockdown.Reeling, 0.001f);
+            yield return null;
+            Assert.That(Quaternion.Angle(chest.localRotation, chestAtRest), Is.GreaterThan(15f),
+                "The body should reel from the cut at once");
+            Assert.That(Quaternion.Angle(head.localRotation, headAtRest), Is.GreaterThan(10f),
+                "The head should snap with the cut");
+
+            // Still reeling until shortly before the end, then upright again as the stagger ends.
+            yield return new WaitForSeconds(_knockdown.StaggerSeconds * 0.5f);
+            Assert.IsTrue(_knockdown.IsStaggered);
+            Assert.That(Quaternion.Angle(chest.localRotation, chestAtRest), Is.GreaterThan(15f),
+                "The body should hold the reaction through the stagger");
+            yield return Until(() => !_knockdown.IsStaggered, 0.5f, "The stagger never ended");
+            Assert.AreEqual(0f, _knockdown.Reeling);
+            yield return new WaitForSeconds(0.1f);
+            Assert.That(Quaternion.Angle(chest.localRotation, chestAtRest), Is.LessThan(3f),
+                "The body should be upright again once the stagger is over");
+        }
+
+        [UnityTest]
+        public IEnumerator AStaggeredDummy_RocksAwayFromTheHitForAsLongAsTheStagger()
+        {
+            Damageable dummy = GameObject.Find("TargetDummy_Center").GetComponent<Damageable>();
+            var knockdown = dummy.GetComponent<Knockdown>();
+            Quaternion rest = knockdown.tilt.localRotation;
+            dummy.ApplyDamage(new DamageInfo { amount = 1f, direction = Vector3.forward, source = _player, melee = true });
+            Assert.IsTrue(knockdown.IsStaggered);
+            yield return null;
+            Assert.That(Quaternion.Angle(knockdown.tilt.localRotation, rest), Is.GreaterThan(10f),
+                "The dummy should rock away from the cut");
+            yield return Until(() => !knockdown.IsStaggered, 0.5f, "The stagger never ended");
+            yield return null;
+            Assert.That(Quaternion.Angle(knockdown.tilt.localRotation, rest), Is.LessThan(0.01f),
+                "The dummy should stand upright again as soon as the stagger ends");
+        }
+
+        [UnityTest]
         public IEnumerator AStaggeredMech_CannotJump()
         {
             Slash();
             _input.QueueJump();
             _input.JumpHeld = true;
             float ground = _player.transform.position.y;
-            yield return new WaitForSeconds(_knockdown.StaggerSeconds * 0.9f);
-            Assert.That(_player.transform.position.y - ground, Is.LessThan(0.05f), "A staggered mech should not jump");
-            Assert.IsTrue(_controller.IsGrounded);
+            // Watched every frame of the stagger, not only at its end.
+            float highest = ground;
+            float until = Time.time + _knockdown.StaggerSeconds * 0.9f;
+            while (Time.time < until)
+            {
+                highest = Mathf.Max(highest, _player.transform.position.y);
+                yield return null;
+            }
+            Assert.That(highest - ground, Is.LessThan(0.05f), "A staggered mech should not jump");
             _input.JumpHeld = false;
 
             yield return Until(() => !_knockdown.IsStaggered, 0.5f, "The stagger never ended");

@@ -817,9 +817,16 @@ namespace Mech.Tests
                 direction = -_player.forward,
                 point = _player.position + Vector3.up,
             });
-            yield return null;
-            yield return null;
+            // The furthest the chest goes over in the first moments, measured in time rather than frames, so
+            // it does not depend on how fast the game runs.
             Quaternion knocked = animator.chest.localRotation;
+            float until = Time.time + 0.15f;
+            while (Time.time < until)
+            {
+                yield return null;
+                if (Quaternion.Angle(rest, animator.chest.localRotation) > Quaternion.Angle(rest, knocked))
+                    knocked = animator.chest.localRotation;
+            }
             Assert.Greater(Quaternion.Angle(rest, knocked), 6f, "A hit should knock the chest over");
             Assert.Greater((knocked * Vector3.forward).y, (rest * Vector3.forward).y,
                 "A hit from in front should tip the chest back, so it faces up");

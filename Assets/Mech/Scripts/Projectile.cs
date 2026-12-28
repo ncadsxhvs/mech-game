@@ -27,6 +27,8 @@ namespace Mech
         public float shield, shieldSeconds, shieldCap;
         /// <summary>What a hit adds to the knockdown gauge of what it strikes, see <see cref="Topple"/>.</summary>
         public float topple;
+        /// <summary>Its hits jolt the screen of the player who is hit, see <see cref="DamageInfo.jolts"/>.</summary>
+        public bool jolts;
     }
 
     /// <summary>
@@ -144,6 +146,7 @@ namespace Mech
                 knockback = _stats.knockback,
                 boostDrain = _stats.boostDrain,
                 topple = _stats.topple,
+                jolts = _stats.jolts,
                 special = _stats.special,
                 source = _owner,
                 precise = true,
