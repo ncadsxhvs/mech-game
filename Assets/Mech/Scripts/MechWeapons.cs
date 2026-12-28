@@ -605,6 +605,7 @@ namespace Mech
                     shieldSeconds = gun.shieldSeconds,
                     shieldCap = gun.shieldCap,
                     topple = Topple.Of(_self != null ? _self.type : MechType.None, gun),
+                    jolts = MechCombatRules.Current.Jolts(gun.id),
                 }, target);
             }
 

@@ -101,6 +101,10 @@ namespace Mech
         // The hit reaction: degrees the body is knocked over (lean, twist, roll), and how fast that is changing.
         Vector3 _flinch, _flinchSpeed;
         float _frozenUntil;
+        // The stagger: the body is put into its reaction at once on the frame of the hit, and comes out of it
+        // quickly, so the reaction lasts no longer than the stagger.
+        bool _snapToReel;
+        float _reelBlendUntil;
 
         /// <summary>One cut of the combo: the plane the blade travels in and how far it turns in it.</summary>
         readonly struct Cut
@@ -196,12 +200,25 @@ namespace Mech
         {
             if (weapons != null) weapons.ShotFired += OnShotFired;
             if (_health != null) _health.Damaged += OnHit;
+            if (_knockdown != null) _knockdown.Staggered += OnStaggered;
         }
 
         void OnDisable()
         {
             if (weapons != null) weapons.ShotFired -= OnShotFired;
             if (_health != null) _health.Damaged -= OnHit;
+            if (_knockdown != null) _knockdown.Staggered -= OnStaggered;
+        }
+
+        /// <summary>
+        /// The stagger is acted out by its own reaction, which ends with it, so the spring that swings the body
+        /// after other hits stays out of it.
+        /// </summary>
+        void OnStaggered()
+        {
+            _snapToReel = true;
+            _flinch = Vector3.zero;
+            _flinchSpeed = Vector3.zero;
         }
 
         /// <summary>The body is knocked the way the hit travels, harder the better it landed, and springs back.</summary>
@@ -216,10 +233,14 @@ namespace Mech
                 _ => 0.55f,
             };
             float strength = graded * Mathf.Clamp(0.35f + info.amount / 25f, 0.35f, 1.2f) * (info.melee ? 1.25f : 1f);
-            // Lean the way the hit pushes, turn away from it, and tip over sideways with it.
-            var kick = new Vector3(local.z, -local.x * 0.6f, -local.x) * (flinchDegrees * strength);
-            _flinch = Vector3.ClampMagnitude(_flinch + kick, flinchDegrees * 2f);
-            _flinchSpeed = Vector3.zero;
+            // Lean the way the hit pushes, turn away from it, and tip over sideways with it. A melee hit that
+            // staggers is acted out by the stagger instead.
+            if (!(info.melee && _knockdown != null && _knockdown.IsStaggered))
+            {
+                var kick = new Vector3(local.z, -local.x * 0.6f, -local.x) * (flinchDegrees * strength);
+                _flinch = Vector3.ClampMagnitude(_flinch + kick, flinchDegrees * 2f);
+                _flinchSpeed = Vector3.zero;
+            }
 
             // A blade that bites holds what it cut for as long as it holds the mech that swung it.
             if (info.melee && info.source != null)
@@ -254,8 +275,11 @@ namespace Mech
             float dt = Time.deltaTime;
             if (dt <= 0f) return;
 
-            // Hit stop on the side that was hit: the body freezes in the pose the blade found it in, shaking.
-            if (Time.time < _frozenUntil)
+            // Hit stop on the side that was hit: the body freezes in the pose the blade found it in, shaking. A
+            // stagger first throws the body into its reaction, and that is the pose it freezes in.
+            bool snap = _snapToReel;
+            _snapToReel = false;
+            if (Time.time < _frozenUntil && !snap)
             {
                 if (hips != null) hips.localPosition = _hipsRest + Random.insideUnitSphere * biteShake;
                 return;
@@ -451,8 +475,38 @@ namespace Mech
                 crouch = 0f;
             }
 
+            // Staggered: the body reels the way the hit travelled, head snapped with it, arms thrown out and knees
+            // buckling, then straightens up just as the stagger ends.
+            float reel = _knockdown != null ? _knockdown.Reeling : 0f;
+            Vector3 reelLook = Vector3.zero;
+            if (reel > 0f)
+            {
+                Vector3 travel = transform.InverseTransformDirection(_knockdown.StaggerDirection);
+                chestLean += travel.z * 28f * reel;
+                chestTwist -= travel.x * 22f * reel;
+                lean += travel.z * 9f * reel;
+                reelLook = new Vector3(travel.z * 22f, -travel.x * 18f, 0f) * reel;
+                armLPitch += 18f * reel;
+                armLRoll -= 42f * reel;
+                elbowLBend -= 35f * reel;
+                if (!sword)
+                {
+                    armRPitch += 18f * reel;
+                    armRRoll += 42f * reel;
+                    elbowRBend -= 35f * reel;
+                }
+                legLPitch -= 14f * reel;
+                legRPitch -= 14f * reel;
+                kneeLBend += 28f * reel;
+                kneeRBend += 28f * reel;
+                crouch += 0.14f * reel;
+                _reelBlendUntil = Time.time + 0.08f;
+            }
+
             // The hit reaction rides on top of whatever the body is doing.
             float reacting = Mathf.Clamp01(_flinch.magnitude / 4f);
+            // Into the stagger at once, and out of it as quickly.
+            if (Time.time < _reelBlendUntil) reacting = 1f;
             chestLean += _flinch.x;
             chestTwist += _flinch.y;
             lean += _flinch.x * 0.3f;
@@ -460,7 +514,7 @@ namespace Mech
             if (!sword) armRRoll += Mathf.Abs(_flinch.z) * 0.6f + Mathf.Abs(_flinch.x) * 0.4f;
 
             // A cut is too quick for the easy way the body settles into its other poses, and so is a hit.
-            float quick = Mathf.Lerp(blend, 1f - Mathf.Exp(-45f * dt), Mathf.Max(_sword, reacting));
+            float quick = snap ? 1f : Mathf.Lerp(blend, 1f - Mathf.Exp(-45f * dt), Mathf.Max(_sword, reacting));
 
             if (whirling && sword && rig != null) rig.localRotation = Quaternion.Euler(0f, _whirl, 0f);
             else Turn(rig, new Vector3(lean, 0f, 0f), quick);
@@ -477,7 +531,7 @@ namespace Mech
             Turn(chest, new Vector3(chestLean, chestTwist, _flinch.z), quick);
             // The eyes stay on the target while the chest turns under them. A hit snaps the head with the chest.
             Vector3 look = HeadLook() - new Vector3(chestLean, chestTwist + hipsTwist, 0f) * _sword
-                           + new Vector3(_flinch.x * 0.5f, _flinch.y * 0.4f, 0f);
+                           + new Vector3(_flinch.x * 0.5f, _flinch.y * 0.4f, 0f) + reelLook;
             look.y = Mathf.Clamp(look.y, -75f, 75f);
             Turn(head, look, quick);
 
@@ -488,6 +542,8 @@ namespace Mech
                 hips.localPosition = _hipsRest + Vector3.down * (bob + _dip + _crouch);
                 // The blade is stuck in what it cut: the body that swung it shakes with the blow.
                 if (weapons != null && weapons.InHitStop) hips.localPosition += Random.insideUnitSphere * biteShake;
+                // Staggered, the body judders with the blow.
+                if (reel > 0f) hips.localPosition += Random.insideUnitSphere * (biteShake * 1.5f * reel);
             }
 
             // The body is where it will be this frame, so the arm can be put to the sword. After a cut the arm

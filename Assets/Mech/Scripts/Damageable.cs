@@ -32,6 +32,11 @@ namespace Mech
         /// even while a stagger holds it where it stands.
         /// </summary>
         public bool hauls;
+        /// <summary>
+        /// The hit jolts the screen of the player whose mech it strikes, as a sniper round or a bazooka shell
+        /// does. Which weapons do is set in <see cref="MechCombatRules.joltWeapons"/>.
+        /// </summary>
+        public bool jolts;
         /// <summary>Thruster gauge taken from a mech that is hit, on top of the damage.</summary>
         public float boostDrain;
         /// <summary>Dealt by a special move. Does not fill the attacker's SP gauge.</summary>

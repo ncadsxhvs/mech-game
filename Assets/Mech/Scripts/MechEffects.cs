@@ -120,6 +120,14 @@ namespace Mech
             if (_view == null && Camera.main != null) _view = Camera.main.GetComponent<MechCamera>();
             if (_view != null && _view.target != null && _view.target.IsChildOf(victim.transform))
             {
+                // A sniper round or a bazooka shell jolts the screen hard, for a set moment, instead.
+                if (info.jolts && info.amount + info.absorbed > 0f)
+                {
+                    MechCombatRules rules = MechCombatRules.Current;
+                    _view.Jolt(rules.joltAmplitude, rules.joltSeconds);
+                    return;
+                }
+
                 float shake = info.grade switch
                 {
                     DamageGrade.Heavy => hitShake.y,

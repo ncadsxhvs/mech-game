@@ -27,6 +27,9 @@ namespace Mech
         public float riseSeconds = 0.25f;
         [Tooltip("How far the visual is raised when lying flat so it rests on the ground instead of sinking in.")]
         public float lieHeight = 0.3f;
+        [Tooltip("Degrees a unit without an animated body, such as a practice dummy, rocks away from a melee " +
+                 "hit while it is staggered.")]
+        public float staggerRockDegrees = 14f;
 
         static MechCombatRules Rules => MechCombatRules.Current;
         /// <summary>What the knockdown gauge has to reach for the unit to fall.</summary>
@@ -50,6 +53,24 @@ namespace Mech
         public int TimesKnockedDown { get; private set; }
         /// <summary>Held by a melee hit: it can neither move nor attack until this runs out.</summary>
         public bool IsStaggered => !IsDown && Time.time < _staggeredUntil;
+        /// <summary>The way the hit that staggered the unit travelled, flat, in world space.</summary>
+        public Vector3 StaggerDirection { get; private set; }
+        /// <summary>
+        /// How hard the unit reels from the stagger: 1 from the hit until shortly before the stagger ends, then
+        /// down to 0 just as it does, so the reaction lasts exactly as long as the stagger.
+        /// </summary>
+        public float Reeling
+        {
+            get
+            {
+                if (!IsStaggered) return 0f;
+                float ease = Mathf.Min(StaggerEaseSeconds, StaggerSeconds * 0.5f);
+                return ease > 0f ? Mathf.Clamp01((_staggeredUntil - Time.time) / ease) : 1f;
+            }
+        }
+
+        /// <summary>The last part of the stagger in which the body comes back out of its reaction.</summary>
+        const float StaggerEaseSeconds = 0.06f;
 
         public event Action KnockedDown;
         /// <summary>A melee hit staggered the unit.</summary>
@@ -66,6 +87,9 @@ namespace Mech
         float _staggeredUntil;
         Renderer[] _renderers;
         bool _hidden;
+        // A unit with an animated body acts out the stagger itself; anything else is rocked here.
+        bool _rocks;
+        bool _rocking;
 
         void Awake()
         {
@@ -74,6 +98,7 @@ namespace Mech
             _renderers = tilt.GetComponentsInChildren<Renderer>(true);
             _restPosition = tilt.localPosition;
             _restRotation = tilt.localRotation;
+            _rocks = GetComponentInChildren<MechRigAnimator>(true) == null;
         }
 
         void OnEnable()
@@ -99,6 +124,7 @@ namespace Mech
                 Show(!IsCovered || flickerInterval <= 0f ||
                      Mathf.FloorToInt((_coveredUntil - Time.time) / flickerInterval) % 2 == 0);
                 if (Toppled > 0f && Time.time > _lastHitAt + Rules.toppleMemorySeconds) Toppled = 0f;
+                Rock();
                 return;
             }
 
@@ -136,7 +162,7 @@ namespace Mech
                 }
             }
 
-            if (info.melee) Stagger();
+            if (info.melee) Stagger(info.direction);
         }
 
         /// <summary>
@@ -144,11 +170,12 @@ namespace Mech
         /// or attack. Another hit starts the time again rather than adding to it. Its special move and its
         /// special item are not held back.
         /// </summary>
-        void Stagger()
+        void Stagger(Vector3 direction)
         {
             float seconds = StaggerSeconds;
             if (seconds <= 0f) return;
             _staggeredUntil = Time.time + seconds;
+            StaggerDirection = Flat(direction);
             if (controller != null) controller.Pin(seconds);
             if (weapons != null) weapons.Interrupt(seconds);
             Staggered?.Invoke();
@@ -195,6 +222,33 @@ namespace Mech
         }
 
         /// <summary>0 is upright, 1 is flat on the ground.</summary>
+        /// <summary>Tips a unit without an animated body away from the hit while it is staggered.</summary>
+        void Rock()
+        {
+            if (!_rocks || tilt == null) return;
+            float reeling = Reeling;
+            if (reeling <= 0f)
+            {
+                if (!_rocking) return;
+                _rocking = false;
+                tilt.localRotation = _restRotation;
+                return;
+            }
+
+            _rocking = true;
+            Transform frame = tilt.parent != null ? tilt.parent : transform;
+            Vector3 axis = Vector3.Cross(Vector3.up, frame.InverseTransformDirection(StaggerDirection));
+            if (axis.sqrMagnitude < 0.0001f) return;
+            tilt.localRotation = Quaternion.AngleAxis(staggerRockDegrees * reeling, axis.normalized) * _restRotation;
+        }
+
+        /// <summary>A direction laid flat, or backward from the unit when it has none.</summary>
+        Vector3 Flat(Vector3 direction)
+        {
+            direction.y = 0f;
+            return direction.sqrMagnitude > 0.0001f ? direction.normalized : -transform.forward;
+        }
+
         void Pose(float amount)
         {
             Fallen = amount;

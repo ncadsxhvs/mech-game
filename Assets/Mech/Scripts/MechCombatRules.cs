@@ -4,10 +4,10 @@ namespace Mech
 {
     /// <summary>
     /// Every number that decides what a hit does, in one file to tune: damage grades, type matchups, the
-    /// knockdown gauge, time down and the stagger.
+    /// knockdown gauge, time down, the stagger and the hit jolt.
     /// The game reads them from the asset at Assets/Mech/Resources/MechCombatRules.asset; edit it in the
     /// Inspector, even while the game runs in the editor.
-    /// 所有判定参数集中在这一个配置文件里:伤害判定、类型克制、倒地值、倒地时间和硬直。
+    /// 所有判定参数集中在这一个配置文件里:伤害判定、类型克制、倒地值、倒地时间、硬直和重击震屏。
     /// 在 Inspector 里修改 Assets/Mech/Resources/MechCombatRules.asset 即可,编辑器里运行游戏时改也立刻生效。
     /// </summary>
     [CreateAssetMenu(menuName = "Mech/Combat Rules", fileName = "MechCombatRules")]
@@ -62,6 +62,22 @@ namespace Mech
                  "只能用道具和必杀技。How long each melee hit holds a mech. It does not add up: another hit starts " +
                  "the time again. Held, it cannot move, jump or attack; only the item and the special move work.")]
         public float staggerSeconds = 0.2f;
+
+        [Header("重击震屏 Hit jolt")]
+        [Tooltip("被这些武器打中时,被打中的玩家屏幕震动一下。填武器 ID。" +
+                 "Weapons whose hits jolt the screen of the player who is hit, by weapon ID.")]
+        public string[] joltWeapons = { "gun.sniper", "gun.bazooka" };
+        [Tooltip("震屏持续多少秒,期间其他震动不叠加。How long the jolt lasts; no other shake starts while it plays.")]
+        public float joltSeconds = 0.1f;
+        [Tooltip("震屏的幅度,单位是米。How far the view jumps, in metres.")]
+        public float joltAmplitude = 0.4f;
+
+        /// <summary>Whether hits by this weapon jolt the screen of the player who is hit.</summary>
+        public bool Jolts(string weaponId)
+        {
+            if (string.IsNullOrEmpty(weaponId) || joltWeapons == null) return false;
+            return System.Array.IndexOf(joltWeapons, weaponId) >= 0;
+        }
 
         static MechCombatRules s_current;
 

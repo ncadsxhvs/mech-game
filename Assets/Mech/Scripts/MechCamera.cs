@@ -48,6 +48,8 @@ namespace Mech
         float _shakeAmplitude;
         float _shakeDuration;
         float _shakeTimeLeft;
+        float _joltAmplitude;
+        float _joltTimeLeft;
 
         static readonly RaycastHit[] s_Hits = new RaycastHit[16];
 
@@ -132,6 +134,12 @@ namespace Mech
                 position += rotation * (Vector3)(Random.insideUnitCircle * strength);
                 _shakeTimeLeft -= dt;
             }
+            if (_joltTimeLeft > 0f)
+            {
+                // A jolt hits at full strength the whole time and then stops dead, so it reads as one blow.
+                position += rotation * (Vector3)(Random.insideUnitCircle.normalized * _joltAmplitude);
+                _joltTimeLeft -= dt;
+            }
 
             transform.SetPositionAndRotation(position, rotation);
 
@@ -163,9 +171,27 @@ namespace Mech
         /// <summary>How many times its usual size the mech is: an evolved mech is seen from further back.</summary>
         float Scale => target != null ? Mathf.Max(0.01f, target.lossyScale.y) : 1f;
 
-        public void Shake(float amplitude, float duration)
+        /// <summary>Whether an ordinary shake is playing, see <see cref="Shake"/>.</summary>
+        public bool IsShaking => _shakeTimeLeft > 0f;
+
+        /// <summary>Whether a jolt is playing, see <see cref="Jolt"/>.</summary>
+        public bool IsJolting => _joltTimeLeft > 0f;
+
+        /// <summary>
+        /// Jolts the view hard for a moment, as a heavy round striking the mech does. While it plays no other shake
+        /// starts, and one already going stops, so the screen shakes for exactly this long.
+        /// </summary>
+        public void Jolt(float amplitude, float duration)
         {
             if (duration <= 0f) return;
+            _joltAmplitude = amplitude;
+            _joltTimeLeft = duration;
+            _shakeTimeLeft = 0f;
+        }
+
+        public void Shake(float amplitude, float duration)
+        {
+            if (duration <= 0f || IsJolting) return;
             _shakeAmplitude = amplitude;
             _shakeDuration = duration;
             _shakeTimeLeft = duration;
