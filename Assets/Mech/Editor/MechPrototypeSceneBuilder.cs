@@ -141,6 +141,10 @@ namespace Mech.EditorTools
                     BuildExplosionPrefab("ExplosionBazooka", materials, 3.6f, 1.3f, 18, 0.7f, Sound("Explosion_Big"))),
                 jammer = BuildProjectilePrefab("JamShot", materials.jamShot,
                     BuildImpactPrefab("JamImpact", materials.jamShot, sound: Sound("Hit_Shot"), volume: 0.45f)),
+                // Nothing blooms in this scene, so the beam is pale blue light added over what is behind it.
+                beamRay = Materials.Create("BeamRay", UnlitShader, new Color(0.6f, 0.88f, 1f, 1f), Materials.MakeAdditive),
+                beamImpact = BuildImpactPrefab("BeamImpact", Materials.Create("BeamBurst", UnlitShader,
+                    new Color(0.5f, 0.85f, 1f, 0.9f), Materials.MakeAdditive), 0.3f, 1.6f, 0.22f, Sound("Hit_Shot"), 0.6f),
                 // Special moves: a flash on the mech as one starts, and the bang of Ironclad's landing.
                 specialFlash = BuildImpactPrefab("SpFlash", materials.spFlash, 1f, 3.4f, 0.22f, Sound("Special"), 0.9f),
                 slamBlast = BuildImpactPrefab("SlamBlast", materials.spFlash, 1.5f, 7f, 0.3f, Sound("Explosion_Big"), 1f),
@@ -481,10 +485,35 @@ namespace Mech.EditorTools
         sealed class HeavyShots
         {
             public Projectile sniper, rocket, jammer;
+            /// <summary>The beam cannon: what its ray looks like, and where it ends.</summary>
+            public Material beamRay;
+            public GameObject beamImpact;
             public GameObject specialFlash, slamBlast;
             public FlashGrenade flashGrenade;
             public GameObject repairBurst;
             public Material camouflage;
+        }
+
+        /// <summary>
+        /// The beam cannon's ray: a straight line from the muzzle to where the shot ended, lit for a moment as it
+        /// fires. It hangs under the muzzle, which never goes out, and is placed in the world each frame.
+        /// </summary>
+        static LineRenderer BuildBeamRay(Transform muzzle, Material material)
+        {
+            var ray = new GameObject("BeamRay");
+            ray.transform.SetParent(muzzle, false);
+            var line = ray.AddComponent<LineRenderer>();
+            line.sharedMaterial = material;
+            line.useWorldSpace = true;
+            line.positionCount = 2;
+            // Widest at the muzzle, where it leaves, and a little wider again where it lands.
+            line.widthCurve = new AnimationCurve(new Keyframe(0f, 0.24f), new Keyframe(0.1f, 0.13f),
+                new Keyframe(0.9f, 0.12f), new Keyframe(1f, 0.26f));
+            line.numCapVertices = 4;
+            line.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            line.receiveShadows = false;
+            ray.SetActive(false);
+            return line;
         }
 
         /// <summary>A long thin bolt that leaves a streak across the map.</summary>
@@ -648,6 +677,9 @@ namespace Mech.EditorTools
                 Skin("skin.navy", "Deep Sea", "Navy armor with silver trim and yellow details. A swept back fin.",
                     "Navy", new Color(0.12f, 0.19f, 0.42f), new Color(0.78f, 0.8f, 0.84f),
                     new Color(1f, 0.85f, 0.25f), new Color(3f, 2.3f, 0.6f), MechSkin.Crest.Fin),
+                Skin("skin.violet", "Violet", "Purple armor with silver trim and pink details. Twin horns.",
+                    "Violet", new Color(0.42f, 0.2f, 0.66f), new Color(0.8f, 0.8f, 0.86f),
+                    new Color(1f, 0.4f, 0.75f), new Color(0.6f, 1.6f, 3f), MechSkin.Crest.Horns),
             };
         }
 
@@ -1002,6 +1034,36 @@ namespace Mech.EditorTools
                 splashRadius = SplashRadius,
                 recoilShake = 0.4f,
             };
+            // The beam cannon trades the sniper's blast for certainty: it fires on the click and hits in the same
+            // frame, so there is nothing to dodge. Its three shots come back one at a time, one every three
+            // seconds, whatever weapon is in the hand.
+            var beamCannon = new WeaponSlot
+            {
+                id = "gun.beam",
+                description = "A beam that hits the moment it fires: no shot in the air to dodge. " +
+                              "One shot comes back every 3 seconds.",
+                name = "Beam cannon",
+                kind = WeaponKind.Gun,
+                color = new Color(0.45f, 0.75f, 1f),
+                carried = weaponHand.Find("BeamGun").gameObject,
+                muzzleTip = MechRigBuilder.MuzzleTip(weaponHand.Find("BeamGun"), rig),
+                fireSound = Sound("Shot_Beam"),
+                automatic = false,
+                fireInterval = 0.5f,
+                magazineSize = 3,
+                reloadTime = 3f,
+                ammoRegenSeconds = 3f,
+                shotDamage = 36f,
+                shotKnockback = 7f,
+                shotRange = 150f,
+                shotHomingTurnRate = 0f,
+                hitscan = true,
+                hitscanRadius = 0.3f,
+                recoilShake = 0.3f,
+                ray = BuildBeamRay(muzzle, heavy.beamRay),
+                rayImpact = heavy.beamImpact,
+            };
+
             // The support type's gun does little damage. What it does is empty the thrusters of the mech it
             // hits, which leaves a melee mech unable to dash in.
             var jammer = new WeaponSlot
@@ -1240,7 +1302,7 @@ namespace Mech.EditorTools
             kit.startingType = StartingType;
             // Everything a pilot can put in a slot in the lobby, whatever the mech's type.
             // The characters' own weapons come last. Each is only offered to its own character.
-            kit.arsenal = new[] { Rifle(8f), longSword, shortSword, sniper, bazooka, jammer, chainBlade }
+            kit.arsenal = new[] { Rifle(8f), longSword, shortSword, sniper, bazooka, jammer, chainBlade, beamCannon }
                 .Concat(BuildSignatureWeapons(weaponHand, rig.handR)).ToArray();
             // Every weapon gets a picture of its own model, wherever it is listed.
             MechIconBuilder.WeaponIcons(kit.arsenal);

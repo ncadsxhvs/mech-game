@@ -215,15 +215,17 @@ namespace Mech.EditorTools
                 typeName.textWrappingMode = TextWrappingModes.NoWrap;
             }
 
-            // Skin: one button per paint job, underlined in its armour colour.
+            // Skin: one button per paint job, underlined in its armour colour, in a row as wide as the weapon rows.
             Section("SkinLabel", "SKIN", -386f);
             MechSkinEntry[] skins = lobby.skinner.skins;
             lobby.skinButtons = new Button[skins.Length];
+            const float SkinRow = 648f, SkinGap = 12f;
+            float skinWidth = (SkinRow - SkinGap * (skins.Length - 1)) / skins.Length;
             for (int i = 0; i < skins.Length; i++)
             {
                 lobby.skinButtons[i] = Choice($"Skin_{skins[i].name}", hangar, topLeft,
-                    new Vector2(156.5f + i * 165f, -434f), new Vector2(153f, 52f), skins[i].name.ToUpperInvariant(),
-                    19f, skins[i].swatch, lobby.idleColor);
+                    new Vector2(80f + skinWidth * 0.5f + i * (skinWidth + SkinGap), -434f), new Vector2(skinWidth, 52f),
+                    skins[i].name.ToUpperInvariant(), 17f, skins[i].swatch, lobby.idleColor);
             }
 
             // Weapons: one row per slot, with its number key, arrows to change the weapon and a name plate.
@@ -385,35 +387,33 @@ namespace Mech.EditorTools
             var teamRed = new Color(1f, 0.4f, 0.35f);
             Panel("TeamsBacking", teams, topLeft, new Vector2(400f, -510f), new Vector2(720f, 720f), backing);
 
-            void TeamHeading(string name, string text, float y)
+            TMP_Text TeamHeading(string name, string text, float y)
             {
                 TMP_Text label = Label(name, teams, topLeft, new Vector2(380f, y), new Vector2(600f, 28f), text, 20f,
                     TextAlignmentOptions.Left);
                 label.fontStyle = FontStyles.Bold;
                 label.color = muted;
+                return label;
             }
 
             Button Seat(string name, float y, Color strip) => Choice(name, teams, topLeft, new Vector2(404f, y),
                 new Vector2(648f, 56f), "EMPTY  -  CLICK TO ADD A BOT", 22f, strip, lobby.idleColor);
 
-            TeamHeading("BlueLabel", "BLUE TEAM  -  YOUR SIDE", -178f);
-            // The pilot's seat looks like a taken seat, and cannot be clicked.
-            Image pilot = Panel("BlueSeat1", teams, topLeft, new Vector2(404f, -230f), new Vector2(648f, 56f),
-                lobby.selectedColor);
-            lobby.pilotSeat = Label("Label", pilot.transform, new Vector2(0.5f, 0.5f), new Vector2(0f, 2f),
-                new Vector2(636f, 48f), "YOU", 22f, TextAlignmentOptions.Center);
-            lobby.pilotSeat.fontStyle = FontStyles.Bold;
-            lobby.pilotSeat.color = lobby.selectedTextColor;
-            lobby.pilotSeat.textWrappingMode = TextWrappingModes.NoWrap;
-            Panel("Colour", pilot.transform, new Vector2(0.5f, 0f), new Vector2(0f, 4f), new Vector2(632f, 4f), teamBlue);
-            lobby.blueSeats = new Button[MechTeams.SeatsPerTeam - 1];
-            for (int i = 0; i < lobby.blueSeats.Length; i++)
-                lobby.blueSeats[i] = Seat($"BlueSeat{i + 2}", -294f - i * 64f, teamBlue);
-
-            TeamHeading("RedLabel", "RED TEAM  -  THE ENEMY", -424f);
-            lobby.redSeats = new Button[MechTeams.SeatsPerTeam];
-            for (int i = 0; i < lobby.redSeats.Length; i++)
-                lobby.redSeats[i] = Seat($"RedSeat{i + 1}", -476f - i * 64f, teamRed);
+            // Five seats a side, as a raid has. The lobby shows the ones the map uses and lays them out; the
+            // pilot sits in the first blue one when alone, and it cannot be clicked.
+            lobby.blueHeading = TeamHeading("BlueLabel", "BLUE TEAM  -  YOUR SIDE", -178f);
+            lobby.redHeading = TeamHeading("RedLabel", "RED TEAM  -  THE ENEMY", -424f);
+            lobby.seats = new Button[MechRoom.SeatCount];
+            for (int seat = 0; seat < MechRoom.SeatCount; seat++)
+            {
+                int team = MechRoom.TeamOf(seat), slot = MechRoom.SlotOf(seat);
+                lobby.seats[seat] = Seat($"{(team == 0 ? "Blue" : "Red")}Seat{slot + 1}",
+                    (team == 0 ? -230f : -476f) - slot * 64f, team == 0 ? teamBlue : teamRed);
+                // A seat that cannot be clicked keeps its colours: the pilot's own, or a raid's bots.
+                ColorBlock colors = lobby.seats[seat].colors;
+                colors.disabledColor = Color.white;
+                lobby.seats[seat].colors = colors;
+            }
 
             // Where the fight is: one button per map.
             TeamHeading("MapLabel", "MAP", -670f);
@@ -459,7 +459,7 @@ namespace Mech.EditorTools
             Label("BackHint", teams, topLeft, new Vector2(426f, -922f), new Vector2(200f, 26f),
                 "or press Esc", 18f, TextAlignmentOptions.Left).color = muted;
 
-            BuildOnline(lobby, Page("Online"), backing, muted, teamBlue, teamRed, gold);
+            BuildOnline(lobby, teams, backing, muted, gold);
             // Last, so the question and the drawing cover everything else.
             lobby.fortuneTeller = BuildFortune(lobby, Page("Fortune"), backing, muted, gold);
 
@@ -470,137 +470,82 @@ namespace Mech.EditorTools
         }
 
         /// <summary>
-        /// The online page. On the left, out of a room: the pilot's name, making a room and joining one by its
-        /// code. In a room: its code and the two teams of three seats, with the host's choices under them. On
-        /// the right, under the details, the map and the length; and the launch where the other pages go
-        /// forward.
+        /// The teams page's way online, above the mech, between the page's title and the details: out of a
+        /// room the pilot's name, making a room and joining one by its code; in a room its code, the move to the
+        /// other team and the way out.
         /// </summary>
-        static void BuildOnline(MechLobby lobby, Transform page, Color backing, Color muted, Color teamBlue, Color teamRed,
-            Color gold)
+        static void BuildOnline(MechLobby lobby, Transform teams, Color backing, Color muted, Color gold)
         {
             var topLeft = new Vector2(0f, 1f);
-            var topRight = new Vector2(1f, 1f);
-            var bottomRight = new Vector2(1f, 0f);
-            var online = page.gameObject.AddComponent<MechOnlinePage>();
+            var bar = new GameObject("Online", typeof(RectTransform));
+            bar.transform.SetParent(teams, false);
+            var rect = (RectTransform)bar.transform;
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = Vector2.one;
+            rect.offsetMin = rect.offsetMax = Vector2.zero;
+            var online = bar.AddComponent<MechOnlineBar>();
             lobby.online = online;
             online.lobby = lobby;
-            online.teamA = teamBlue;
-            online.teamB = teamRed;
 
-            Panel("OnlineBacking", page, topLeft, new Vector2(400f, -510f), new Vector2(720f, 720f), backing);
+            // Between the page's title and the details panel, over the mech's head.
+            const float Left = 780f, Width = 620f;
+            Panel("OnlineBacking", bar.transform, topLeft, new Vector2(Left + Width * 0.5f, -86f),
+                new Vector2(Width + 40f, 132f), backing);
 
-            void Heading(Transform parent, string name, string text, float y, Color colour)
+            void Heading(Transform parent, string name, string text)
             {
-                TMP_Text label = Label(name, parent, topLeft, new Vector2(380f, y), new Vector2(600f, 28f), text, 20f,
-                    TextAlignmentOptions.Left);
-                label.fontStyle = FontStyles.Bold;
-                label.color = colour;
-            }
-
-            Button Wide(Transform parent, string name, float y, string text, Color strip) => Choice(name, parent, topLeft,
-                new Vector2(404f, y), new Vector2(648f, 56f), text, 22f, strip, lobby.idleColor);
-
-            // ---- Out of a room ----
-            var outside = Fill("Outside", page);
-            online.outside = outside.gameObject;
-            Heading(outside, "NameLabel", "PILOT NAME", -178f, muted);
-            online.nameField = Field("Name", outside, topLeft, new Vector2(404f, -230f), new Vector2(648f, 56f),
-                "Your name", MechNet.MaxNameLength, lobby.idleColor);
-            Heading(outside, "CreateLabel", "MAKE A ROOM", -310f, muted);
-            online.createButton = Wide(outside, "Create", -362f, "CREATE ROOM", gold);
-            Heading(outside, "JoinLabel", "JOIN A ROOM", -442f, muted);
-            online.codeField = Field("Code", outside, topLeft, new Vector2(290f, -494f), new Vector2(420f, 56f),
-                "Room code", 12, lobby.idleColor);
-            online.joinButton = Choice("Join", outside, topLeft, new Vector2(620f, -494f), new Vector2(216f, 56f),
-                "JOIN", 22f, Color.clear, lobby.idleColor);
-            online.status = Label("Status", outside, topLeft, new Vector2(404f, -640f), new Vector2(648f, 150f), "",
-                20f, TextAlignmentOptions.TopLeft);
-            online.status.color = muted;
-
-            // ---- In a room ----
-            var inside = Fill("Inside", page);
-            online.inside = inside.gameObject;
-            Heading(inside, "CodeLabel", "ROOM CODE", -178f, muted);
-            online.code = Label("Code", inside, topLeft, new Vector2(404f, -226f), new Vector2(648f, 56f), "LOCAL", 44f,
-                TextAlignmentOptions.Left);
-            online.code.fontStyle = FontStyles.Bold;
-            online.code.characterSpacing = 12f;
-            online.codeHint = Label("CodeHint", inside, topLeft, new Vector2(404f, -270f), new Vector2(648f, 26f),
-                "Send this code to your friends.", 18f, TextAlignmentOptions.Left);
-            online.codeHint.color = muted;
-
-            online.seats = new Button[MechRoom.SeatCount];
-            Heading(inside, "TeamALabel", "TEAM A", -316f, teamBlue);
-            Heading(inside, "TeamBLabel", "TEAM B", -548f, teamRed);
-            for (int seat = 0; seat < MechRoom.SeatCount; seat++)
-            {
-                int team = MechRoom.TeamOf(seat), slot = MechRoom.SlotOf(seat);
-                float y = (team == 0 ? -366f : -598f) - slot * 62f;
-                online.seats[seat] = Choice($"Seat{seat + 1}", inside, topLeft, new Vector2(404f, y), new Vector2(648f, 52f),
-                    "OPEN", 20f, team == 0 ? teamBlue : teamRed, lobby.idleColor);
-            }
-
-            online.sizeButtons = new Button[MechRoom.SeatsPerTeam];
-            float width = (648f - 3f * 12f) / 4f;
-            for (int i = 0; i < online.sizeButtons.Length; i++)
-            {
-                online.sizeButtons[i] = Choice($"Size{i + 1}", inside, topLeft,
-                    new Vector2(80f + width * 0.5f + i * (width + 12f), -810f), new Vector2(width, 52f),
-                    $"{i + 1}  VS  {i + 1}", 20f, Color.clear, lobby.idleColor);
-            }
-
-            online.botsButton = Choice("Bots", inside, topLeft, new Vector2(80f + width * 3.5f + 36f, -810f),
-                new Vector2(width, 52f), "BOTS  -  ON", 20f, Color.clear, lobby.idleColor);
-
-            // The map and the length, on the right under the details.
-            void RightHeading(string name, string text, float y)
-            {
-                TMP_Text label = Label(name, inside, topRight, new Vector2(-260f, y), new Vector2(440f, 28f), text, 20f,
-                    TextAlignmentOptions.Left);
+                TMP_Text label = Label(name, parent, topLeft, new Vector2(Left + Width * 0.5f, -40f),
+                    new Vector2(Width, 28f), text, 20f, TextAlignmentOptions.Left);
                 label.fontStyle = FontStyles.Bold;
                 label.color = muted;
             }
 
-            RightHeading("MapLabel", "MAP", -580f);
-            online.mapButtons = new Button[MechMaps.Online.Length];
-            float mapWidth = (440f - (MechMaps.Online.Length - 1) * 12f) / MechMaps.Online.Length;
-            for (int i = 0; i < MechMaps.Online.Length; i++)
+            // A row of boxes and buttons from the left, each the given width, 12 apart.
+            float x = Left;
+            Vector2 Next(float width)
             {
-                online.mapButtons[i] = Choice($"Map_{MechMaps.Online[i].name}", inside, topRight,
-                    new Vector2(-480f + mapWidth * 0.5f + i * (mapWidth + 12f), -628f), new Vector2(mapWidth, 52f),
-                    MechMaps.Online[i].name.ToUpperInvariant(), 20f, Color.clear, lobby.idleColor);
+                var centre = new Vector2(x + width * 0.5f, -90f);
+                x += width + 12f;
+                return centre;
             }
 
-            RightHeading("LengthLabel", "MATCH", -690f);
-            online.lengthButtons = new Button[MechMatchLengths.All.Length];
-            float lengthWidth = (440f - (MechMatchLengths.All.Length - 1) * 12f) / MechMatchLengths.All.Length;
-            for (int i = 0; i < MechMatchLengths.All.Length; i++)
-            {
-                MechMatchLength length = MechMatchLengths.All[i];
-                online.lengthButtons[i] = Choice($"Length_{length.name}", inside, topRight,
-                    new Vector2(-480f + lengthWidth * 0.5f + i * (lengthWidth + 12f), -738f), new Vector2(lengthWidth, 52f),
-                    $"{length.name.ToUpperInvariant()}  -  {length.scoreLimit}", 16f, Color.clear, lobby.idleColor);
-                // The narrow buttons share one size of text, not each the largest that fits.
-                TMP_Text label = online.lengthButtons[i].GetComponentInChildren<TMP_Text>();
-                label.enableAutoSizing = false;
-                label.fontSize = 15f;
-                label.characterSpacing = 0f;
-            }
+            // ---- Out of a room ----
+            var outside = Fill("Outside", bar.transform);
+            online.outside = outside.gameObject;
+            Heading(outside, "Heading", "PLAY WITH FRIENDS");
+            online.nameField = Field("Name", outside, topLeft, Next(180f), new Vector2(180f, 52f), "Your name",
+                MechNet.MaxNameLength, lobby.idleColor);
+            online.createButton = Choice("Create", outside, topLeft, Next(170f), new Vector2(170f, 52f), "MAKE ROOM",
+                20f, Color.clear, gold);
+            online.createButton.GetComponentInChildren<TMP_Text>().color = Color.black;
+            online.codeField = Field("Code", outside, topLeft, Next(150f), new Vector2(150f, 52f), "Room code", 12,
+                lobby.idleColor);
+            online.joinButton = Choice("Join", outside, topLeft, Next(84f), new Vector2(84f, 52f), "JOIN", 20f,
+                Color.clear, lobby.idleColor);
 
-            online.mechButton = Choice("ChangeMech", inside, topLeft, new Vector2(466f, -922f), new Vector2(280f, 52f),
-                "CHANGE MECH", 22f, Color.clear, lobby.idleColor);
+            // ---- In a room ----
+            var inside = Fill("Inside", bar.transform);
+            online.inside = inside.gameObject;
+            Heading(inside, "Heading", "ROOM CODE");
+            online.code = Label("Code", inside, topLeft, new Vector2(Left + 140f, -90f), new Vector2(280f, 52f), "LOCAL",
+                38f, TextAlignmentOptions.Left);
+            online.code.fontStyle = FontStyles.Bold;
+            online.code.characterSpacing = 10f;
+            online.code.textWrappingMode = TextWrappingModes.NoWrap;
+            online.switchButton = Choice("SwitchSide", inside, topLeft, new Vector2(Left + Width - 170f - 12f - 85f, -90f),
+                new Vector2(170f, 52f), "SWITCH SIDE", 20f, Color.clear, lobby.idleColor);
+            online.leaveButton = Choice("Leave", inside, topLeft, new Vector2(Left + Width - 85f, -90f),
+                new Vector2(170f, 52f), "LEAVE ROOM", 20f, Color.clear, lobby.idleColor);
 
             // ---- Both ----
-            online.launchButton = Choice("Launch", page, bottomRight, new Vector2(-260f, 120f), new Vector2(440f, 96f),
-                "LAUNCH", 44f, Color.clear, gold);
-            online.launchButton.GetComponentInChildren<TMP_Text>().color = Color.black;
-            ColorBlock colors = online.launchButton.colors;
-            colors.disabledColor = new Color(0.45f, 0.45f, 0.45f, 0.6f);
-            online.launchButton.colors = colors;
-            online.backButton = Choice("Back", page, topLeft, new Vector2(196f, -922f), new Vector2(232f, 52f),
-                "<  MAIN MENU", 22f, Color.clear, lobby.idleColor);
-
-            page.gameObject.SetActive(false);
+            online.status = Label("Status", bar.transform, topLeft, new Vector2(Left + Width * 0.5f, -134f),
+                new Vector2(Width, 24f), string.Empty, 17f, TextAlignmentOptions.Left);
+            online.status.color = muted;
+            online.status.textWrappingMode = TextWrappingModes.NoWrap;
+            online.status.enableAutoSizing = true;
+            online.status.fontSizeMin = 12f;
+            online.status.fontSizeMax = 17f;
+            inside.gameObject.SetActive(false);
         }
 
         const string FortuneFolder = "Assets/Mech/Textures/Fortune";

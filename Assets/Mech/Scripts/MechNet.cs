@@ -23,7 +23,7 @@ namespace Mech
     public sealed class MechNet : MonoBehaviour
     {
         /// <summary>Games of another version are turned away, since they would not agree on anything.</summary>
-        public static string Protocol => "aimless-mech-net-1/" + Application.version;
+        public static string Protocol => "aimless-mech-net-2/" + Application.version;
 
         public const string NameKey = "mech.pilotName";
         public const int MaxNameLength = 16;
@@ -112,6 +112,8 @@ namespace Mech
         internal const string HelloMessage = "mech.hello";
         internal const string SeatMessage = "mech.seat";
         internal const string LoadoutMessage = "mech.loadout";
+        internal const string SlipMessage = "mech.slip";
+        internal const string SideMessage = "mech.side";
 
         NetworkManager _network;
         UnityTransport _transport;
@@ -300,14 +302,8 @@ namespace Mech
             }
 
             ListenToAll();
-            Room = new MechRoom();
-            MechTeams saved = MechSession.LoadSavedTeams();
-            if (saved != null)
-            {
-                Room.map = MechMaps.FindOnline(saved.map).id;
-                Room.length = MechMatchLengths.Find(saved.length).id;
-            }
-
+            // The room starts as the teams page was left: the same bots, map and length.
+            Room = MechRoom.From(MechSession.LoadSavedTeams() ?? new MechTeams(), CleanName(PilotName), loadout, LocalId);
             Seat(LocalId, PilotName, loadout);
             Say(string.Empty);
             SendRoom();
@@ -351,6 +347,8 @@ namespace Mech
             messages.RegisterNamedMessageHandler(HelloMessage, OnHello);
             messages.RegisterNamedMessageHandler(SeatMessage, OnSeatMessage);
             messages.RegisterNamedMessageHandler(LoadoutMessage, OnLoadoutMessage);
+            messages.RegisterNamedMessageHandler(SlipMessage, OnSlipMessage);
+            messages.RegisterNamedMessageHandler(SideMessage, OnSideMessage);
             foreach (KeyValuePair<string, Action<ulong, FastBufferReader>> handler in _handlers)
                 messages.RegisterNamedMessageHandler(handler.Key, (sender, reader) => handler.Value(sender, reader));
         }
@@ -386,7 +384,7 @@ namespace Mech
                 response.Approved = false;
                 response.Reason = "version";
             }
-            else if (Room == null || Room.inBattle)
+            else if (Room == null || Room.inBattle || Room.drawing)
             {
                 response.Approved = false;
                 response.Reason = "battle";
@@ -420,6 +418,8 @@ namespace Mech
                 if (client == NetworkManager.ServerClientId || Room == null) return;
                 Room.Remove((long)client);
                 SendRoom();
+                // A pilot who leaves while the others draw their slips no longer holds up the launch.
+                LaunchWhenReady();
                 return;
             }
 
@@ -523,6 +523,7 @@ namespace Mech
             if (seat < 0) return;
             Room.seats[seat] = new MechRoomSeat
             {
+                bot = Room.seats[seat].bot,
                 taken = true,
                 client = client,
                 name = string.IsNullOrEmpty(CleanName(name)) ? "PILOT" : CleanName(name),
@@ -538,9 +539,9 @@ namespace Mech
             if (!_network.IsHost || Room == null) return;
             reader.ReadValueSafe(out string name);
             reader.ReadValueSafe(out string json);
-            if (Room.inBattle || (Room.SeatOf((long)sender) < 0 && Room.FreeSeat() < 0))
+            if (Room.inBattle || Room.drawing || (Room.SeatOf((long)sender) < 0 && Room.FreeSeat() < 0))
             {
-                _network.DisconnectClient(sender, Room.inBattle ? "battle" : "full");
+                _network.DisconnectClient(sender, Room.inBattle || Room.drawing ? "battle" : "full");
                 return;
             }
 
@@ -562,7 +563,7 @@ namespace Mech
 
         void OnSeatMessage(ulong sender, FastBufferReader reader)
         {
-            if (!_network.IsHost || Room == null || Room.inBattle) return;
+            if (!_network.IsHost || Room == null || Room.inBattle || Room.drawing) return;
             reader.ReadValueSafe(out int seat);
             if (Room.Move((long)sender, seat)) SendRoom();
         }
@@ -577,7 +578,7 @@ namespace Mech
         void SetLoadout(long client, MechLoadoutChoice loadout)
         {
             int seat = Room.SeatOf(client);
-            if (seat < 0 || !Valid(loadout) || Room.inBattle) return;
+            if (seat < 0 || !Valid(loadout) || Room.inBattle || Room.drawing) return;
             Room.seats[seat].loadout = loadout;
             SendRoom();
         }
@@ -623,6 +624,7 @@ namespace Mech
                 if (seat < 0) return;
                 _loadedBattle = Room.battle;
                 MechSession.Choice = Room.seats[seat].loadout.Clone();
+                MechSession.Fortune = Room.seats[seat].fortune;
                 MechSession.Teams = null;
                 string scene = MechMaps.Find(Room.map).scene;
                 if (MechSession.CanLoadScene(scene)) MechSession.LoadScene(scene);
@@ -647,7 +649,7 @@ namespace Mech
         /// <summary>Moves this pilot to another seat, when it is open and free.</summary>
         public void RequestSeat(int seat)
         {
-            if (Room == null || Room.inBattle) return;
+            if (Room == null || Room.inBattle || Room.drawing) return;
             if (_network.IsHost)
             {
                 if (Room.Move(LocalId, seat)) SendRoom();
@@ -671,25 +673,77 @@ namespace Mech
             SendToHost(LoadoutMessage, writer => writer.WriteValueSafe(json));
         }
 
-        // ---- What only the host decides ----
-
-        public void SetTeamSize(int size)
+        /// <summary>Moves this pilot to a free seat on the other team.</summary>
+        public void SwitchSides()
         {
-            if (IsHostIdle() && Room.Resize(size)) SendRoom();
+            if (Room == null || Room.inBattle || Room.drawing) return;
+            if (_network.IsHost)
+            {
+                if (Room.SwitchSides(LocalId)) SendRoom();
+                return;
+            }
+
+            SendToHost(SideMessage, writer => writer.WriteValueSafe(true));
         }
 
-        public void SetBots(bool bots)
+        void OnSideMessage(ulong sender, FastBufferReader reader)
         {
-            if (!IsHostIdle() || Room.bots == bots) return;
-            Room.bots = bots;
+            if (!_network.IsHost || Room == null || Room.inBattle || Room.drawing) return;
+            if (Room.SwitchSides((long)sender)) SendRoom();
+        }
+
+        /// <summary>
+        /// Tells the room the slip this pilot drew: as soon as the drawing starts, so it holds even if the
+        /// launch comes first, and again with <paramref name="ready"/> once they are done looking at it.
+        /// </summary>
+        public void SendSlip(Fortune fortune, bool ready)
+        {
+            if (Room == null || !Room.drawing) return;
+            if (_network.IsHost)
+            {
+                TakeSlip(LocalId, fortune, ready);
+                return;
+            }
+
+            SendToHost(SlipMessage, writer =>
+            {
+                writer.WriteValueSafe((byte)fortune);
+                writer.WriteValueSafe(ready);
+            });
+        }
+
+        void OnSlipMessage(ulong sender, FastBufferReader reader)
+        {
+            if (!_network.IsHost || Room == null) return;
+            reader.ReadValueSafe(out byte fortune);
+            reader.ReadValueSafe(out bool ready);
+            if (fortune > (byte)Fortune.Lower) return;
+            TakeSlip((long)sender, (Fortune)fortune, ready);
+        }
+
+        void TakeSlip(long client, Fortune fortune, bool ready)
+        {
+            int seat = Room.SeatOf(client);
+            if (seat < 0 || !Room.drawing) return;
+            MechRoomSeat pilot = Room.seats[seat];
+            // A slip, once drawn, stands.
+            if (pilot.fortune == Fortune.None) pilot.fortune = fortune;
+            pilot.ready |= ready;
             SendRoom();
+            LaunchWhenReady();
+        }
+
+        // ---- What only the host decides ----
+
+        /// <summary>Puts a bot in a seat nobody sits in, or takes it out.</summary>
+        public void ToggleBot(int seat)
+        {
+            if (IsHostIdle() && Room.ToggleBot(seat)) SendRoom();
         }
 
         public void SetMap(string id)
         {
-            if (!IsHostIdle()) return;
-            Room.map = MechMaps.FindOnline(id).id;
-            SendRoom();
+            if (IsHostIdle() && Room.SetMap(id)) SendRoom();
         }
 
         public void SetLength(string id)
@@ -699,25 +753,75 @@ namespace Mech
             SendRoom();
         }
 
-        bool IsHostIdle() => _network != null && _network.IsHost && Room != null && !Room.inBattle;
+        bool IsHostIdle() => _network != null && _network.IsHost && Room != null && !Room.inBattle && !Room.drawing;
 
         /// <summary>The fight can start: both teams have somebody in them.</summary>
-        public bool CanLaunch => Room != null && !Room.inBattle && Room.Strength(0) > 0 && Room.Strength(1) > 0;
+        public bool CanLaunch => Room != null && !Room.inBattle && !Room.drawing && Room.Strength(0) > 0 &&
+                                 Room.Strength(1) > 0;
 
-        /// <summary>Starts the fight for everybody in the room.</summary>
+        /// <summary>Seconds the pilots have to draw their slips before the fight starts without them.</summary>
+        public const float DrawSeconds = 25f;
+
+        float _drawEndsAt;
+
+        /// <summary>
+        /// Starts the fight for everybody in the room. First every pilot is asked, as on the way into any
+        /// fight, whether to draw a fortune slip; the fight starts once they all have answered.
+        /// </summary>
         public void Launch()
         {
             if (!IsHostIdle() || !CanLaunch) return;
-            Room.inBattle = true;
-            Room.battle++;
+            Room.ClearSlips();
+            Room.drawing = true;
+            _drawEndsAt = Time.unscaledTime + DrawSeconds;
             SendRoom();
         }
 
-        /// <summary>The same fight again, for everybody.</summary>
+        /// <summary>The host takes the launch back while the slips are being drawn.</summary>
+        public void CancelLaunch()
+        {
+            if (_network == null || !_network.IsHost || Room == null || !Room.drawing) return;
+            Room.ClearSlips();
+            SendRoom();
+        }
+
+        void Update()
+        {
+            if (IsHostGame && Room != null && Room.drawing && Time.unscaledTime >= _drawEndsAt) StartFight();
+        }
+
+        void LaunchWhenReady()
+        {
+            if (Room != null && Room.drawing && Room.AllReady) StartFight();
+        }
+
+        void StartFight()
+        {
+            if (!IsHostGame || Room == null || !Room.drawing) return;
+            Room.drawing = false;
+            foreach (MechRoomSeat seat in Room.seats) seat.ready = false;
+            if (Room.Strength(0) == 0 || Room.Strength(1) == 0)
+            {
+                // Somebody left while the slips were drawn, and a team has nobody in it now.
+                Room.ClearSlips();
+                SendRoom();
+                return;
+            }
+
+            Room.inBattle = true;
+            Room.battle++;
+            Room.seed = NewSeed();
+            SendRoom();
+        }
+
+        static int NewSeed() => Mathf.Max(1, Environment.TickCount & int.MaxValue);
+
+        /// <summary>The same fight again, for everybody, with the same slips.</summary>
         public void Rematch()
         {
             if (_network == null || !_network.IsHost || Room == null || !Room.inBattle) return;
             Room.battle++;
+            Room.seed = NewSeed();
             SendRoom();
         }
 
@@ -726,6 +830,7 @@ namespace Mech
         {
             if (_network == null || !_network.IsHost || Room == null || !Room.inBattle) return;
             Room.inBattle = false;
+            Room.ClearSlips();
             SendRoom();
         }
 

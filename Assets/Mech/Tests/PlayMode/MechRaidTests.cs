@@ -405,15 +405,77 @@ namespace Mech.Tests
                 "The bots of both teams did not mark a deposit within a minute");
         }
 
-        [Test]
-        public void Maps_TheRaidMapIsNotOfferedOnline()
+        /// <summary>Stands in for the host's game: hears what this game asks, and decides nothing itself.</summary>
+        sealed class FollowingLink : IMechRaidLink
         {
-            MechMap basin = MechMaps.Find("map.basin");
-            Assert.AreEqual("map.basin", basin.id);
-            Assert.IsTrue(basin.raid);
-            Assert.IsFalse(MechMaps.Online.Contains(basin));
-            Assert.AreEqual(MechMaps.All.Length - 1, MechMaps.Online.Length);
-            Assert.AreSame(MechMaps.Default, MechMaps.FindOnline("map.basin"));
+            public readonly System.Collections.Generic.List<string> asked = new System.Collections.Generic.List<string>();
+            public bool Decides => false;
+            public void AskMark(Team team, MechOreNode node) => asked.Add($"mark {team} {node.name}");
+            public void AskCrew(Team team, MechOreNode node) => asked.Add($"crew {team} {node.name}");
+            public void AskVote(Team team) => asked.Add($"vote {team}");
+            public int PilotsOn(Team team) => 1;
+        }
+
+        [UnityTest]
+        public IEnumerator Online_AGameThatFollowsAsksAndShowsOnlyWhatTheHostDecides()
+        {
+            yield return Load();
+            var link = new FollowingLink();
+            _raid.link = link;
+            _raid.mineSeconds = 1f;
+            MechOreNode node = Core(0);
+
+            // A finished mark is asked for, and banks nothing until the host says it did.
+            _raid.CompleteMark(_marker, node);
+            CollectionAssert.AreEqual(new[] { $"mark Blue {node.name}" }, link.asked);
+            Assert.AreEqual(0, _raid.HaulOf(Team.Blue).marksUsed);
+            _raid.MarkedElsewhere(Team.Blue, node, 0.4f, 1234);
+            Assert.AreEqual(1, _raid.HaulOf(Team.Blue).marksUsed);
+            Assert.AreEqual(1234, _raid.HaulOf(Team.Blue).fromMarks);
+            Assert.IsTrue(node.KnownTo(Team.Blue));
+
+            // So is a crew, which lands where the host put it and finishes when the host says.
+            Assert.IsNull(_raid.CallCrew(Team.Blue, node));
+            Assert.AreEqual($"crew Blue {node.name}", link.asked[1]);
+            Assert.IsNull(node.Crew);
+            Vector3 spot = node.transform.position + new Vector3(4f, 0f, 0f);
+            _raid.CrewCalledElsewhere(Team.Blue, node, spot);
+            MechMiningCrew crew = node.Crew;
+            Assert.IsNotNull(crew);
+            yield return Until(() => crew.Landed, crew.dropSeconds + 1f, "The crew never landed");
+            Assert.Less(Vector3.Distance(crew.transform.position, spot), 0.01f, "The crew did not land on the host's spot");
+            yield return new WaitForSeconds(1.5f);
+            Assert.IsFalse(node.Spent, "The crew finished without the host");
+            _raid.CrewDoneElsewhere(node, Team.Blue, 777);
+            Assert.IsTrue(node.Spent);
+            Assert.AreEqual(777, _raid.HaulOf(Team.Blue).fromMining);
+
+            // The clock running out ends nothing here; the host's end does.
+            _raid.timeLimit = 0.5f;
+            yield return new WaitForSeconds(1f);
+            Assert.IsFalse(_raid.IsOver, "The raid ended without the host");
+            _raid.FinishedElsewhere(MechRaid.Ending.Time, Team.Blue, new[] { 1234, 50 }, new[] { 777, 0 }, new[] { 1, 1 });
+            Assert.IsTrue(_raid.IsOver);
+            Assert.IsTrue(_match.IsOver);
+            Assert.AreEqual(MechMatch.Outcome.BlueWins, _match.Result);
+            Assert.AreEqual(2011, _raid.HaulOf(Team.Blue).Total);
+            Assert.AreEqual(Mathf.RoundToInt(2011 / 5f), _raid.PilotPay);
+        }
+
+        [Test]
+        public void Room_ARaidFillsFiveSeatsASideWithBots()
+        {
+            var room = MechRoom.From(new MechTeams { map = "map.basin" }, "P", new MechLoadoutChoice());
+            Assert.IsTrue(room.Raid);
+            Assert.AreEqual(5, room.TeamSize);
+            Assert.AreEqual(5, room.Strength(0), "The pilot and four bots");
+            Assert.AreEqual(5, room.Strength(1));
+            Assert.IsFalse(room.ToggleBot(1), "A raid's bots cannot be taken out");
+
+            // Back on a battle map the fourth and fifth seats close.
+            Assert.IsTrue(room.SetMap("map.city"));
+            Assert.AreEqual(3, room.TeamSize);
+            Assert.AreEqual(MechSeatKind.Empty, room.Kind(3));
         }
     }
 }

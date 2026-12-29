@@ -48,8 +48,7 @@ namespace Mech
         ShotStats _stats;
         float _remainingRange;
 
-        readonly List<Damageable> _splashed = new List<Damageable>();
-
+        static readonly List<Damageable> s_Splashed = new List<Damageable>();
         static readonly RaycastHit[] s_Hits = new RaycastHit[16];
 
         /// <param name="target">Locked target the shot homes in on. Null flies straight.</param>
@@ -81,12 +80,12 @@ namespace Mech
             }
 
             float step = Mathf.Min(_stats.speed * dt, _remainingRange);
-            if (TryFindHit(step, out RaycastHit hit))
+            if (Sweep(_owner, _ownerTeam, transform.position, _direction, radius, step, out RaycastHit hit))
             {
                 // A sweep that starts inside a collider reports a zero point, use our own position then.
                 Vector3 point = hit.distance > 0f ? hit.point : transform.position;
                 var damageable = hit.collider.GetComponentInParent<Damageable>();
-                if (damageable != null) Strike(damageable, point);
+                if (damageable != null) Strike(_owner, damageable, point, _direction, _stats);
 
                 if (impactEffect != null) Instantiate(impactEffect, point, Quaternion.identity);
                 Vanish();
@@ -113,48 +112,68 @@ namespace Mech
             Destroy(gameObject);
         }
 
-        void Strike(Damageable struck, Vector3 point)
+        /// <summary>
+        /// The shot of a gun that hits at once: it crosses its whole range in no time and hits the first thing in
+        /// its path, as a flying shot would. Returns where it ended, on what it hit or at the end of its range.
+        /// </summary>
+        public static Vector3 Hitscan(GameObject owner, Vector3 origin, Vector3 direction, ShotStats stats,
+            float radius, out bool hitSomething)
+        {
+            direction.Normalize();
+            Team? team = owner != null && owner.TryGetComponent(out Damageable shooter) ? shooter.team : (Team?)null;
+            hitSomething = Sweep(owner, team, origin, direction, radius, stats.range, out RaycastHit hit);
+            if (!hitSomething) return origin + direction * stats.range;
+
+            Vector3 point = hit.distance > 0f ? hit.point : origin;
+            var damageable = hit.collider.GetComponentInParent<Damageable>();
+            if (damageable != null) Strike(owner, damageable, point, direction, stats);
+            return point;
+        }
+
+        static void Strike(GameObject owner, Damageable struck, Vector3 point, Vector3 direction, ShotStats stats)
         {
             // A shot that heals or shields helps a team mate instead of hurting it.
-            if ((_stats.heal > 0f || _stats.shield > 0f) && _owner != null &&
-                _owner.TryGetComponent(out Damageable shooter) && shooter.team == struck.team)
+            if ((stats.heal > 0f || stats.shield > 0f) && owner != null &&
+                owner.TryGetComponent(out Damageable shooter) && shooter.team == struck.team)
             {
-                if (_stats.heal > 0f) struck.Heal(_stats.heal);
-                if (_stats.shield > 0f) struck.GiveShield(_stats.shield, _stats.shieldCap, _stats.shieldSeconds);
+                if (stats.heal > 0f) struck.Heal(stats.heal);
+                if (stats.shield > 0f) struck.GiveShield(stats.shield, stats.shieldCap, stats.shieldSeconds);
                 return;
             }
 
-            // Who stands next to the struck unit is settled before the hit moves or removes it.
-            _splashed.Clear();
-            if (_stats.splashRadius > 0f)
+            // Who stands next to the struck unit is settled before the hit moves or removes it. A copy, as a hit
+            // can set off another shot before this one is done with the list.
+            s_Splashed.Clear();
+            if (stats.splashRadius > 0f)
             {
                 IReadOnlyList<Damageable> active = Damageable.Active;
                 for (int i = 0; i < active.Count; i++)
                 {
                     Damageable other = active[i];
                     if (other == struck || !other.IsAlive) continue;
-                    if (_owner != null && other.gameObject == _owner) continue;
-                    if (struck.GapTo(other) <= _stats.splashRadius) _splashed.Add(other);
+                    if (owner != null && other.gameObject == owner) continue;
+                    if (struck.GapTo(other) <= stats.splashRadius) s_Splashed.Add(other);
                 }
             }
+            Damageable[] splashed = s_Splashed.Count > 0 ? s_Splashed.ToArray() : System.Array.Empty<Damageable>();
 
             var hit = new DamageInfo
             {
-                amount = _stats.damage,
+                amount = stats.damage,
                 point = point,
-                direction = _direction,
-                knockback = _stats.knockback,
-                boostDrain = _stats.boostDrain,
-                topple = _stats.topple,
-                jolts = _stats.jolts,
-                special = _stats.special,
-                source = _owner,
+                direction = direction,
+                knockback = stats.knockback,
+                boostDrain = stats.boostDrain,
+                topple = stats.topple,
+                jolts = stats.jolts,
+                special = stats.special,
+                source = owner,
                 precise = true,
             };
             // A hit that does nothing, such as one on a team mate, does nothing to the neighbours either.
             if (!struck.ApplyDamage(hit)) return;
 
-            foreach (Damageable other in _splashed)
+            foreach (Damageable other in splashed)
             {
                 // Same damage and the same push, away from the blast instead of along the shot.
                 DamageInfo splash = hit;
@@ -166,9 +185,11 @@ namespace Mech
             }
         }
 
-        bool TryFindHit(float distance, out RaycastHit nearest)
+        /// <summary>The first thing a shot of some radius meets along a stretch of its path, if any.</summary>
+        static bool Sweep(GameObject owner, Team? ownerTeam, Vector3 from, Vector3 direction, float radius,
+            float distance, out RaycastHit nearest)
         {
-            int count = Physics.SphereCastNonAlloc(transform.position, radius, _direction, s_Hits, distance,
+            int count = Physics.SphereCastNonAlloc(from, radius, direction, s_Hits, distance,
                 Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
 
             nearest = default;
@@ -176,10 +197,10 @@ namespace Mech
             for (int i = 0; i < count; i++)
             {
                 RaycastHit hit = s_Hits[i];
-                if (_owner != null && hit.collider.transform.IsChildOf(_owner.transform)) continue;
+                if (owner != null && hit.collider.transform.IsChildOf(owner.transform)) continue;
                 // Shots fly through the minions of their own side, which would otherwise soak them up.
-                if (_ownerTeam.HasValue && hit.collider.TryGetComponent(out MechMinion minion) &&
-                    minion.Body.team == _ownerTeam.Value) continue;
+                if (ownerTeam.HasValue && hit.collider.TryGetComponent(out MechMinion minion) &&
+                    minion.Body.team == ownerTeam.Value) continue;
                 if (found && hit.distance >= nearest.distance) continue;
                 nearest = hit;
                 found = true;

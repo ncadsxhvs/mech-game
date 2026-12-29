@@ -112,7 +112,7 @@ namespace Mech.Tests
                 new[] { "gun.shotgun", "sword.long", "sword.short", "gun.sniper", "gun.bazooka" }, SlotIds());
 
             Assert.AreEqual(8, _lobby.bodyButtons.Length);
-            Assert.AreEqual(4, _lobby.skinButtons.Length);
+            Assert.AreEqual(5, _lobby.skinButtons.Length);
             Assert.AreEqual(3, _lobby.itemButtons.Length);
             Assert.AreEqual("item.stealth", _lobby.Choice.item);
             Assert.AreEqual("item.stealth", _lobby.items.Item.id);
@@ -231,8 +231,8 @@ namespace Mech.Tests
         [UnityTest]
         public IEnumerator SlotArrows_OfferOnlyWeaponsNotCarriedElsewhere()
         {
-            // Slot 4 holds the sniper. Everything else but the rifle, the jammer and the chain blade is in another
-            // slot, and the characters' own weapons are never offered.
+            // Slot 4 holds the sniper. Everything else but the rifle, the jammer, the chain blade and the beam
+            // cannon is in another slot, and the characters' own weapons are never offered.
             Click(_lobby.slotNext[3]);
             yield return null;
             Assert.AreEqual("gun.jammer", SlotIds()[3]);
@@ -245,6 +245,13 @@ namespace Mech.Tests
             Assert.AreEqual("sword.chain", SlotIds()[3]);
             Assert.AreEqual("CHAIN BLADE", _lobby.slotNames[3].text);
             StringAssert.Contains("hauls its target in", _lobby.detailBody.text);
+
+            Click(_lobby.slotNext[3]);
+            yield return null;
+            Assert.AreEqual("gun.beam", SlotIds()[3]);
+            Assert.AreEqual("BEAM CANNON", _lobby.slotNames[3].text);
+            StringAssert.Contains("Hits the moment it fires", _lobby.detailBody.text);
+            StringAssert.Contains("One shot back every 3 s", _lobby.detailBody.text);
 
             Click(_lobby.slotNext[3]);
             yield return null;
@@ -497,37 +504,40 @@ namespace Mech.Tests
             Assert.IsFalse(_lobby.hangarPage.activeSelf, "The hangar is still up behind the teams");
             Assert.IsTrue(_lobby.teamsPage.activeSelf);
             Assert.AreEqual("TEAMS", _lobby.title.text);
-            Assert.AreEqual(2, _lobby.blueSeats.Length);
-            Assert.AreEqual(3, _lobby.redSeats.Length);
-            Assert.AreEqual("YOU  -  MELEE", _lobby.pilotSeat.text);
+            Assert.AreEqual(MechRoom.SeatCount, _lobby.seats.Length);
+            Assert.AreEqual(3, _lobby.seats.Count(seat => seat.gameObject.activeSelf && MechRoom.TeamOf(Array.IndexOf(_lobby.seats, seat)) == 0),
+                "Three blue seats away from a raid");
+            Assert.AreEqual(3, _lobby.seats.Count(seat => seat.gameObject.activeSelf && MechRoom.TeamOf(Array.IndexOf(_lobby.seats, seat)) == 1));
+            Assert.AreEqual("YOU  -  MELEE", _lobby.seats[0].GetComponentInChildren<TMP_Text>().text);
+            Assert.IsFalse(_lobby.seats[0].interactable, "The pilot's own seat cannot be clicked");
             // One bot to fight, unless the pilot asks for more.
             Assert.AreEqual("1 VS 1", _lobby.detailTitle.text);
-            Assert.AreEqual(_lobby.selectedColor, _lobby.redSeats[0].image.color);
-            Assert.AreEqual(_lobby.idleColor, _lobby.redSeats[1].image.color);
-            Assert.AreEqual(_lobby.idleColor, _lobby.blueSeats[0].image.color);
+            Assert.AreEqual(_lobby.selectedColor, _lobby.seats[5].image.color);
+            Assert.AreEqual(_lobby.idleColor, _lobby.seats[6].image.color);
+            Assert.AreEqual(_lobby.idleColor, _lobby.seats[1].image.color);
             AssertEverythingFits();
 
-            Click(_lobby.blueSeats[0]);
-            Click(_lobby.blueSeats[1]);
-            Click(_lobby.redSeats[1]);
-            Click(_lobby.redSeats[2]);
+            Click(_lobby.seats[1]);
+            Click(_lobby.seats[2]);
+            Click(_lobby.seats[6]);
+            Click(_lobby.seats[7]);
             yield return null;
             Assert.AreEqual("3 VS 3", _lobby.detailTitle.text);
             StringAssert.Contains("you and 2 bots", _lobby.detailBody.text);
             StringAssert.Contains("Red: 3 bots", _lobby.detailBody.text);
-            Assert.AreEqual(_lobby.selectedColor, _lobby.blueSeats[1].image.color);
-            StringAssert.StartsWith("BOT", _lobby.blueSeats[1].GetComponentInChildren<TMP_Text>().text);
+            Assert.AreEqual(_lobby.selectedColor, _lobby.seats[2].image.color);
+            StringAssert.StartsWith("BOT", _lobby.seats[2].GetComponentInChildren<TMP_Text>().text);
             AssertEverythingFits();
 
             // A second click takes the bot out again. The red team can be left empty altogether.
-            Click(_lobby.blueSeats[0]);
-            Click(_lobby.redSeats[0]);
-            Click(_lobby.redSeats[1]);
-            Click(_lobby.redSeats[2]);
+            Click(_lobby.seats[1]);
+            Click(_lobby.seats[5]);
+            Click(_lobby.seats[6]);
+            Click(_lobby.seats[7]);
             yield return null;
             Assert.AreEqual("2 VS 0", _lobby.detailTitle.text);
-            StringAssert.StartsWith("EMPTY", _lobby.blueSeats[0].GetComponentInChildren<TMP_Text>().text);
-            Assert.AreEqual(_lobby.idleColor, _lobby.redSeats[0].image.color);
+            StringAssert.StartsWith("EMPTY", _lobby.seats[1].GetComponentInChildren<TMP_Text>().text);
+            Assert.AreEqual(_lobby.idleColor, _lobby.seats[5].image.color);
             AssertEverythingFits();
             CollectionAssert.AreEqual(new[] { false, true }, _lobby.Teams.blueBots);
             CollectionAssert.AreEqual(new[] { false, false, false }, _lobby.Teams.redBots);
@@ -637,11 +647,11 @@ namespace Mech.Tests
             AssertEverythingFits();
 
             // With nobody to fight there is nothing to win.
-            Click(_lobby.redSeats[0]);
+            Click(_lobby.seats[5]);
             yield return null;
             StringAssert.Contains("Practice has no clock and no winner", _lobby.detailBody.text);
             AssertEverythingFits();
-            Click(_lobby.redSeats[0]);
+            Click(_lobby.seats[5]);
 
             yield return LaunchWithoutSlip();
             yield return Until(() => SceneManager.GetActiveScene().name == "MechPrototype", 10f,
@@ -662,10 +672,10 @@ namespace Mech.Tests
         {
             Click(_lobby.teamsButton);
             yield return null;
-            Click(_lobby.blueSeats[0]);
-            Click(_lobby.blueSeats[1]);
-            Click(_lobby.redSeats[1]);
-            Click(_lobby.redSeats[2]);
+            Click(_lobby.seats[1]);
+            Click(_lobby.seats[2]);
+            Click(_lobby.seats[6]);
+            Click(_lobby.seats[7]);
             yield return null;
             yield return LaunchWithoutSlip();
 

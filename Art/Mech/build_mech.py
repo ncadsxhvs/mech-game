@@ -1071,7 +1071,7 @@ BODIES = (
 # ---- Gear: guns, sword hilts and type gear. Shared by every body. ----
 
 GEAR = ("Rifle", "Sniper", "Bazooka", "Jammer", "Shotgun", "MissilePod", "HealGun", "ShieldGun", "ArcaneStaff", "HexStaff",
-        "HiltLong", "HiltShort",
+        "BeamGun", "HiltLong", "HiltShort",
         "HiltChain", "Scythe", "Hammer", "MarkMelee", "MarkShooter", "MarkSupport")
 
 
@@ -1183,6 +1183,19 @@ def build_gear(m):
     m.ring("ShieldGun", E, "MarkShooter", g(-0.622, 0.19), 0.095, 0.012)
     m.ball("ShieldGun", E, "MarkShooter", g(-0.62, 0.19), 0.04)
     m.box("ShieldGun", E, "Trim", g(-0.22, 0.19, 0.058), (0.008, 0.1, 0.08), bevel=0.002)
+
+    # Beam cannon: a heavy receiver over a capacitor pack, a long barrel girdled by three glowing coils, and a
+    # flared emitter with a lens at the mouth. The coils and the lens are lit in blue.
+    grip("BeamGun")
+    m.box("BeamGun", E, "Frame", g(-0.34, 0.19), (0.085, 0.36, 0.11), bevel=0.02)
+    m.box("BeamGun", E, "Armor", g(-0.43, 0.105), (0.075, 0.22, 0.06), bevel=0.014)
+    m.box("BeamGun", E, "MarkShooter", g(-0.43, 0.105, 0.039), (0.006, 0.16, 0.025), bevel=0.002)
+    m.box("BeamGun", E, "Trim", g(-0.3, 0.27), (0.024, 0.24, 0.05), bevel=0.006)
+    m.cyl("BeamGun", E, "Frame", g(-0.78, 0.19), 0.032, 0.5, axis="y", segments=16)
+    for along in (-0.62, -0.74, -0.86):
+        m.ring("BeamGun", E, "MarkShooter", g(along, 0.19), 0.047, 0.012)
+    m.cyl("BeamGun", E, "Armor", g(-1.05, 0.19), 0.06, 0.07, axis="y", radius2=0.04, segments=20)
+    m.ball("BeamGun", E, "MarkShooter", g(-1.085, 0.19), 0.03)
 
     # The mages' staffs, held through the fist and pointed down the forearm like a lance. Magus's arcane
     # staff: a straight shaft with a ring at its head round a floating crystal, held by two prongs.

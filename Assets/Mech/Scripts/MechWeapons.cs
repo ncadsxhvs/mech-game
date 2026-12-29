@@ -75,6 +75,21 @@ namespace Mech
         public LineRenderer beam;
         [Tooltip("Heard every time the gun fires.")]
         public AudioClip fireSound;
+        [Tooltip("The mouth of a long barrel, which moves with the arm. Its flash and its ray are shown here; its " +
+                 "shots are still traced from the mech's muzzle. Optional.")]
+        public Transform muzzleTip;
+        [Tooltip("The shot crosses its whole range at once: there is no shot in the air, and what is in its path " +
+                 "is hit the moment it leaves. The projectile prefab is not used.")]
+        public bool hitscan;
+        [Tooltip("Radius of a shot that hits at once, in metres. Thicker is more forgiving.")]
+        public float hitscanRadius = 0.3f;
+        [Tooltip("Draws a shot that hits at once, from the muzzle to where it ended. Belongs to the one mech.")]
+        public LineRenderer ray;
+        [Tooltip("Left where a shot that hits at once ends on something. Optional.")]
+        public GameObject rayImpact;
+        [Tooltip("Gives back one shot every so many seconds, all the time, instead of reloading the whole " +
+                 "magazine when it is empty. Zero reloads as usual.")]
+        public float ammoRegenSeconds;
         [Tooltip("A staff calls these up beside the mech when the melee button is pressed with it in hand. None " +
                  "for a gun that calls nothing.")]
         public MechMinion summon;
@@ -124,9 +139,16 @@ namespace Mech
 
         /// <summary>Shots left in the magazine. Every gun has its own.</summary>
         public int Ammo { get; internal set; }
-        public bool IsReloading => reloadEndsAt > 0f;
+        /// <summary>Gives back one shot at a time, see <see cref="ammoRegenSeconds"/>.</summary>
+        public bool RegensAmmo => ammoRegenSeconds > 0f;
+        /// <summary>Cannot fire until shots come back. A gun that gives them back one at a time is only when empty.</summary>
+        public bool IsReloading => RegensAmmo ? Ammo <= 0 : reloadEndsAt > 0f;
         public float ReloadProgress01 =>
-            IsReloading ? 1f - Mathf.Clamp01((reloadEndsAt - Time.time) / reloadTime) : 1f;
+            RegensAmmo ? NextRoundProgress01
+            : IsReloading ? 1f - Mathf.Clamp01((reloadEndsAt - Time.time) / reloadTime) : 1f;
+        /// <summary>How far the next shot of a gun that gives them back one at a time has come. 1 when full.</summary>
+        public float NextRoundProgress01 =>
+            !RegensAmmo || nextRoundAt <= 0f ? 1f : 1f - Mathf.Clamp01((nextRoundAt - Time.time) / ammoRegenSeconds);
 
         /// <summary>Calls up minions with the melee button.</summary>
         public bool Summons => IsGun && summon != null && summonCount > 0;
@@ -134,6 +156,7 @@ namespace Mech
         public float SummonSecondsLeft => Mathf.Max(0f, nextSummonAt - Time.time);
 
         internal float reloadEndsAt;
+        internal float nextRoundAt;
         internal float nextShotAt;
         internal float nextSummonAt;
     }
@@ -239,6 +262,13 @@ namespace Mech
 
         /// <summary>The weapons the mech is not holding, on its back.</summary>
         public MechWeaponRack Rack { get; } = new MechWeaponRack();
+
+        /// <summary>Seconds the line of a shot that hits at once stays in the air, fading.</summary>
+        public const float RaySeconds = 0.22f;
+        WeaponSlot _rayGun;
+        Vector3 _rayEnd;
+        float _rayFiredAt;
+        float _rayWidth;
         MechRigAnimator _rig;
         MechBody _body;
 
@@ -291,6 +321,8 @@ namespace Mech
         void OnEnable()
         {
             if (_self != null) _self.DamageDealt += OnDamageDealt;
+            if (_rig == null) _rig = GetComponentInChildren<MechRigAnimator>(true);
+            if (_rig != null) _rig.Posed += OnPosed;
         }
 
         /// <summary>A blade that drains life gives its wielder back part of what its hit took.</summary>
@@ -324,9 +356,11 @@ namespace Mech
                     if (slot.swingBlade != null) slot.swingBlade.SetActive(false);
                     if (slot.stowed != null) slot.stowed.SetActive(true);
                     if (slot.beam != null) slot.beam.gameObject.SetActive(false);
+                    if (slot.ray != null) slot.ray.gameObject.SetActive(false);
                 }
             }
 
+            HideRay();
             Rack.Clear();
             slots = loadout;
             this.startingSlot = startingSlot;
@@ -335,6 +369,7 @@ namespace Mech
                 if (slot == null || !slot.IsGun) continue;
                 slot.Ammo = slot.magazineSize;
                 slot.reloadEndsAt = 0f;
+                slot.nextRoundAt = 0f;
                 slot.nextShotAt = 0f;
                 slot.nextSummonAt = 0f;
             }
@@ -354,6 +389,9 @@ namespace Mech
             if (_body != null) _body.Changed -= OnBodyChanged;
             Rack.Clear();
         }
+
+        /// <summary>The ray of a shot is drawn again once the arm has its pose for the frame.</summary>
+        void OnPosed() => DrawRay();
 
         /// <summary>Another body has another back: the weapons on it are hung again.</summary>
         void OnBodyChanged(string id)
@@ -380,8 +418,10 @@ namespace Mech
         void OnDisable()
         {
             if (_self != null) _self.DamageDealt -= OnDamageDealt;
+            if (_rig != null) _rig.Posed -= OnPosed;
             CancelSwing();
             StopBeam();
+            HideRay();
         }
 
         /// <summary>Cancels any swing in progress and keeps the weapons from being used for a while.</summary>
@@ -636,7 +676,19 @@ namespace Mech
         {
             foreach (WeaponSlot slot in slots)
             {
-                if (slot == null || !slot.IsGun || !slot.IsReloading || Time.time < slot.reloadEndsAt) continue;
+                if (slot == null || !slot.IsGun) continue;
+                if (slot.RegensAmmo)
+                {
+                    // One shot back at a time, on a steady clock that runs while the magazine is not full.
+                    while (slot.nextRoundAt > 0f && Time.time >= slot.nextRoundAt)
+                    {
+                        slot.Ammo = Mathf.Min(slot.Ammo + 1, slot.magazineSize);
+                        slot.nextRoundAt = slot.Ammo < slot.magazineSize ? slot.nextRoundAt + slot.ammoRegenSeconds : 0f;
+                    }
+                    continue;
+                }
+
+                if (!slot.IsReloading || Time.time < slot.reloadEndsAt) continue;
                 slot.reloadEndsAt = 0f;
                 slot.Ammo = slot.magazineSize;
             }
@@ -654,18 +706,25 @@ namespace Mech
 
             bool trigger = gun.automatic ? input.FireHeld : attackPressed;
             if (!trigger || IsSwinging || gun.IsReloading) return;
-            if (Time.time < gun.nextShotAt || gun.projectilePrefab == null) return;
+            if (Time.time < gun.nextShotAt || (!gun.hitscan && gun.projectilePrefab == null)) return;
             Fire(gun);
+        }
+
+        /// <summary>Which way a shot from a point goes: at the locked target, or at what is under the crosshair.</summary>
+        Vector3 AimFrom(Vector3 origin, float range)
+        {
+            Damageable target = targeting != null ? targeting.Current : null;
+            Vector3 aim = (target != null ? target.AimPoint : FreeAimPoint(range)) - origin;
+            return aim.sqrMagnitude < 0.0001f ? transform.forward : aim.normalized;
         }
 
         void Fire(WeaponSlot gun)
         {
             Damageable target = targeting != null ? targeting.Current : null;
-            Vector3 origin = muzzle != null ? muzzle.position : transform.position + Vector3.up * 1.2f;
-            Vector3 aimPoint = target != null ? target.AimPoint : FreeAimPoint(gun.shotRange);
-            Vector3 aim = aimPoint - origin;
-            if (aim.sqrMagnitude < 0.0001f) aim = transform.forward;
-            aim.Normalize();
+            // Shots are traced from the muzzle in front of the chest, as the arm is still on its way up. A gun
+            // with a barrel of its own shows its flash and its ray at the barrel's mouth.
+            Vector3 origin = MuzzlePosition;
+            Vector3 aim = AimFrom(origin, gun.shotRange);
             Vector3 direction = aim;
 
             for (int pellet = 0; pellet < Mathf.Max(1, gun.pellets); pellet++)
@@ -679,8 +738,7 @@ namespace Mech
                     direction = Quaternion.LookRotation(aim) * Quaternion.Euler(error.y, error.x, 0f) * Vector3.forward;
                 }
 
-                Projectile shot = Instantiate(gun.projectilePrefab, origin, Quaternion.LookRotation(direction));
-                shot.Launch(gameObject, direction, new ShotStats
+                var stats = new ShotStats
                 {
                     speed = gun.projectileSpeed,
                     damage = gun.shotDamage,
@@ -695,19 +753,83 @@ namespace Mech
                     shieldCap = gun.shieldCap,
                     topple = Topple.Of(_self != null ? _self.type : MechType.None, gun),
                     jolts = MechCombatRules.Current.Jolts(gun.id),
-                }, target);
+                };
+
+                if (gun.hitscan)
+                {
+                    Vector3 end = Projectile.Hitscan(gameObject, origin, direction, stats, gun.hitscanRadius,
+                        out bool hitSomething);
+                    if (hitSomething && gun.rayImpact != null) Instantiate(gun.rayImpact, end, Quaternion.identity);
+                    ShowRay(gun, end);
+                    continue;
+                }
+
+                Projectile shot = Instantiate(gun.projectilePrefab, origin, Quaternion.LookRotation(direction));
+                shot.Launch(gameObject, direction, stats, target);
             }
 
             direction = aim;
 
             if (controller != null) controller.Face(direction, 0.35f);
             if (cameraRig != null && gun.recoilShake > 0f) cameraRig.Shake(gun.recoilShake, 0.2f);
-            MechEffects.Muzzle(gun.id, origin, direction);
+            MechEffects.Muzzle(gun.id, MuzzleOf(gun), direction);
 
             gun.nextShotAt = Time.time + gun.fireInterval;
             gun.Ammo--;
-            if (gun.Ammo <= 0) gun.reloadEndsAt = Time.time + gun.reloadTime;
+            if (gun.RegensAmmo)
+            {
+                // The clock for the next shot back starts with the first shot out of a full magazine.
+                if (gun.nextRoundAt <= 0f) gun.nextRoundAt = Time.time + gun.ammoRegenSeconds;
+            }
+            else if (gun.Ammo <= 0) gun.reloadEndsAt = Time.time + gun.reloadTime;
             ShotFired?.Invoke();
+        }
+
+        /// <summary>Lights the line of a shot that hit at once, from the muzzle to where it ended.</summary>
+        void ShowRay(WeaponSlot gun, Vector3 end)
+        {
+            if (gun.ray == null) return;
+            HideRay();
+            _rayWidth = gun.ray.widthMultiplier;
+            _rayGun = gun;
+            _rayEnd = end;
+            _rayFiredAt = Time.time;
+            gun.ray.gameObject.SetActive(true);
+            DrawRay();
+        }
+
+        /// <summary>
+        /// The line runs from where the muzzle is now to where the shot ended, and thins out as it fades. Out
+        /// once it has faded.
+        /// </summary>
+        void DrawRay()
+        {
+            if (_rayGun == null || _rayGun.ray == null) return;
+            LineRenderer line = _rayGun.ray;
+            float age = (Time.time - _rayFiredAt) / RaySeconds;
+            if (age >= 1f)
+            {
+                HideRay();
+                return;
+            }
+
+            Vector3 from = MuzzleOf(_rayGun);
+            int points = line.positionCount;
+            for (int i = 0; i < points; i++) line.SetPosition(i, Vector3.Lerp(from, _rayEnd, i / (points - 1f)));
+            // Full and white hot for the first frames, then it thins to nothing.
+            line.widthMultiplier = _rayWidth * (1f - Mathf.SmoothStep(0f, 1f, age));
+        }
+
+        /// <summary>Puts out the line of the last shot that hit at once, at its full width for the next one.</summary>
+        void HideRay()
+        {
+            if (_rayGun != null && _rayGun.ray != null)
+            {
+                _rayGun.ray.widthMultiplier = _rayWidth;
+                _rayGun.ray.gameObject.SetActive(false);
+            }
+
+            _rayGun = null;
         }
 
         // ---- Heal beam ----
@@ -723,6 +845,9 @@ namespace Mech
         bool _beamedThisFrame;
 
         Vector3 MuzzlePosition => muzzle != null ? muzzle.position : transform.position + Vector3.up * 1.2f;
+
+        /// <summary>Where a gun's shots are seen to leave: the mouth of its own barrel if it has one, else the muzzle.</summary>
+        Vector3 MuzzleOf(WeaponSlot gun) => gun != null && gun.muzzleTip != null ? gun.muzzleTip.position : MuzzlePosition;
 
         /// <summary>The locked team mate a gun can hold its heal beam on: alive, in range and in sight.</summary>
         Damageable BeamTargetFor(WeaponSlot gun)
@@ -779,6 +904,7 @@ namespace Mech
         /// <summary>After the arm has moved, so the beam leaves from where the muzzle is this frame.</summary>
         void LateUpdate()
         {
+            DrawRay();
             if (BeamTarget == null || _beamGun == null || _beamGun.beam == null) return;
             LineRenderer line = _beamGun.beam;
             Vector3 from = MuzzlePosition, to = BeamTarget.AimPoint;

@@ -73,8 +73,14 @@ namespace Mech
             _self.Died -= OnDied;
         }
 
-        /// <summary>Sends the rig down onto a deposit for a team, to work it for a time.</summary>
-        public void Begin(MechOreNode node, Team team, float workSeconds, float armour)
+        /// <summary>Where the rig sets down.</summary>
+        public Vector3 LandsAt => _landAt;
+
+        /// <summary>
+        /// Sends the rig down onto a deposit for a team, to work it for a time. Online every game lands it on
+        /// the spot the deciding game picked.
+        /// </summary>
+        public void Begin(MechOreNode node, Team team, float workSeconds, float armour, Vector3? landAt = null)
         {
             Node = node;
             _self.team = team;
@@ -84,7 +90,7 @@ namespace Mech
             Elapsed = 0f;
             Landed = false;
             _dropElapsed = 0f;
-            _landAt = Beside(node);
+            _landAt = landAt ?? Beside(node);
             // The drill faces the crystals.
             Vector3 facing = node.transform.position - _landAt;
             facing.y = 0f;

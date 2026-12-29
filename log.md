@@ -66,12 +66,15 @@ Details, numbers and known gaps are in `plan.md`.
 | 2026-12-27 | Stagger reaction | A staggered mech acts it out: on the frame of the hit it reels the way the cut travelled, head snapped with it, arms thrown out and knees buckling, juddering, then straightens up just as the 0.2 s stagger ends; another cut plays it again. The spring sway of other hits stays out of it, so nothing lingers past the stagger. Practice dummies rock 14 degrees away from the cut for as long. Two flaky tests now measure over time instead of frames. | `c08f355` |
 | 2026-12-27 | Hit jolt | A sniper round or a bazooka shell that strikes your own mech jolts the screen hard for 0.1 s, at full strength the whole time, then stops dead. Nothing else shakes the screen while it plays, so the bazooka blast does not rumble on after it. Other hits keep their soft shake. The flag travels with each hit online. Which weapons, how long and how hard are in the combat rules file. | `c08f355` |
 | 2026-12-28 | Weapon swap and back rack | Weapons not in the hand hang on the back: the two longest crossed over it, the next two upright at the sides, the fifth across the waist, placed from each body's own torso, measured when the scenes are built. Changing weapons is a 0.4 s action: the right hand reaches over the shoulder, swaps the weapon halfway and brings the new one round. Nothing fires meanwhile; a press during the swap goes off when it ends. Length in the combat rules file. Also: the Web build no longer fails on `MechFortunes`, and starts from an empty folder so old builds stay out of the zip. | `1f10847` |
+| 2026-12-28 | Beam cannon | A new gun for every character's slots 2 to 5. It fires on the click and what it is aimed at is hit in that same frame: no shot in the air, nothing to dodge. A pale blue ray runs from the barrel's mouth to the hit and fades in 0.22 s. 36 damage, 150 m, three shots that come back one every 3 s, also while another weapon is in hand. New model, sound, ray and muzzle flash. Every gun now snaps the arm up to aim on the frame it fires, instead of easing it up after the shot. | `1d7e19b` |
+| 2026-12-28 | Violet skin, longer stagger | A fifth skin, Violet: purple armour, silver trim, pink details, blue visor, twin horns. The lobby's skin row fits five buttons. A melee stagger now lasts 0.4 s instead of 0.2 s; the stagger reaction stretches with it. | `1d7e19b` |
+| 2026-12-28 | Online is the same as offline | There is one PLAY button: the teams page is where a game against bots and an online room are set up. At its top a bar makes a room or joins one by its code; in a room it shows the code, SWITCH SIDE and LEAVE ROOM. The room starts with the bots, map and length the page had, and the host clicks seats to add or take out bots as when alone; the others click a seat to sit in it. Every map is offered online, the Ore Basin raid included: five a side, deposits rolled from a seed the host picks so every game has the same ones, and the host's game decides every mark, mining crew and vote, while the other games ask it and show what it decided. Crews can be shot by anybody and the host lands the hits. More than half of the surviving team's pilots vote to end a raid early. LAUNCH offers every pilot a fortune slip, as before a game against bots; the fight starts once all have drawn or gone without, or after 25 s, and the host can call it off. A slip raises or lowers the pilot's mech in every game. The separate online page and the PLAY ONLINE button are gone. | `1d7e19b` |
 
 ## Verification
 
-- 227 PlayMode tests pass, run from the command line on a copy of the project.
+- 234 PlayMode tests pass, run from the command line on a copy of the project.
 - Two macOS players on one machine played an online match against each other, once over Unity Relay and once directly, driven by a script: seats, positions, hits, kills, respawns, score and the trip back to the room agreed in both games.
-- Nobody has played online by hand, and not between two machines or from the Web build.
+- Nobody has played online by hand, and not between two machines or from the Web build. The online raid and the slips before an online fight are tested with the host alone; two games in a raid have not been run.
 - Nobody has play-tested the game or listened to the audio; all gameplay numbers are first estimates.
 
 ## 中文
@@ -142,10 +145,13 @@ Details, numbers and known gaps are in `plan.md`.
 | 2026-12-27 | 硬直受击动作 | 硬直中的机体有自己的受击动作:命中那一帧往刀砍来的方向仰,头跟着甩,双臂张开,膝盖一软,全身轻微抖动,在 0.2 秒硬直结束的同时站直;再挨一刀会重新来一次。不用普通受击的弹簧晃动,所以不会拖过硬直。训练假人在硬直期间往命中方向倾斜 14 度。两个不稳定的测试改成按时间而不是按帧来测。 | `c08f355` |
 | 2026-12-27 | 重击震屏 | 自己的机体被狙击枪或火箭筒打中时,屏幕重重地震 0.1 秒,全程同样幅度,到时间立刻停。震屏期间不叠加别的震动,所以火箭筒的爆炸震动不会接在后面。其他武器还是原来的轻微震动。联网时标记跟着命中一起发送。哪些武器、多久、多大都在战斗配置文件里。 | `c08f355` |
 | 2026-12-28 | 换武器和背挂武器 | 没拿在手上的武器挂在背上:最长的两把交叉斜挂,接下来两把竖挂在两边,第五把横挂在腰后,位置按每个角色自己的躯干算。换武器是 0.4 秒的动作:右手越过肩膀伸到背后,一半时换武器,再拿回前面。期间不能攻击,期间按下的攻击在换好后出手。时间在战斗配置文件里。另外:网页版打包不再因为 `MechFortunes` 失败,并且每次从空文件夹开始,旧的打包不会混进压缩包。 | `1f10847` |
+| 2026-12-28 | 光束炮 | 一把新枪,所有角色都可以放进第 2 到第 5 格。按下立刻射出,瞄准的目标在同一帧就被命中:没有飞行过程,无法躲闪。一道淡蓝色的光从枪管最前端连到命中点,0.22 秒内消失。伤害 36,射程 150 米,3 发弹药每 3 秒恢复一发,拿着别的武器时也照样恢复。新的模型、音效、光束和枪口火光。现在所有枪开火的那一帧手臂直接抬到瞄准位置,不再在射出后才慢慢抬起。 | `1d7e19b` |
+| 2026-12-28 | 紫色皮肤、硬直加长 | 第五个皮肤 Violet:紫色装甲、银色饰边、粉色点缀、蓝色目镜、双角。大厅的皮肤一排放得下五个按钮。近战硬直从 0.2 秒改成 0.4 秒,硬直的受击动作跟着变长。 | `1d7e19b` |
+| 2026-12-28 | 联网和单机一样 | 只剩一个"开始游戏"按钮:和电脑打和联网房间都在队伍页设置。队伍页顶部一栏可以创建房间或输入房间码加入;进房后这一栏显示房间码、"换到对面"和"离开房间"。房间从队伍页原来的电脑、地图和比赛长度开始,房主点座位放入或移出电脑,和单机一样;其他人点座位坐过去。所有地图都能联网打,包括 Ore Basin 的资源抢夺:五对五,矿点由房主选的种子生成,所以每个人的矿点都一样;标记、开采队和投票都由房主的游戏决定,其他人的游戏向房主请求并显示结果。开采队谁都能打,命中由房主落实。资源抢夺里存活一方过半数驾驶员投票就提前结束。"出击"后每个驾驶员都会被问要不要算卦,和打电脑之前一样;所有人抽完或选择不抽,或者 25 秒后,对战开始,房主可以取消。签对这位驾驶员的机体在每个人的游戏里都生效。单独的联网页和"在线对战"按钮去掉了。 | `1d7e19b` |
 
 ### 验证
 
-- 227 个 PlayMode 测试全部通过,是在项目的副本里用命令行跑的。
+- 234 个 PlayMode 测试全部通过,是在项目的副本里用命令行跑的。
 - 在一台电脑上开两个 macOS 包,由脚本操作打了一场联网对战,一次走 Unity Relay,一次直连:座位、位置、命中、击毁、重生、比分和回到房间,两边都一致。
-- 还没有人亲手联网玩过,也没有在两台电脑之间或者用网页版测过。
+- 还没有人亲手联网玩过,也没有在两台电脑之间或者用网页版测过。联网资源抢夺和联网前的算卦只测过房主一个人的情况,还没有两个游戏一起打过资源抢夺。
 - 没有人实际试玩过,也没有人听过音效;所有玩法数值都是初始估计。

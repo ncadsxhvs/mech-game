@@ -343,7 +343,10 @@ namespace Mech
             if (weapons == null) return;
             WeaponSlot weapon = weapons.Selected;
             bool gun = weapon != null && weapon.IsGun;
+            // A gun that gives shots back one at a time fills steadily toward the next one.
             float fill = !gun ? 1f
+                : weapon.RegensAmmo ? Mathf.Min(1f, (weapon.Ammo + (weapon.Ammo < weapon.magazineSize
+                    ? weapon.NextRoundProgress01 : 0f)) / weapon.magazineSize)
                 : weapon.IsReloading ? weapon.ReloadProgress01
                 : (float)weapon.Ammo / weapon.magazineSize;
             SetFill(reloadFill, fill);

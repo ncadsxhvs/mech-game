@@ -12,6 +12,8 @@ namespace Mech
     /// slip it names drops in on its cord and swings to rest. An upper slip raises the mech's base stats by a
     /// tenth for the battle, a lower one cuts them by a tenth, see <see cref="MechFortunes"/>. Once drawn, a
     /// slip stands: the only way on is into the battle.
+    /// In an online room every pilot is asked when the host launches, and the fight starts once all of them
+    /// have drawn or gone without. Only the host can call the launch off.
     /// </summary>
     public sealed class MechFortuneTeller : MonoBehaviour
     {
@@ -73,6 +75,7 @@ namespace Mech
         public event Action<Fortune> Drawn;
 
         Vector2 _cylinderHome, _stickHome, _slipHome;
+        readonly System.Collections.Generic.List<GameObject> _steppedAside = new System.Collections.Generic.List<GameObject>();
         Color _glowColour;
         bool _stickFlown, _slipSounded;
 
@@ -91,20 +94,59 @@ namespace Mech
             if (stage != null) stage.SetActive(false);
         }
 
+        /// <summary>Asked in an online room, where the fight starts for everybody at once.</summary>
+        public bool Online { get; private set; }
+
         /// <summary>Asks whether to draw a slip before the battle.</summary>
-        public void Ask()
+        public void Ask() => Ask(false, true);
+
+        /// <summary>
+        /// Asks whether to draw a slip before the battle. Online, only the host, who launched, can call it off.
+        /// </summary>
+        public void Ask(bool online, bool canCancel)
         {
             if (IsOpen) return;
+            Online = online;
             Revealed = false;
             Result = Fortune.None;
+            if (cancelButton != null) cancelButton.gameObject.SetActive(canCancel);
             question.SetActive(true);
         }
 
-        /// <summary>Puts the question away: the pilot stays on the teams page.</summary>
+        /// <summary>
+        /// Puts the question away: the pilot stays on the teams page. Online the host calls the launch off for
+        /// everybody; the others cannot.
+        /// </summary>
         public void Close()
         {
             if (!Asking) return;
+            if (Online)
+            {
+                if (!MechNet.IsHost) return;
+                MechNet.Instance.CancelLaunch();
+            }
+
             question.SetActive(false);
+        }
+
+        /// <summary>
+        /// Takes the question or the drawing off the screen without going anywhere: online, once the pilot is
+        /// done with their slip, or when the launch is called off.
+        /// </summary>
+        public void Dismiss()
+        {
+            if (question != null) question.SetActive(false);
+            if (stage != null && stage.activeSelf)
+            {
+                stage.SetActive(false);
+                if (audioSource != null) audioSource.Stop();
+                // The rest of the lobby's screen comes back as it was.
+                foreach (GameObject part in _steppedAside)
+                    if (part != null) part.SetActive(true);
+                _steppedAside.Clear();
+            }
+
+            Online = false;
         }
 
         /// <summary>Goes into the battle as the mech is, without a slip.</summary>
@@ -138,9 +180,14 @@ namespace Mech
                 : "Armour, damage, speed and thrusters are 10% lower for this battle.");
 
             // The drawing is a scene of its own: the rest of the lobby's screen steps aside for it.
+            _steppedAside.Clear();
             if (lobby != null)
                 foreach (Transform part in lobby.transform)
-                    if (part != transform) part.gameObject.SetActive(false);
+                    if (part != transform && part.gameObject.activeSelf)
+                    {
+                        _steppedAside.Add(part.gameObject);
+                        part.gameObject.SetActive(false);
+                    }
             stage.SetActive(true);
             Play(rattleSound);
             Pose(0f);

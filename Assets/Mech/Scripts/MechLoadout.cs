@@ -86,16 +86,6 @@ namespace Mech
             },
         };
 
-        /// <summary>The maps an online room can be fought on.</summary>
-        public static readonly MechMap[] Online = System.Array.FindAll(All, map => !map.raid);
-
-        /// <summary>The online map with an id, or the default one when there is none.</summary>
-        public static MechMap FindOnline(string id)
-        {
-            MechMap map = Find(id);
-            return map.raid ? Default : map;
-        }
-
         public static MechMap Default => All[0];
 
         /// <summary>The map with an id, or the default one when there is none.</summary>
@@ -208,7 +198,7 @@ namespace Mech
         /// </summary>
         public static bool StartAtTeams { get; set; }
 
-        /// <summary>The lobby opens on its online page the next time it loads.</summary>
+        /// <summary>The lobby opens on its teams page, with the room, the next time it loads: back from an online fight.</summary>
         public static bool StartOnline { get; set; }
 
         /// <summary>

@@ -61,7 +61,7 @@ namespace Mech
         [Tooltip("每次受到近战攻击硬直多少秒。不累加:再次受到近战攻击会重新计时。硬直期间原地不能移动、跳跃和攻击," +
                  "只能用道具和必杀技。How long each melee hit holds a mech. It does not add up: another hit starts " +
                  "the time again. Held, it cannot move, jump or attack; only the item and the special move work.")]
-        public float staggerSeconds = 0.2f;
+        public float staggerSeconds = 0.4f;
 
         [Header("换武器 Weapon swap")]
         [Tooltip("换武器的动作多少秒:手伸到背后,一半时换到新武器,再拿回前面。期间不能攻击。" +

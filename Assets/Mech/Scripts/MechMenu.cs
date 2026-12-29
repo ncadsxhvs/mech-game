@@ -16,10 +16,8 @@ namespace Mech
     /// </summary>
     public sealed class MechMenu : MonoBehaviour
     {
-        [Tooltip("Starts a game with the mech as it is: on to the teams.")]
+        [Tooltip("Starts a game with the mech as it is: on to the teams, alone with bots or in a room with friends.")]
         public Button playButton;
-        [Tooltip("Goes to the lobby's online page, where rooms are made and joined.")]
-        public Button onlineButton;
         [Tooltip("On to the page where the mech is rebuilt.")]
         public Button modifyButton;
         public Button settingsButton;
@@ -77,7 +75,6 @@ namespace Mech
             AudioListener.pause = false;
 
             playButton.onClick.AddListener(Play);
-            if (onlineButton != null) onlineButton.onClick.AddListener(PlayOnline);
             if (modifyButton != null) modifyButton.onClick.AddListener(Modify);
             settingsButton.onClick.AddListener(OpenSettings);
             quitButton.onClick.AddListener(MechSession.Quit);
@@ -219,20 +216,14 @@ namespace Mech
             turntable.Rotate(0f, -pixels / Screen.width * turnPerScreenWidth, 0f, Space.World);
         }
 
-        /// <summary>Starts a game with the mech as it is: on to the teams.</summary>
+        /// <summary>
+        /// Starts a game with the mech as it is: on to the teams, where the pilot fights bots or makes a room,
+        /// or joins one, to fight with friends.
+        /// </summary>
         public void Play()
         {
             if (!MechSession.CanLoadScene(MechSession.LobbyScene)) return;
             MechSession.StartAtTeams = true;
-            MechSession.LoadScene(MechSession.LobbyScene);
-        }
-
-        /// <summary>On to the online page: rooms with friends.</summary>
-        public void PlayOnline()
-        {
-            if (!MechSession.CanLoadScene(MechSession.LobbyScene)) return;
-            MechSession.StartAtTeams = false;
-            MechSession.StartOnline = true;
             MechSession.LoadScene(MechSession.LobbyScene);
         }
 

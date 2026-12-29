@@ -13,7 +13,7 @@ namespace Mech
     /// The lobby, in two pages. In the hangar the pilot picks a character (and with it the mech type), a skin, a weapon for each
     /// of the five slots, a special move and the one special item to carry, and sees the mech change as they
     /// do. On the teams page they fill the seats of the two teams with bots, up to three a side, and launch
-    /// into the battle. The mech on show is the real player mech, so everything the lobby offers and every
+    /// into the battle; or make a room there, or join one, and fill the seats with friends. The mech on show is the real player mech, so everything the lobby offers and every
     /// number it quotes comes from that mech itself.
     /// </summary>
     public sealed class MechLobby : MonoBehaviour
@@ -97,12 +97,11 @@ namespace Mech
         public Button launchButton;
 
         [Header("Teams")]
-        [Tooltip("The pilot's own seat. Shows the type that was picked.")]
-        public TMP_Text pilotSeat;
-        [Tooltip("The two blue seats beside the pilot. Clicking one puts a bot in it or takes the bot out.")]
-        public Button[] blueSeats = Array.Empty<Button>();
-        [Tooltip("The three red seats.")]
-        public Button[] redSeats = Array.Empty<Button>();
+        [Tooltip("Every seat, in the order of MechRoom: the five of the blue team (team A), then the red team's. " +
+                 "The pilot sits in the first one, offline. A raid uses all five a side, other maps three.")]
+        public Button[] seats = Array.Empty<Button>();
+        public TMP_Text blueHeading;
+        public TMP_Text redHeading;
         [Tooltip("One button per map, in the order of MechMaps.All.")]
         public Button[] mapButtons = Array.Empty<Button>();
         [Tooltip("One button per match length, in the order of MechMatchLengths.All.")]
@@ -133,13 +132,10 @@ namespace Mech
         public bool ShowingTeams { get; private set; }
 
         [Header("Online")]
-        [Tooltip("The page for online rooms.")]
-        public MechOnlinePage online;
+        [Tooltip("On the teams page: makes a room or joins one, and shows the room's code.")]
+        public MechOnlineBar online;
         [Tooltip("Asks, on the way into a battle, whether to draw a fortune slip first.")]
         public MechFortuneTeller fortuneTeller;
-
-        /// <summary>The online page is up.</summary>
-        public bool ShowingOnline { get; private set; }
 
         void Awake()
         {
@@ -187,17 +183,18 @@ namespace Mech
                 if (i < slotPlates.Length) slotPlates[i].onClick.AddListener(() => ShowSlot(slot));
             }
 
-            for (int i = 0; i < blueSeats.Length && i < Teams.blueBots.Length; i++)
+            for (int i = 0; i < seats.Length; i++)
             {
                 int seat = i;
-                blueSeats[i].onClick.AddListener(() => ToggleSeat(Team.Blue, seat));
+                if (seats[i] != null) seats[i].onClick.AddListener(() => ClickSeat(seat));
             }
 
-            for (int i = 0; i < redSeats.Length && i < Teams.redBots.Length; i++)
-            {
-                int seat = i;
-                redSeats[i].onClick.AddListener(() => ToggleSeat(Team.Red, seat));
-            }
+            // In a room the slip counts the moment it is drawn, in case the fight starts before the pilot is done.
+            if (fortuneTeller != null)
+                fortuneTeller.Drawn += fortune =>
+                {
+                    if (MechNet.InRoom) MechNet.Instance.SendSlip(fortune, false);
+                };
 
             for (int i = 0; i < mapButtons.Length && i < MechMaps.All.Length; i++)
             {
@@ -230,35 +227,36 @@ namespace Mech
         {
             ShownSlot = FirstFilledSlot();
             Changed();
-            // Back from an online fight, or on the way into one: the room is on the online page.
+            // Back from an online fight, or on the way into one: the room is on the teams page.
             bool online = MechSession.StartOnline || MechNet.InRoom;
             MechSession.StartOnline = false;
             if (online)
             {
                 MechSession.StartAtTeams = false;
-                ShowOnline();
+                ShowTeams();
                 return;
             }
 
             // Started from the main screen, the pilot is here for the teams and came past the hangar.
             _cameForTeams = MechSession.StartAtTeams;
             MechSession.StartAtTeams = false;
-            if (_cameForTeams)
-            {
-                // The way back from here is to the main screen, and the button says so.
-                TMP_Text back = backButton != null ? backButton.GetComponentInChildren<TMP_Text>() : null;
-                if (back != null) back.text = MechText.T("<  MAIN MENU");
-                ShowTeams();
-            }
+            if (_cameForTeams) ShowTeams();
             else ShowHangar();
         }
 
+        void OnEnable() => MechNet.Changed += OnRoomChanged;
+
+        void OnDisable() => MechNet.Changed -= OnRoomChanged;
+
         bool _cameForTeams;
 
-        /// <summary>Back from the teams: to the hangar, or to the main screen for a pilot who came straight from it.</summary>
+        /// <summary>
+        /// Back from the teams: to the hangar, or to the main screen for a pilot who came straight from it. A
+        /// pilot in a room goes to the hangar, since the main screen is out of the room.
+        /// </summary>
         public void BackFromTeams()
         {
-            if (_cameForTeams) ToMenu();
+            if (_cameForTeams && !MechNet.InRoom) ToMenu();
             else ShowHangar();
         }
 
@@ -266,21 +264,19 @@ namespace Mech
         {
             if (turntable != null) turntable.Rotate(0f, turnDegreesPerSecond * Time.deltaTime, 0f, Space.World);
             if (Keyboard.current == null) return;
-            if (ShowingOnline && online != null && online.IsTyping) return;
+            if (ShowingTeams && online != null && online.IsTyping) return;
             // The fortune question and the drawing take the keys while they are up.
             if (fortuneTeller != null && fortuneTeller.IsOpen) return;
             // Enter goes forward: from the hangar to the teams, from the teams into the battle.
             if (Keyboard.current.enterKey.wasPressedThisFrame || Keyboard.current.numpadEnterKey.wasPressedThisFrame)
             {
-                if (ShowingOnline) online.Launch();
-                else if (ShowingTeams) AskBeforeLaunch();
+                if (ShowingTeams) AskBeforeLaunch();
                 else Forward();
             }
             else if (Keyboard.current.escapeKey.wasPressedThisFrame)
             {
                 // Esc goes back: from the teams to the hangar, from the hangar to the main menu.
-                if (ShowingOnline) online.Back();
-                else if (ShowingTeams) BackFromTeams();
+                if (ShowingTeams) BackFromTeams();
                 else BackFromHangar();
             }
         }
@@ -292,52 +288,41 @@ namespace Mech
 
         // ---- Pages ----
 
-        /// <summary>Leaves the lobby for the main menu. What was picked is already saved.</summary>
+        /// <summary>Leaves the lobby for the main menu, and a room for it. What was picked is already saved.</summary>
         public void ToMenu()
         {
-            if (MechSession.CanLoadScene(MechSession.MenuScene)) MechSession.LoadScene(MechSession.MenuScene);
+            if (!MechSession.CanLoadScene(MechSession.MenuScene)) return;
+            if (MechNet.InRoom) MechNet.Leave(null, false);
+            MechSession.LoadScene(MechSession.MenuScene);
         }
 
         /// <summary>Shows the page on which the mech is built.</summary>
         public void ShowHangar()
         {
             ShowingTeams = false;
-            ShowingOnline = false;
             ShowPage();
             ShowCharacterDetails();
         }
 
-        /// <summary>Shows the page on which the seats of the two teams are filled.</summary>
+        /// <summary>
+        /// Shows the page on which the seats of the two teams are filled, alone with bots or in a room with
+        /// friends. A room hears about the mech as it is now.
+        /// </summary>
         public void ShowTeams()
         {
             ShowingTeams = true;
-            ShowingOnline = false;
             ShowPage();
+            if (MechNet.InRoom) MechNet.Instance.SendLoadout(Choice);
             RefreshTeams();
         }
 
-        /// <summary>Shows the page for online rooms. The room hears about the mech as it is now.</summary>
-        public void ShowOnline()
-        {
-            if (online == null) return;
-            ShowingTeams = false;
-            ShowingOnline = true;
-            ShowPage();
-            if (MechNet.InRoom) MechNet.Instance.SendLoadout(Choice);
-            online.Refresh();
-        }
-
-        /// <summary>Forward from the hangar: back to the room for a pilot in one, otherwise on to the teams.</summary>
-        public void Forward()
-        {
-            if (MechNet.InRoom) ShowOnline();
-            else ShowTeams();
-        }
+        /// <summary>Forward from the hangar, on to the teams.</summary>
+        public void Forward() => ShowTeams();
 
         /// <summary>Back from the hangar: to the room for a pilot in one, otherwise to the main menu.</summary>
         public void BackFromHangar()
         {
-            if (MechNet.InRoom) ShowOnline();
+            if (MechNet.InRoom) ShowTeams();
             else ToMenu();
         }
 
@@ -358,40 +343,76 @@ namespace Mech
 
         void ShowPage()
         {
-            if (hangarPage != null) hangarPage.SetActive(!ShowingTeams && !ShowingOnline);
+            if (hangarPage != null) hangarPage.SetActive(!ShowingTeams);
             if (teamsPage != null) teamsPage.SetActive(ShowingTeams);
-            if (online != null) online.gameObject.SetActive(ShowingOnline);
+            if (online != null) online.gameObject.SetActive(ShowingTeams);
             bool inRoom = MechNet.InRoom;
-            SetButtonText(teamsButton, inRoom ? "ROOM  >" : "TEAMS  >");
-            SetButtonText(menuButton, inRoom ? "<  ROOM" : "<  MAIN MENU");
-            if (title != null) title.text = MechText.T(ShowingOnline ? "ONLINE" : ShowingTeams ? "TEAMS" : "HANGAR");
+            SetButtonText(menuButton, inRoom ? "<  TEAMS" : "<  MAIN MENU");
+            SetButtonText(backButton, _cameForTeams && !inRoom ? "<  MAIN MENU" : "<  HANGAR");
+            if (title != null) title.text = MechText.T(ShowingTeams ? "TEAMS" : "HANGAR");
             if (subtitle != null)
-                subtitle.text = MechText.T(ShowingOnline
-                    ? "Play with friends: make a room and send its code, or join one."
-                    : ShowingTeams
-                    ? MechMaps.Find(Teams.map).raid
-                        ? "Five against five, every seat filled. Pick the map, then launch."
-                        : "Up to three against three. Fill the seats with bots, then launch."
-                    : inRoom
+                subtitle.text = MechText.T(!ShowingTeams
+                    ? inRoom
                         ? "Build your mech, then go back to the room."
-                        : "Build your mech, then pick the teams.");
+                        : "Build your mech, then pick the teams."
+                    : inRoom
+                    ? "An online room. Friends join with its code; the host sets up the fight."
+                    : ShownRoom.Raid
+                    ? "Five against five, every seat filled. Pick the map, then launch."
+                    : "Up to three against three. Fill the seats with bots, then launch.");
         }
 
-        /// <summary>Puts a bot in an empty seat, or takes the bot out of a taken one.</summary>
-        public void ToggleSeat(Team team, int seat)
+        // ---- The teams ----
+
+        /// <summary>
+        /// The room the teams page shows: online the room the pilot is in, otherwise one made from
+        /// <see cref="Teams"/> with the pilot alone in its first seat.
+        /// </summary>
+        public MechRoom ShownRoom => MechNet.InRoom ? MechNet.Instance.Room : MechRoom.From(Teams, string.Empty, Choice);
+
+        /// <summary>The seat of the pilot at this screen.</summary>
+        public int MySeat => MechNet.InRoom ? MechNet.Instance.MySeat : 0;
+
+        /// <summary>This pilot sets up the fight: alone, or as the host of a room.</summary>
+        public bool SetsUp => !MechNet.InRoom || MechNet.IsHost;
+
+        /// <summary>The room is busy: drawing slips or fighting, and its seats and choices are fixed.</summary>
+        static bool RoomBusy => MechNet.InRoom && (MechNet.Instance.Room.drawing || MechNet.Instance.Room.inBattle);
+
+        /// <summary>
+        /// A click on a seat. Whoever sets up the fight puts a bot in an empty seat or takes it out; in a room
+        /// the others, and on a raid everybody, move to the seat instead.
+        /// </summary>
+        public void ClickSeat(int seat)
         {
-            bool[] seats = team == Team.Blue ? Teams.blueBots : Teams.redBots;
-            if (seat < 0 || seat >= seats.Length) return;
-            // A raid fills every seat itself.
-            if (MechMaps.Find(Teams.map).raid) return;
-            seats[seat] = !seats[seat];
-            MechSession.SaveTeams(Teams);
-            RefreshTeams();
+            MechRoom room = ShownRoom;
+            if (!room.IsOpen(seat) || room.seats[seat].taken || RoomBusy) return;
+            if (!MechNet.InRoom)
+            {
+                if (room.Raid) return;
+                int team = MechRoom.TeamOf(seat), slot = MechRoom.SlotOf(seat);
+                bool[] bots = team == 0 ? Teams.blueBots : Teams.redBots;
+                int index = team == 0 ? slot - 1 : slot;
+                if (index < 0 || index >= bots.Length) return;
+                bots[index] = !bots[index];
+                MechSession.SaveTeams(Teams);
+                RefreshTeams();
+                return;
+            }
+
+            if (MechNet.IsHost && !room.Raid) MechNet.Instance.ToggleBot(seat);
+            else MechNet.Instance.RequestSeat(seat);
         }
 
         /// <summary>Picks the map the fight is on.</summary>
         public void SelectMap(string id)
         {
+            if (MechNet.InRoom)
+            {
+                MechNet.Instance.SetMap(id);
+                return;
+            }
+
             Teams.map = MechMaps.Find(id).id;
             MechSession.SaveTeams(Teams);
             RefreshTeams();
@@ -399,18 +420,88 @@ namespace Mech
 
         public void SelectLength(string id)
         {
+            if (MechNet.InRoom)
+            {
+                MechNet.Instance.SetLength(id);
+                return;
+            }
+
             Teams.length = MechMatchLengths.Find(id).id;
             MechSession.SaveTeams(Teams);
             RefreshTeams();
         }
 
+        // Where the seats stand: three a side, or five smaller ones on a raid.
+        const float SeatTop = -230f, SeatStep = 64f, SeatHeight = 56f, SeatFont = 22f;
+        const float RaidSeatTop = -216f, RaidSeatStep = 41f, RaidSeatHeight = 38f, RaidSeatFont = 18f;
+        const float TeamGap = 246f;
+
+        void PlaceSeats(int teamSize)
+        {
+            bool raid = teamSize > MechRoom.BattleSeats;
+            for (int seat = 0; seat < seats.Length; seat++)
+            {
+                if (seats[seat] == null) continue;
+                var rect = (RectTransform)seats[seat].transform;
+                int slot = MechRoom.SlotOf(seat);
+                float y = (raid ? RaidSeatTop - slot * RaidSeatStep : SeatTop - slot * SeatStep) -
+                          MechRoom.TeamOf(seat) * TeamGap;
+                float height = raid ? RaidSeatHeight : SeatHeight;
+                rect.anchoredPosition = new Vector2(rect.anchoredPosition.x, y);
+                rect.sizeDelta = new Vector2(rect.sizeDelta.x, height);
+                TMP_Text label = seats[seat].GetComponentInChildren<TMP_Text>(true);
+                if (label == null) continue;
+                label.rectTransform.sizeDelta = new Vector2(label.rectTransform.sizeDelta.x, height - 8f);
+                label.fontSizeMax = raid ? RaidSeatFont : SeatFont;
+            }
+        }
+
+        void OnRoomChanged()
+        {
+            if (this == null) return;
+            if (!MechNet.InRoom)
+            {
+                // Out of the room: the drawing, if there was one, is off.
+                if (fortuneTeller != null && fortuneTeller.Online) fortuneTeller.Dismiss();
+                if (ShowingTeams) RefreshTeams();
+                return;
+            }
+
+            MechRoom room = MechNet.Instance.Room;
+            int mine = MechNet.Instance.MySeat;
+            if (fortuneTeller != null)
+            {
+                bool asked = room.drawing && mine >= 0 && !room.seats[mine].ready;
+                if (asked && !fortuneTeller.IsOpen && !_slipAsked)
+                {
+                    // The host launched: every pilot is asked about a slip, as on the way into any fight.
+                    _slipAsked = true;
+                    if (!ShowingTeams) ShowTeams();
+                    fortuneTeller.Ask(true, MechNet.IsHost);
+                }
+                else if (!room.drawing)
+                {
+                    _slipAsked = false;
+                    if (fortuneTeller.Online) fortuneTeller.Dismiss();
+                }
+            }
+
+            if (ShowingTeams) RefreshTeams();
+            else ShowPage();
+        }
+
+        bool _slipAsked;
+
         void RefreshTeams()
         {
-            MechMap map = MechMaps.Find(Teams.map);
+            MechRoom room = ShownRoom;
+            MechMap map = MechMaps.Find(room.map);
+            bool inRoom = MechNet.InRoom, setsUp = SetsUp && !RoomBusy;
             // A raid runs on its own clock: one line where the lengths are.
             for (int i = 0; i < lengthButtons.Length && i < MechMatchLengths.All.Length; i++)
             {
-                Mark(lengthButtons[i], MechMatchLengths.All[i].id == Teams.length);
+                Mark(lengthButtons[i], MechMatchLengths.All[i].id == room.length);
+                lengthButtons[i].interactable = setsUp;
                 if (lengthButtons[i].gameObject.activeSelf == map.raid) lengthButtons[i].gameObject.SetActive(!map.raid);
             }
 
@@ -424,8 +515,9 @@ namespace Mech
 
             for (int i = 0; i < mapButtons.Length && i < MechMaps.All.Length; i++)
             {
-                bool picked = MechMaps.All[i].id == Teams.map;
+                bool picked = MechMaps.All[i].id == room.map;
                 Mark(mapButtons[i], picked);
+                mapButtons[i].interactable = setsUp;
                 if (picked && mapPreview != null && i < mapPictures.Length)
                 {
                     mapPreview.sprite = mapPictures[i];
@@ -433,85 +525,140 @@ namespace Mech
                 }
             }
 
-            if (pilotSeat != null) pilotSeat.text = MechText.F("YOU  -  {0}", MechTypes.Label(Choice.Type));
-            if (map.raid)
+            int mine = MySeat;
+            if (blueHeading != null)
+                blueHeading.text = MechText.T(inRoom
+                    ? MechRoom.TeamOf(mine) == 0 ? "TEAM A  -  YOUR SIDE" : "TEAM A"
+                    : "BLUE TEAM  -  YOUR SIDE");
+            if (redHeading != null)
+                redHeading.text = MechText.T(inRoom
+                    ? MechRoom.TeamOf(mine) == 1 ? "TEAM B  -  YOUR SIDE" : "TEAM B"
+                    : "RED TEAM  -  THE ENEMY");
+
+            PlaceSeats(room.TeamSize);
+            for (int seat = 0; seat < seats.Length && seat < MechRoom.SeatCount; seat++)
             {
-                ShowRaidTeams(map);
+                Button button = seats[seat];
+                if (button == null) continue;
+                bool open = room.IsOpen(seat);
+                if (button.gameObject.activeSelf != open) button.gameObject.SetActive(open);
+                if (!open) continue;
+                MechSeatKind kind = room.Kind(seat);
+                var label = button.GetComponentInChildren<TMP_Text>();
+                if (label != null) label.text = SeatText(room, seat, kind, mine);
+                Mark(button, kind != MechSeatKind.Empty);
+                button.interactable = !room.seats[seat].taken && !RoomBusy && (inRoom || (!map.raid && seat != 0));
+            }
+
+            if (launchButton != null)
+            {
+                bool busy = inRoom && MechNet.Instance.Room.drawing;
+                SetButtonText(launchButton, !inRoom || MechNet.IsHost ? busy ? "STARTING" : "LAUNCH" : "WAITING");
+                launchButton.interactable = !inRoom || (MechNet.IsHost && MechNet.Instance.CanLaunch);
+            }
+
+            if (online != null) online.Refresh();
+            ShowTeamsDetails(room, map);
+        }
+
+        string SeatText(MechRoom room, int seat, MechSeatKind kind, int mine)
+        {
+            bool inRoom = MechNet.InRoom;
+            if (kind == MechSeatKind.Pilot)
+            {
+                if (!inRoom) return MechText.F("YOU  -  {0}", MechTypes.Label(Choice.Type));
+                MechRoomSeat pilot = room.seats[seat];
+                string text = $"{pilot.name.ToUpperInvariant()}  -  {MechText.T(CharacterName(pilot.loadout.body)).ToUpperInvariant()}";
+                if (seat == mine) text = MechText.F("{0}  (YOU)", text);
+                if (pilot.client == 0) text = MechText.F("{0}  -  HOST", text);
+                if (room.drawing && pilot.ready) text = MechText.F("{0}  -  READY", text);
+                return text;
+            }
+
+            if (room.Raid)
+                return MechText.T(inRoom && !RoomBusy ? "BOT  -  CLICK TO SIT HERE" : "BOT  -  A RAID FILLS EVERY SEAT");
+            bool toggles = !inRoom || MechNet.IsHost;
+            if (kind == MechSeatKind.Bot)
+                return MechText.T(toggles ? "BOT  -  CLICK TO TAKE IT OUT" : "BOT  -  CLICK TO SIT HERE");
+            return MechText.T(toggles ? "EMPTY  -  CLICK TO ADD A BOT" : "OPEN  -  CLICK TO SIT HERE");
+        }
+
+        /// <summary>The panel on the right of the teams page: who fights, where, and how it is won.</summary>
+        void ShowTeamsDetails(MechRoom room, MechMap map)
+        {
+            bool inRoom = MechNet.InRoom;
+            var text = new StringBuilder();
+            text.AppendLine(map.raid
+                ? MechText.F("Map: {0}. Deposits of every colour, three rich cores.", MechText.T(map.name))
+                : MechText.F("Map: {0}. {1}", MechText.T(map.name), MechText.T(map.description)));
+            text.AppendLine();
+
+            int a = room.Strength(0), b = room.Strength(1);
+            if (inRoom)
+            {
+                for (int team = 0; team < 2; team++)
+                {
+                    int pilots = room.Pilots(team), bots = room.Strength(team) - pilots;
+                    text.AppendLine(MechText.F(team == 0 ? "Team A: {0}, {1}." : "Team B: {0}, {1}.",
+                        MechText.F(pilots == 1 ? "{0} pilot" : "{0} pilots", pilots),
+                        MechText.F(bots == 1 ? "{0} bot" : "{0} bots", bots)));
+                }
+
+                if (room.drawing)
+                {
+                    if (!map.raid) text.AppendLine();
+                    int ready = 0;
+                    foreach (MechRoomSeat seat in room.seats)
+                        if (seat.taken && seat.ready) ready++;
+                    text.AppendLine(MechText.F("Drawing fortune slips: {0} of {1} pilots are ready.", ready, room.PilotCount));
+                }
+                // On a raid the seats say what a click does, and the rules need the room.
+                else if (!map.raid)
+                {
+                    text.AppendLine();
+                    if (!MechNet.IsHost)
+                        text.AppendLine(MechText.T("Click an open seat to move to it. The host sets up the fight and launches it."));
+                    else if (!MechNet.Instance.CanLaunch)
+                        text.AppendLine(MechText.T("Both teams need somebody in them: a pilot or a bot."));
+                    else
+                        text.AppendLine(MechText.T("Click a seat to put a bot in it, or to take the bot out. Launch when everybody is in."));
+                }
+            }
+            else if (!map.raid)
+            {
+                int allies = a - 1;
+                text.AppendLine(allies == 0 ? MechText.T("Blue: you, on your own.")
+                    : allies == 1 ? MechText.T("Blue: you and 1 bot.")
+                    : MechText.F("Blue: you and {0} bots.", allies));
+                text.AppendLine(b == 0 ? MechText.T("Red: nobody. Only the practice targets are out there.")
+                    : b == 1 ? MechText.T("Red: 1 bot.")
+                    : MechText.F("Red: {0} bots.", b));
+                text.AppendLine();
+                text.AppendLine(MechText.T("Click a seat to put a bot in it, or to take the bot out."));
+            }
+
+            if (!map.raid)
+            {
+                text.AppendLine();
+                MechMatchLength length = MechMatchLengths.Find(room.length);
+                text.AppendLine(MechText.T("A team scores every time it destroys a mech of the other team. Destroyed mechs come back."));
+                text.Append(b == 0
+                    ? MechText.T("Practice has no clock and no winner.")
+                    : MechText.F("First to {0} wins, or whoever leads after {1}.", length.scoreLimit, length.Clock));
+                Show(MechText.F("{0} VS {1}", a, b), text.ToString());
                 return;
             }
 
-            MarkSeats(blueSeats, Teams.blueBots);
-            MarkSeats(redSeats, Teams.redBots);
-
-            int allies = Teams.BlueCount - 1, enemies = Teams.RedCount;
-            var text = new StringBuilder();
-            text.AppendLine(MechText.F("Map: {0}. {1}", MechText.T(map.name), MechText.T(map.description)));
-            text.AppendLine();
-            text.AppendLine(allies == 0 ? MechText.T("Blue: you, on your own.")
-                : allies == 1 ? MechText.T("Blue: you and 1 bot.")
-                : MechText.F("Blue: you and {0} bots.", allies));
-            text.AppendLine(enemies == 0 ? MechText.T("Red: nobody. Only the practice targets are out there.")
-                : enemies == 1 ? MechText.T("Red: 1 bot.")
-                : MechText.F("Red: {0} bots.", enemies));
-            text.AppendLine();
-            text.AppendLine(MechText.T("Click a seat to put a bot in it, or to take the bot out."));
-            text.AppendLine();
-            MechMatchLength length = MechMatchLengths.Find(Teams.length);
-            text.AppendLine(MechText.T("A team scores every time it destroys a mech of the other team. Destroyed mechs come back."));
-            text.Append(enemies == 0
-                ? MechText.T("Practice has no clock and no winner.")
-                : MechText.F("First to {0} wins, or whoever leads after {1}.", length.scoreLimit, length.Clock));
-            Show(MechText.F("{0} VS {1}", Teams.BlueCount, enemies), text.ToString());
-        }
-
-        /// <summary>
-        /// The teams of a raid: five a side, every other seat a bot. The seats cannot be changed and the match
-        /// lengths do not apply, so the panel says how a raid goes instead.
-        /// </summary>
-        void ShowRaidTeams(MechMap map)
-        {
-            // One row per side says who fills it; the other seats step aside.
-            RaidSeats(blueSeats, MechText.T("4 BOTS  -  A RAID FILLS EVERY SEAT"));
-            RaidSeats(redSeats, MechText.T("5 BOTS  -  A RAID FILLS EVERY SEAT"));
-
+            // In a room the teams take two lines more, so the rules close up to fit above the map.
             string key = MechKeys.Label(MechKey.Unlock);
-            var text = new StringBuilder();
-            text.AppendLine(MechText.F("Map: {0}. Deposits of every colour, three rich cores.", MechText.T(map.name)));
-            text.AppendLine();
+            if (inRoom) text.AppendLine();
             text.AppendLine(MechText.F("Hold still by a deposit and press {0} to mark it: 8 seconds, no moving, no hits. " +
                                        "Your team learns its worth and banks 40%, then 8% less each later mark, 5 marks in all.", key));
-            text.AppendLine();
+            if (!inRoom) text.AppendLine();
             text.AppendLine(MechText.T("Call a mining crew to a marked deposit: in 5 minutes it takes the rest, unless destroyed."));
-            text.AppendLine();
+            if (!inRoom) text.AppendLine();
             text.Append(MechText.T("Nobody comes back. 12 minutes, or a vote to end once a team is wiped out. The bigger haul wins."));
             Show(MechText.T("5 VS 5  -  RESOURCE RAID"), text.ToString());
-        }
-
-        void RaidSeats(Button[] buttons, string first)
-        {
-            for (int i = 0; i < buttons.Length; i++)
-            {
-                if (buttons[i] == null) continue;
-                buttons[i].gameObject.SetActive(i == 0);
-                if (i != 0) continue;
-                var label = buttons[i].GetComponentInChildren<TMP_Text>();
-                if (label != null) label.text = first;
-                Mark(buttons[i], true);
-                buttons[i].interactable = false;
-            }
-        }
-
-        void MarkSeats(Button[] buttons, bool[] taken)
-        {
-            for (int i = 0; i < buttons.Length && i < taken.Length; i++)
-            {
-                if (buttons[i] == null) continue;
-                var label = buttons[i].GetComponentInChildren<TMP_Text>();
-                if (label != null) label.text = MechText.T(taken[i] ? "BOT  -  CLICK TO TAKE IT OUT" : "EMPTY  -  CLICK TO ADD A BOT");
-                Mark(buttons[i], taken[i]);
-                buttons[i].interactable = true;
-                if (!buttons[i].gameObject.activeSelf) buttons[i].gameObject.SetActive(true);
-            }
         }
 
         // ---- Picking ----
@@ -591,16 +738,36 @@ namespace Mech
             ShowWeaponDetails(slot);
         }
 
-        /// <summary>The way into the battle from the teams page: first the offer of a fortune slip.</summary>
+        /// <summary>
+        /// The way into the battle from the teams page: first the offer of a fortune slip. In a room the host
+        /// launches, and every pilot is offered one.
+        /// </summary>
         public void AskBeforeLaunch()
         {
+            if (MechNet.InRoom)
+            {
+                if (MechNet.IsHost) MechNet.Instance.Launch();
+                return;
+            }
+
             if (fortuneTeller != null) fortuneTeller.Ask();
             else Launch();
         }
 
-        /// <summary>Starts the battle with what is picked, and the slip drawn if there is one.</summary>
+        /// <summary>
+        /// Starts the battle with what is picked, and the slip drawn if there is one. In a room the pilot is done
+        /// with their slip, and the fight starts once everybody is.
+        /// </summary>
         public void Launch()
         {
+            if (MechNet.InRoom)
+            {
+                MechNet.Instance.SendSlip(MechSession.Fortune, true);
+                if (fortuneTeller != null) fortuneTeller.Dismiss();
+                RefreshTeams();
+                return;
+            }
+
             MechSession.Choice = Choice.Clone();
             MechSession.Teams = Teams.Clone();
             MechSession.Save(Choice);
@@ -820,7 +987,8 @@ namespace Mech
                 // A short reload is the good one, so the bar is how quick it is.
                 float quick = weapon.reloadTime > 0f ? 1f / weapon.reloadTime : 0f;
                 Stat("RELOAD TIME", quick, BestOfWeapons(true, w => w.reloadTime > 0f ? 1f / w.reloadTime : 0f),
-                    MechText.F("{0:0.#} s", weapon.reloadTime));
+                    weapon.RegensAmmo ? MechText.F("{0:0.#} s a shot", weapon.ammoRegenSeconds)
+                        : MechText.F("{0:0.#} s", weapon.reloadTime));
                 Stat("RANGE", weapon.shotRange, BestOfWeapons(true, w => w.shotRange), MechText.F("{0} m", weapon.shotRange.ToString("0")));
             }
             else
@@ -892,13 +1060,17 @@ namespace Mech
             if (weapon.IsGun)
             {
                 text.AppendLine(MechText.F("Damage  {0:0} a shot", weapon.shotDamage));
-                text.AppendLine(MechText.F("Magazine  {0}    Reload  {1:0.#} s", weapon.magazineSize, weapon.reloadTime));
+                text.AppendLine(weapon.RegensAmmo
+                    ? MechText.F("Magazine  {0}    One shot back every {1:0.#} s", weapon.magazineSize, weapon.ammoRegenSeconds)
+                    : MechText.F("Magazine  {0}    Reload  {1:0.#} s", weapon.magazineSize, weapon.reloadTime));
                 text.AppendLine(weapon.automatic
                     ? MechText.F("Automatic, a shot every {0:0.##} s", weapon.fireInterval)
                     : MechText.F("One shot per click, {0:0.#} s apart", weapon.fireInterval));
-                text.AppendLine(MechText.F("Range  {0:0} m    Shot speed  {1:0} m/s", weapon.shotRange,
-                    weapon.projectileSpeed));
-                text.Append(weapon.shotHomingTurnRate > 0f
+                text.AppendLine(weapon.hitscan
+                    ? MechText.F("Range  {0:0} m    Hits the moment it fires", weapon.shotRange)
+                    : MechText.F("Range  {0:0} m    Shot speed  {1:0} m/s", weapon.shotRange, weapon.projectileSpeed));
+                text.Append(weapon.hitscan ? MechText.T("A straight beam, nothing to dodge once it fires")
+                    : weapon.shotHomingTurnRate > 0f
                     ? MechText.F("Homes in on a locked target, {0:0} degrees a second", weapon.shotHomingTurnRate)
                     : MechText.T("Flies straight, no homing"));
                 if (weapon.splashRadius > 0f)

@@ -99,6 +99,10 @@ namespace Mech
         float _walk;
         float _aimUntil;
         float _recoil;
+        bool _raiseArmNow;
+
+        /// <summary>The body has been posed for this frame. What is drawn from it, such as a gun's ray, follows.</summary>
+        public event System.Action Posed;
         float _dip;
         bool _wasGrounded = true;
         Vector3 _hipsRest;
@@ -272,6 +276,9 @@ namespace Mech
 
         void OnShotFired()
         {
+            // A gun is aimed when it fires: an arm still at low ready goes straight up to aim on this frame
+            // rather than easing up after the shot has left.
+            if (Time.time >= _aimUntil) _raiseArmNow = true;
             _aimUntil = Time.time + aimHold;
             _recoil = 1f;
         }
@@ -541,10 +548,12 @@ namespace Mech
             Turn(kneeL, new Vector3(kneeLBend, 0f, 0f), quick);
             Turn(kneeR, new Vector3(kneeRBend, 0f, 0f), quick);
             Turn(armL, new Vector3(armLPitch, 0f, armLRoll), quick);
-            Turn(armR, new Vector3(armRPitch, 0f, armRRoll), blend);
+            float armBlend = _raiseArmNow && !swinging && !whirling ? 1f : blend;
+            _raiseArmNow = false;
+            Turn(armR, new Vector3(armRPitch, 0f, armRRoll), armBlend);
             Turn(elbowL, new Vector3(elbowLBend, 0f, 0f), quick);
-            Turn(elbowR, new Vector3(elbowRBend, 0f, 0f), blend);
-            Turn(handR, Vector3.zero, blend);
+            Turn(elbowR, new Vector3(elbowRBend, 0f, 0f), armBlend);
+            Turn(handR, Vector3.zero, armBlend);
             Turn(chest, new Vector3(chestLean, chestTwist, _flinch.z), quick);
             // The eyes stay on the target while the chest turns under them. A hit snaps the head with the chest.
             Vector3 look = HeadLook() - new Vector3(chestLean, chestTwist + hipsTwist, 0f) * _sword
@@ -594,6 +603,8 @@ namespace Mech
                 Vector3 tip = streak ? blade.TransformPoint(0f, 0f, lit.bladeLength) : Vector3.zero;
                 bladeTrail.Follow(streak, hilt, tip, streak ? lit.color : Color.clear);
             }
+
+            Posed?.Invoke();
         }
 
         float ArmLength => _upperArm + _forearm;

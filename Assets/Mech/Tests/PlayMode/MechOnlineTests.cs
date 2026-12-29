@@ -16,7 +16,7 @@ namespace Mech.Tests
 {
     /// <summary>
     /// Online rooms: who sits where, where every pilot's mech stands in each game, and a room hosted on this
-    /// machine going into a fight and back out again.
+    /// machine, on the same teams page as a game alone, going into a fight, slips and raid included, and back.
     /// </summary>
     public sealed class MechOnlineTests
     {
@@ -43,6 +43,8 @@ namespace Mech.Tests
             MechSession.Choice = null;
             MechSession.Teams = null;
             MechSession.StartOnline = false;
+            MechSession.Fortune = Fortune.None;
+            MechFortunes.Forced = Fortune.None;
             Time.timeScale = 1f;
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
@@ -103,48 +105,99 @@ namespace Mech.Tests
         {
             MechRoom room = RoomWith(0, 1, 2, 3);
             Assert.AreEqual(0, room.SeatOf(0));
-            Assert.AreEqual(3, room.SeatOf(1), "The second pilot should start on the other team");
+            Assert.AreEqual(5, room.SeatOf(1), "The second pilot should start on the other team");
             Assert.AreEqual(1, room.SeatOf(2));
-            Assert.AreEqual(4, room.SeatOf(3));
+            Assert.AreEqual(6, room.SeatOf(3));
 
             room = RoomWith(0, 1, 2, 3, 4, 5);
-            Assert.AreEqual(-1, room.FreeSeat(), "Six pilots fill the room");
+            Assert.AreEqual(-1, room.FreeSeat(), "Six pilots fill a room on a battle map");
             room.Remove(4);
             Assert.AreEqual(room.SeatOf(4), -1);
             Assert.AreEqual(2, room.FreeSeat(), "The seat that was left is free again");
+
+            // A raid has five seats a side.
+            Assert.IsTrue(room.SetMap("map.basin"));
+            Assert.AreEqual(2, room.FreeSeat());
+            room.seats[2] = new MechRoomSeat { taken = true, client = 4, name = "P4" };
+            Assert.AreEqual(3, room.FreeSeat());
         }
 
         [Test]
-        public void Room_FillsOpenSeatsWithBotsOnlyWhenAsked()
+        public void Room_PutsABotInASeatOnlyWhenAsked_AndAPilotBeforeIt()
         {
             MechRoom room = RoomWith(0, 1);
-            room.Resize(2);
             Assert.AreEqual(MechSeatKind.Pilot, room.Kind(0));
-            Assert.AreEqual(MechSeatKind.Bot, room.Kind(1));
-            Assert.AreEqual(MechSeatKind.Empty, room.Kind(2), "A closed seat is empty whatever the bots");
-            Assert.AreEqual(2, room.Strength(0));
-            Assert.AreEqual(2, room.Strength(1));
-
-            room.bots = false;
             Assert.AreEqual(MechSeatKind.Empty, room.Kind(1));
-            Assert.AreEqual(1, room.Strength(0));
+            Assert.IsTrue(room.ToggleBot(1));
+            Assert.AreEqual(MechSeatKind.Bot, room.Kind(1));
+            Assert.IsFalse(room.ToggleBot(0), "A pilot's seat takes no bot");
+            Assert.IsFalse(room.ToggleBot(3), "A seat the map does not use takes no bot");
+            Assert.AreEqual(2, room.Strength(0));
+            Assert.AreEqual(1, room.Strength(1));
+
+            // A newcomer takes a seat without a bot first, then one with: the bot steps aside, and comes back
+            // when they leave.
+            room = RoomWith(0);
+            room.ToggleBot(5);
+            room.ToggleBot(1);
+            room.ToggleBot(2);
+            room.seats[room.FreeSeat()] = new MechRoomSeat { taken = true, client = 1, name = "P1" };
+            Assert.AreEqual(6, room.SeatOf(1), "The newcomer should take the team's seat without a bot");
+            // Team A's other seats both have bots: one of them steps aside.
+            int seat = room.FreeSeat();
+            Assert.AreEqual(1, seat);
+            room.seats[seat] = new MechRoomSeat { taken = true, client = 2, name = "P2", bot = room.seats[seat].bot };
+            Assert.AreEqual(MechSeatKind.Pilot, room.Kind(1));
+            room.Remove(2);
+            Assert.AreEqual(MechSeatKind.Bot, room.Kind(1), "The bot should take the seat back");
         }
 
         [Test]
-        public void Room_MovesPilotsAndKeepsThemSeatedWhenTheTeamsShrink()
+        public void Room_MovesPilotsAndKeepsThemSeatedWhenTheMapChanges()
         {
             MechRoom room = RoomWith(0, 1, 2);
-            Assert.IsTrue(room.Move(2, 5), "A pilot can move to an open, free seat");
-            Assert.AreEqual(5, room.SeatOf(2));
-            Assert.IsFalse(room.Move(2, 3), "Not onto another pilot");
-            Assert.AreEqual(5, room.SeatOf(2));
+            Assert.IsTrue(room.Move(2, 7), "A pilot can move to an open, free seat");
+            Assert.AreEqual(7, room.SeatOf(2));
+            Assert.IsFalse(room.Move(2, 5), "Not onto another pilot");
+            Assert.IsFalse(room.Move(2, 8), "Not into a seat the map does not use");
+            Assert.IsTrue(room.SwitchSides(2));
+            Assert.AreEqual(0, MechRoom.TeamOf(room.SeatOf(2)), "SWITCH SIDE goes to the other team");
 
-            Assert.IsTrue(room.Resize(2));
-            Assert.AreEqual(3, room.PilotCount, "Nobody is dropped when the teams shrink");
+            // On a raid the fourth and fifth seats open; off it, pilots there move up.
+            Assert.IsTrue(room.SetMap("map.basin"));
+            Assert.IsTrue(room.Move(1, 9));
+            Assert.IsTrue(room.SetMap("map.desert"));
+            Assert.AreEqual(3, room.PilotCount, "Nobody is dropped when the map changes");
             foreach (long client in new long[] { 0, 1, 2 })
-                Assert.IsTrue(room.IsOpen(room.SeatOf(client)), $"Pilot {client} sits in a closed seat");
+                Assert.IsTrue(room.IsOpen(room.SeatOf(client)), $"Pilot {client} sits in a seat the map does not use");
 
-            Assert.IsFalse(RoomWith(0, 1, 2).Resize(1), "Three pilots do not fit in one against one");
+            room = RoomWith(0, 1, 2, 3, 4, 5);
+            Assert.IsTrue(room.SetMap("map.basin"));
+            room.seats[room.FreeSeatOn(0)] = new MechRoomSeat { taken = true, client = 6, name = "P6" };
+            room.seats[room.FreeSeatOn(0)] = new MechRoomSeat { taken = true, client = 7, name = "P7" };
+            Assert.AreEqual(5, room.Pilots(0));
+            Assert.IsFalse(room.SetMap("map.city"), "Five pilots on a team do not fit in three seats");
+            Assert.AreEqual("map.basin", room.map);
+        }
+
+        [Test]
+        public void Room_StartsAsTheTeamsPageWasLeft()
+        {
+            var teams = new MechTeams
+            {
+                blueBots = new[] { true, false },
+                redBots = new[] { false, true, true },
+                map = "map.rift",
+                length = "match.long",
+            };
+            MechRoom room = MechRoom.From(teams, "ACE", new MechLoadoutChoice { body = "body.reaper" }, 0);
+            Assert.AreEqual(MechSeatKind.Pilot, room.Kind(0));
+            Assert.AreEqual("body.reaper", room.seats[0].loadout.body);
+            CollectionAssert.AreEqual(
+                new[] { MechSeatKind.Bot, MechSeatKind.Empty, MechSeatKind.Empty, MechSeatKind.Bot, MechSeatKind.Bot },
+                new[] { room.Kind(1), room.Kind(2), room.Kind(5), room.Kind(6), room.Kind(7) });
+            Assert.AreEqual("map.rift", room.map);
+            Assert.AreEqual("match.long", room.length);
         }
 
         [Test]
@@ -152,12 +205,18 @@ namespace Mech.Tests
         {
             MechRoom room = RoomWith(0, 7);
             room.seats[0].loadout.body = "body.reaper";
-            room.map = "map.desert";
+            room.seats[0].fortune = Fortune.Upper;
+            room.seats[2].bot = true;
+            room.map = "map.basin";
+            room.seed = 1234;
             MechRoom copy = JsonUtility.FromJson<MechRoom>(JsonUtility.ToJson(room));
             Assert.IsTrue(copy.IsValid);
             Assert.AreEqual("body.reaper", copy.seats[0].loadout.body);
+            Assert.AreEqual(Fortune.Upper, copy.seats[0].fortune);
+            Assert.IsTrue(copy.seats[2].bot);
             Assert.AreEqual(7, copy.seats[copy.SeatOf(7)].client);
-            Assert.AreEqual("map.desert", copy.map);
+            Assert.AreEqual("map.basin", copy.map);
+            Assert.AreEqual(1234, copy.seed);
         }
 
         [Test]
@@ -207,8 +266,7 @@ namespace Mech.Tests
 
         static string Text(Component component) => component.GetComponentInChildren<TMP_Text>().text;
 
-        [UnityTest]
-        public IEnumerator HostedRoom_GoesIntoAFightAndBackOut()
+        static IEnumerator OpenTeams()
         {
 #if UNITY_EDITOR
             yield return EditorSceneManager.LoadSceneAsyncInPlayMode(MenuPath, new LoadSceneParameters(LoadSceneMode.Single));
@@ -217,54 +275,80 @@ namespace Mech.Tests
 #endif
             yield return null;
             var menu = UnityEngine.Object.FindAnyObjectByType<MechMenu>();
-            Click(menu.onlineButton);
+            Click(menu.playButton);
             MechLobby lobby = null;
             yield return Until(() => (lobby = UnityEngine.Object.FindAnyObjectByType<MechLobby>()) != null &&
-                                     lobby.ShowingOnline, 10f, "PLAY ONLINE did not open the online page");
-            MechOnlinePage page = lobby.online;
-            Assert.IsTrue(page.outside.activeInHierarchy, "Out of a room the page offers to make or join one");
-            Assert.IsFalse(page.inside.activeInHierarchy);
+                                     lobby.ShowingTeams, 10f, "PLAY did not open the teams page");
+        }
+
+        [UnityTest]
+        public IEnumerator HostedRoom_IsTheTeamsPage_AndGoesIntoAFightWithSlipsAndBackOut()
+        {
+            yield return OpenTeams();
+            var lobby = UnityEngine.Object.FindAnyObjectByType<MechLobby>();
+            MechOnlineBar bar = lobby.online;
+            Assert.IsTrue(bar.outside.activeInHierarchy, "The teams page offers to make or join a room");
+            Assert.IsFalse(bar.inside.activeInHierarchy);
 
             // A room on a direct connection: the same room as through Relay, without the service.
             MechNet.HostDirect(Port, lobby.Choice.Clone());
             yield return Until(() => MechNet.InRoom, 10f, "The room was not made");
             yield return null;
             Assert.IsTrue(MechNet.IsHost);
-            Assert.IsTrue(page.inside.activeInHierarchy, "In a room the page shows it");
+            Assert.IsTrue(lobby.ShowingTeams, "The room is on the teams page");
+            Assert.IsTrue(bar.inside.activeInHierarchy, "In a room the bar shows its code");
             Assert.AreEqual(0, MechNet.Instance.MySeat, "The host takes the first seat");
-            StringAssert.Contains("(YOU)", Text(page.seats[0]));
+            StringAssert.Contains("(YOU)", Text(lobby.seats[0]));
+            MechRoom room = MechNet.Instance.Room;
+            Assert.AreEqual(MechSeatKind.Bot, room.Kind(5), "The room starts with the teams page's bots");
 
-            // One against one with bots: the host and a bot.
-            Click(page.sizeButtons[0]);
+            // One against one, with the host on team B: the host clicks seats as on the teams page alone.
+            Click(lobby.seats[5]);
             yield return null;
-            Assert.AreEqual(1, MechNet.Instance.Room.teamSize);
-            Assert.IsFalse(page.seats[1].gameObject.activeSelf, "A closed seat is not shown");
-            Assert.AreEqual(MechSeatKind.Bot, MechNet.Instance.Room.Kind(3));
-            Click(page.mapButtons[0]);
+            Assert.AreEqual(MechSeatKind.Empty, MechNet.Instance.Room.Kind(5), "The host's click takes a bot out");
+            Click(bar.switchButton);
             yield return null;
+            Assert.AreEqual(5, MechNet.Instance.MySeat, "SWITCH SIDE moves the host to the other team");
+            Click(lobby.seats[0]);
+            yield return null;
+            Assert.AreEqual(MechSeatKind.Bot, MechNet.Instance.Room.Kind(0), "The host's click puts a bot in");
+            Click(lobby.mapButtons[0]);
+            yield return null;
+            Assert.AreEqual("1 VS 1", lobby.detailTitle.text);
 
-            // The host moves to the other team: on their screen it is still the blue team.
-            Click(page.seats[3]);
+            // LAUNCH asks about a slip first, as it does alone.
+            MechFortunes.Forced = Fortune.Upper;
+            Click(lobby.launchButton);
             yield return null;
-            Assert.AreEqual(3, MechNet.Instance.MySeat);
-
-            Click(page.launchButton);
+            Assert.IsTrue(MechNet.Instance.Room.drawing, "The launch should start the drawing of slips");
+            MechFortuneTeller teller = lobby.fortuneTeller;
+            Assert.IsTrue(teller.Asking, "The host was not asked about a slip");
+            Click(teller.drawButton);
+            yield return null;
+            Assert.AreEqual(Fortune.Upper, MechNet.Instance.Room.seats[5].fortune, "The slip counts once it is drawn");
+            Assert.IsNull(MechNetBattle.Current, "The fight should wait for the pilot to look at the slip");
+            teller.Skip();
+            yield return Until(() => teller.Revealed, 3f, "The slip was not revealed");
+            Click(teller.launchButton);
             yield return Until(() => MechNetBattle.Current != null, 20f, "The fight did not start");
             yield return null;
+            Assert.AreEqual(Fortune.Upper, MechSession.Fortune);
+
             MechNetBattle battle = MechNetBattle.Current;
             var match = UnityEngine.Object.FindAnyObjectByType<MechMatch>();
-            Assert.AreSame(match.player, battle.MechAt(3), "The host flies their own mech, in seat 4");
+            Assert.AreSame(match.player, battle.MechAt(5), "The host flies their own mech, in seat 6");
+            Assert.AreEqual(1.1f, match.player.statScale, 1e-4f, "The upper slip did not raise the stats");
             Damageable bot = battle.MechAt(0);
             Assert.IsNotNull(bot, "A bot should fly the seat across");
             Assert.AreEqual(Team.Red, bot.team, "The other team is red on the host's screen");
-            Assert.IsFalse(match.blueBots.Any(b => b.gameObject.activeSelf), "Closed seats stay out of the fight");
+            Assert.IsFalse(match.blueBots.Any(b => b.gameObject.activeSelf), "Empty seats stay out of the fight");
             Assert.AreEqual(1, match.redBots.Count(b => b.gameObject.activeSelf));
 
-            // Every game puts a seat's mech at the spot the scene has for that seat. The host sits in seat 4,
-            // which starts where the first red mech of the scene does.
+            // Every game puts a seat's mech at the spot the scene has for that seat. The host sits in the first
+            // seat of team B, which starts where the first red mech of the scene does.
             Vector3 start = new Vector3(0f, 0.05f, 34f);
             Assert.Less(Vector3.Distance(Flat(match.player.transform.position), Flat(start)), 3f,
-                $"The host's mech should start at seat 4's spot, not at {match.player.transform.position}");
+                $"The host's mech should start at team B's first spot, not at {match.player.transform.position}");
 
             // The host decides the hits of its own pilot.
             float before = bot.Health;
@@ -277,21 +361,105 @@ namespace Mech.Tests
             Assert.AreEqual(1f, Time.timeScale, "Pausing must not stop the fight for everybody");
             battleMenu.Resume();
 
-            // Back to the room, for everybody.
+            // Back to the room, for everybody, on the teams page.
             battleMenu.ToLobby();
             yield return Until(() => MechNetBattle.Current == null &&
                                      (lobby = UnityEngine.Object.FindAnyObjectByType<MechLobby>()) != null &&
-                                     lobby.ShowingOnline, 20f, "The host did not go back to the room");
+                                     lobby.ShowingTeams, 20f, "The host did not go back to the room");
             yield return null;
             yield return null;
             Assert.IsTrue(MechNet.InRoom);
             Assert.IsFalse(MechNet.Instance.Room.inBattle);
-            Assert.IsTrue(lobby.online.inside.activeInHierarchy, "Back in the room, the page shows it");
+            Assert.AreEqual(Fortune.None, MechNet.Instance.Room.seats[5].fortune, "A slip holds for one fight");
+            Assert.IsTrue(lobby.online.inside.activeInHierarchy, "Back in the room, the bar shows it");
+            Assert.IsFalse(lobby.fortuneTeller.IsOpen);
 
-            Click(lobby.online.backButton);
+            Click(lobby.online.leaveButton);
             yield return null;
             Assert.IsFalse(MechNet.InRoom, "LEAVE ROOM closes it");
+            Assert.IsTrue(lobby.ShowingTeams, "Out of the room, the teams page is the pilot's own again");
             Assert.IsTrue(lobby.online.outside.activeInHierarchy);
+            Assert.AreEqual("YOU  -  SHOOTER", Text(lobby.seats[0]));
+        }
+
+        [UnityTest]
+        public IEnumerator HostedRoom_TheHostCanCallTheLaunchOff()
+        {
+            yield return OpenTeams();
+            var lobby = UnityEngine.Object.FindAnyObjectByType<MechLobby>();
+            MechNet.HostDirect(Port + 2, lobby.Choice.Clone());
+            yield return Until(() => MechNet.InRoom, 10f, "The room was not made");
+            yield return null;
+            Click(lobby.launchButton);
+            yield return null;
+            Assert.IsTrue(lobby.fortuneTeller.Asking);
+            Assert.IsFalse(lobby.launchButton.interactable, "LAUNCH while the slips are drawn");
+            Click(lobby.fortuneTeller.cancelButton);
+            yield return null;
+            Assert.IsFalse(MechNet.Instance.Room.drawing, "The host's cancel calls the launch off");
+            Assert.IsFalse(lobby.fortuneTeller.IsOpen);
+            Assert.IsTrue(lobby.launchButton.interactable);
+        }
+
+        [UnityTest]
+        public IEnumerator HostedRaid_FillsFiveASide_RollsFromTheRoom_AndTheHostDecides()
+        {
+            yield return OpenTeams();
+            var lobby = UnityEngine.Object.FindAnyObjectByType<MechLobby>();
+            MechNet.HostDirect(Port + 1, lobby.Choice.Clone());
+            yield return Until(() => MechNet.InRoom, 10f, "The room was not made");
+            yield return null;
+
+            // The raid map is offered online too, and fills every seat with a bot.
+            Click(lobby.mapButtons[MechMaps.All.Length - 1]);
+            yield return null;
+            MechRoom room = MechNet.Instance.Room;
+            Assert.IsTrue(room.Raid);
+            Assert.AreEqual(5, room.Strength(0));
+            Assert.AreEqual(5, room.Strength(1));
+            Assert.AreEqual(10, lobby.seats.Count(seat => seat.gameObject.activeSelf), "A raid shows five seats a side");
+            Assert.AreEqual("5 VS 5  -  RESOURCE RAID", lobby.detailTitle.text);
+
+            Click(lobby.launchButton);
+            yield return null;
+            Click(lobby.fortuneTeller.withoutButton);
+            yield return Until(() => MechNetBattle.Current != null && MechRaid.Current != null, 20f, "The raid did not start");
+            yield return null;
+            yield return null;
+
+            MechRaid raid = MechRaid.Current;
+            MechMatch match = raid.match;
+            Assert.IsInstanceOf<MechNetRaid>(raid.link, "The raid is not linked to the room");
+            Assert.IsTrue(raid.link.Decides, "The host decides the raid");
+            Assert.AreEqual(MechNet.Instance.Room.seed, raid.seed, "The deposits are not rolled from the room's seed");
+            Assert.AreNotEqual(0, raid.seed);
+            Assert.AreEqual(4, match.blueBots.Count(b => b.gameObject.activeSelf));
+            Assert.AreEqual(5, match.redBots.Count(b => b.gameObject.activeSelf));
+
+            // The host's own marks count at once.
+            var marker = match.player.GetComponent<MechMarker>();
+            raid.CompleteMark(marker, raid.coreNodes[0]);
+            Assert.AreEqual(1, raid.HaulOf(Team.Blue).marksUsed);
+
+            // The other team wiped out, the host's vote is the one vote needed.
+            foreach (MechBotBrain brain in UnityEngine.Object.FindObjectsByType<MechBotBrain>()) brain.enabled = false;
+            float end = Time.realtimeSinceStartup + 10f;
+            while (match.redBots.Any(b => b.IsAlive))
+            {
+                if (Time.realtimeSinceStartup > end) Assert.Fail("The red team could not be wiped out");
+                foreach (Damageable red in match.redBots)
+                    if (red.IsAlive)
+                        red.ApplyDamage(new DamageInfo { amount = 100000f, source = match.player.gameObject, point = red.AimPoint });
+                yield return null;
+            }
+
+            yield return Until(() => raid.Survivor == Team.Blue, 3f, "The wipe was not seen");
+            Assert.IsFalse(raid.IsOver, "With a pilot on the surviving team, it waits for a vote");
+            raid.Vote(Team.Blue);
+            Assert.IsTrue(raid.IsOver, "The host's vote should end it");
+            Assert.AreEqual(MechRaid.Ending.Vote, raid.EndedBy);
+            Assert.AreEqual(1, raid.VotesIn);
+            Assert.AreEqual(1, raid.VotesNeeded);
         }
 
         static Vector3 Flat(Vector3 v) => new Vector3(v.x, 0f, v.z);

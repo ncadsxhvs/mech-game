@@ -5,6 +5,23 @@ using UnityEngine;
 namespace Mech
 {
     /// <summary>
+    /// What an online fight puts between a raid and the other games. One game, the host's, decides every
+    /// mark, crew and vote; the others ask it, and hear back what it decided.
+    /// </summary>
+    public interface IMechRaidLink
+    {
+        /// <summary>This game decides what happens in the raid.</summary>
+        bool Decides { get; }
+
+        void AskMark(Team team, MechOreNode node);
+        void AskCrew(Team team, MechOreNode node);
+        void AskVote(Team team);
+
+        /// <summary>People, not bots, on a team: they get a vote when the other team is wiped out.</summary>
+        int PilotsOn(Team team);
+    }
+
+    /// <summary>
     /// The resource raid: two teams of up to five on a map of ore deposits. Core deposits are always out;
     /// random ones come up on a fixed number of spots picked at the start, each with a tier and a value rolled
     /// for it. Each team has a few marks: marking a deposit reveals its value to the team and banks a share of
@@ -93,6 +110,36 @@ namespace Mech
         public static event Action<MechMiningCrew, int> CrewDone;
         /// <summary>One team was wiped out: the other may vote to end the match.</summary>
         public static event Action<Team> TeamWiped;
+        /// <summary>The raid is decided and about to end the match, its hauls counted.</summary>
+        public static event Action<MechRaid> Finishing;
+
+        /// <summary>Set in an online fight: the raid asks the game that decides, see <see cref="IMechRaidLink"/>.</summary>
+        public IMechRaidLink link;
+
+        /// <summary>Another game decides what happens here; this one shows it.</summary>
+        bool Follows => link != null && !link.Decides;
+
+        /// <summary>Votes to end it so far, and the votes it takes, when pilots vote online.</summary>
+        public int VotesIn { get; set; }
+        public int VotesNeeded { get; set; } = 1;
+
+        /// <summary>Every deposit, core ones first, by its place in that list, the same in every game.</summary>
+        public MechOreNode NodeAt(int index)
+        {
+            if (index < 0) return null;
+            if (index < coreNodes.Length) return coreNodes[index];
+            index -= coreNodes.Length;
+            return index < randomSpots.Length ? randomSpots[index] : null;
+        }
+
+        public int IndexOf(MechOreNode node)
+        {
+            if (node == null) return -1;
+            int core = Array.IndexOf(coreNodes, node);
+            if (core >= 0) return core;
+            int spot = Array.IndexOf(randomSpots, node);
+            return spot >= 0 ? coreNodes.Length + spot : -1;
+        }
 
         readonly Haul[] _hauls = { new Haul(), new Haul() };
         readonly bool[] _voted = new bool[2];
@@ -192,10 +239,29 @@ namespace Mech
         {
             if (marker == null || node == null) return;
             Team team = marker.GetComponent<Damageable>().team;
-            if (IsOver || node.Spent || node.MarkedBy(team) || MarksLeft(team) <= 0) return;
+            if (Follows) link.AskMark(team, node);
+            else Mark(team, node);
+        }
+
+        /// <summary>The team marks a deposit, where it still can. False when it cannot.</summary>
+        public bool Mark(Team team, MechOreNode node)
+        {
+            if (node == null || IsOver || node.Spent || node.MarkedBy(team) || MarksLeft(team) <= 0) return false;
             Haul haul = _hauls[(int)team];
             float share = ShareOfMark(haul.marksUsed);
             int banked = Mathf.RoundToInt(node.Value * share);
+            haul.marksUsed++;
+            haul.fromMarks += banked;
+            node.Mark(team, share);
+            Marked?.Invoke(team, node, banked);
+            return true;
+        }
+
+        /// <summary>The game that decides says a team marked a deposit, and what that banked.</summary>
+        public void MarkedElsewhere(Team team, MechOreNode node, float share, int banked)
+        {
+            if (node == null || node.MarkedBy(team)) return;
+            Haul haul = _hauls[(int)team];
             haul.marksUsed++;
             haul.fromMarks += banked;
             node.Mark(team, share);
@@ -213,18 +279,49 @@ namespace Mech
         public MechMiningCrew CallCrew(Team team, MechOreNode node)
         {
             if (!CanCallCrew(team, node)) return null;
+            if (Follows)
+            {
+                link.AskCrew(team, node);
+                return null;
+            }
+
+            return SendCrew(team, node, null);
+        }
+
+        MechMiningCrew SendCrew(Team team, MechOreNode node, Vector3? landAt)
+        {
             MechMiningCrew crew = Instantiate(crewPrefab);
             crew.name = $"MiningCrew_{team}";
             node.Crew = crew;
-            crew.Begin(node, team, mineSeconds, crewArmour);
+            crew.Begin(node, team, mineSeconds, crewArmour, landAt);
             CrewCalled?.Invoke(crew);
             return crew;
+        }
+
+        /// <summary>The game that decides sent a crew down, onto the spot it picked.</summary>
+        public void CrewCalledElsewhere(Team team, MechOreNode node, Vector3 landAt)
+        {
+            if (node == null || node.Crew != null || crewPrefab == null) return;
+            SendCrew(team, node, landAt);
+        }
+
+        /// <summary>The game that decides says a crew finished, and what it took.</summary>
+        public void CrewDoneElsewhere(MechOreNode node, Team team, int taken)
+        {
+            if (node == null || node.Spent) return;
+            MechMiningCrew crew = node.Crew;
+            _hauls[(int)team].fromMining += taken;
+            node.Spend();
+            if (crew == null) return;
+            CrewDone?.Invoke(crew, taken);
+            crew.Leave();
         }
 
         /// <summary>A crew finished its work: its team takes what the marks left in the deposit.</summary>
         public void CrewFinished(MechMiningCrew crew)
         {
-            if (crew == null || crew.Node == null) return;
+            // Online, the crew is done when the game that decides says so.
+            if (crew == null || crew.Node == null || Follows) return;
             MechOreNode node = crew.Node;
             int taken = node.Remainder;
             _hauls[(int)crew.Team].fromMining += taken;
@@ -267,6 +364,19 @@ namespace Mech
         public void Vote(Team team)
         {
             if (IsOver || Survivor != team) return;
+            if (link != null)
+            {
+                link.AskVote(team);
+                return;
+            }
+
+            EndByVote(team);
+        }
+
+        /// <summary>The surviving team has voted to end it.</summary>
+        public void EndByVote(Team team)
+        {
+            if (IsOver || Survivor != team) return;
             _voted[(int)team] = true;
             Finish(Ending.Vote);
         }
@@ -274,6 +384,20 @@ namespace Mech
         void Update()
         {
             if (IsOver || match == null) return;
+            if (Follows)
+            {
+                // Who stands is shown here; the end comes from the game that decides.
+                int ours = Standing(Team.Blue), theirs = Standing(Team.Red);
+                Survivor = ours == 0 && theirs > 0 ? Team.Red : theirs == 0 && ours > 0 ? Team.Blue : (Team?)null;
+                if (Survivor != null && !_voteOffered)
+                {
+                    _voteOffered = true;
+                    TeamWiped?.Invoke(Survivor == Team.Blue ? Team.Red : Team.Blue);
+                }
+
+                return;
+            }
+
             if (match.Elapsed >= timeLimit)
             {
                 Finish(Ending.Time);
@@ -293,9 +417,11 @@ namespace Mech
             _voteOffered = true;
             WipedTeam = Survivor == Team.Blue ? Team.Red : Team.Blue;
             TeamWiped?.Invoke(WipedTeam);
-            // The pilot votes for their side. A side of bots only votes to end it at once.
-            bool pilotStands = match.player != null && match.player.team == Survivor;
-            if (!pilotStands) Vote(Survivor.Value);
+            // The pilots vote for their side. A side of bots only ends it at once.
+            bool pilotStands = link != null
+                ? link.PilotsOn(Survivor.Value) > 0
+                : match.player != null && match.player.team == Survivor;
+            if (!pilotStands) EndByVote(Survivor.Value);
         }
 
         /// <summary>
@@ -315,16 +441,47 @@ namespace Mech
                 : red > blue ? MechMatch.Outcome.RedWins
                 : MechMatch.Outcome.Draw;
 
-            if (match != null && match.player != null)
+            Pay();
+            Finishing?.Invoke(this);
+            if (match != null) match.Conclude(outcome, ending == Ending.Time);
+        }
+
+        /// <summary>The pilot is paid their share of their team's haul.</summary>
+        void Pay()
+        {
+            if (match == null || match.player == null) return;
+            Team own = match.player.team;
+            int seats = 0;
+            foreach (Damageable mech in Mechs())
+                if (mech.team == own) seats++;
+            PilotPay = Mathf.RoundToInt(_hauls[(int)own].Total / (float)Mathf.Max(1, seats));
+            MechMissions.Earn(PilotPay);
+        }
+
+        /// <summary>
+        /// The game that decides ended the raid: what each team hauled, and how it ended. Hauls are given as
+        /// marks, mining and marks used, for the blue team of this screen and then the red one.
+        /// </summary>
+        public void FinishedElsewhere(Ending ending, Team wiped, int[] marks, int[] mining, int[] used)
+        {
+            if (IsOver) return;
+            for (int i = 0; i < 2; i++)
             {
-                Team own = match.player.team;
-                int seats = 0;
-                foreach (Damageable mech in Mechs())
-                    if (mech.team == own) seats++;
-                PilotPay = Mathf.RoundToInt(_hauls[(int)own].Total / (float)Mathf.Max(1, seats));
-                MechMissions.Earn(PilotPay);
+                _hauls[i].fromMarks = marks[i];
+                _hauls[i].fromMining = mining[i];
+                _hauls[i].marksUsed = used[i];
             }
 
+            foreach (MechMiningCrew crew in new List<MechMiningCrew>(MechMiningCrew.All))
+                if (crew.Node != null && crew.Node.Spent) crew.Leave();
+            EndedBy = ending;
+            WipedTeam = wiped;
+            IsOver = true;
+            int blue = _hauls[0].Total, red = _hauls[1].Total;
+            MechMatch.Outcome outcome = blue > red ? MechMatch.Outcome.BlueWins
+                : red > blue ? MechMatch.Outcome.RedWins
+                : MechMatch.Outcome.Draw;
+            Pay();
             if (match != null) match.Conclude(outcome, ending == Ending.Time);
         }
     }

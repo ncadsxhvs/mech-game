@@ -11,7 +11,7 @@ using UnityEditor.SceneManagement;
 namespace Mech.Tests
 {
     /// <summary>
-    /// A melee hit that does not floor a mech staggers it for 0.2 seconds: it is held where it stands and can
+    /// A melee hit that does not floor a mech staggers it for 0.4 seconds: it is held where it stands and can
     /// neither move, jump nor attack, but its special move and its special item still work. Another hit starts
     /// the time again instead of adding to it. The numbers come from the combat rules.
     /// </summary>
@@ -200,7 +200,7 @@ namespace Mech.Tests
             // Made on the spot when there is no asset, it would have no name.
             Assert.AreEqual(MechCombatRules.ResourcePath, asset.name,
                 "The rules should be read from Assets/Mech/Resources/MechCombatRules.asset");
-            Assert.AreEqual(0.2f, ScriptableObject.CreateInstance<MechCombatRules>().staggerSeconds);
+            Assert.AreEqual(0.4f, ScriptableObject.CreateInstance<MechCombatRules>().staggerSeconds);
         }
 
         [UnityTest]
