@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Character backdrops</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#000}canvas{display:block;width:100vw;height:100vh}</style>
+</head><body><canvas id="c"></canvas>
+<script>
+// One painted backdrop per character of the hangar's character page, in the manner of the style sheet the page
+// copies: a gradient sky, a few big shapes, silhouettes, specks of light and a light grain of brush strokes.
+// build_backdrops.py opens this page once per character (by the name after #) and saves what it shows.
+const {PI, sin, cos, hypot} = Math;
+let seed = 7;
+const R = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+const grad = (x, w, h, a) => { const g = x.createLinearGradient(0, 0, 0, h); a.forEach((c, i) => g.addColorStop(i / (a.length - 1), c)); x.fillStyle = g; x.fillRect(0, 0, w, h); };
+const rad = (x, cx, cy, r, c, w, h) => { const g = x.createRadialGradient(cx, cy, 0, cx, cy, r); g.addColorStop(0, c); g.addColorStop(1, c.slice(0, 7) + '00'); x.fillStyle = g; x.fillRect(0, 0, w, h); };
+const disc = (x, X, Y, r, c) => { x.fillStyle = c; x.beginPath(); x.arc(X, Y, r, 0, 7); x.fill(); };
+const ring = (x, X, Y, r, c, lw) => { x.strokeStyle = c; x.lineWidth = lw; x.beginPath(); x.arc(X, Y, r, 0, 7); x.stroke(); };
+// The grain over every backdrop: faint light and dark strokes, as if painted.
+const strokes = (x, w, h, s, n = 900, a = .035) => { x.lineCap = 'round'; x.globalAlpha = a; for (let i = 0; i < n; i++) { x.strokeStyle = R() > .5 ? '#fff' : '#000'; x.lineWidth = (3 + 9 * R()) * s; const X = w * R(), Y = h * R(); x.beginPath(); x.moveTo(X, Y); x.lineTo(X + 150 * s * (R() + .3), Y - 40 * s * R()); x.stroke(); } x.globalAlpha = 1; };
+const motes = (x, w, h, s, rgb, n, top = .3) => { for (let i = 0; i < n; i++) { x.fillStyle = `rgba(${rgb},${.2 + .5 * R()})`; x.beginPath(); x.arc(w * R(), h * (top + (1 - top) * R()), (1 + 2.4 * R()) * s, 0, 7); x.fill(); } };
+const ground = (x, w, h, base, wave, c) => { x.fillStyle = c; x.beginPath(); x.moveTo(0, h); x.lineTo(0, h * base); for (let i = 0; i <= 40; i++) x.lineTo(w * i / 40, h * (base + wave * sin(i * 1.3) + .015 * R())); x.lineTo(w, h); x.fill(); };
+
+const BG = {
+  // Dirge: a moonlit graveyard behind a row of gothic arches.
+  dirge(x, w, h) {
+    grad(x, w, h, ['#120e22', '#2a2148', '#5a4a78', '#2b2340']); const s = h / 900, cx = w * .5;
+    rad(x, cx, h * .4, h * .62, '#8f86c8aa', w, h); disc(x, cx + 90 * s, h * .33, 215 * s, '#cfc8e8');
+    for (const [a, b, r] of [[40, -60, 46], [150, 30, 30], [60, 80, 60], [190, -90, 24]]) disc(x, cx + a * s, h * .33 + b * s, r * s, '#b9b0d8');
+    const arch = (X, W, H, c, half) => { const b = h * .9; x.strokeStyle = c; x.lineWidth = W * .17; x.lineJoin = 'miter'; x.beginPath(); x.moveTo(X - W / 2, b); x.lineTo(X - W / 2, b - H); x.quadraticCurveTo(X - W * .42, b - H - W * .62, X, b - H - W * .95); if (half) x.lineTo(X + W * .08, b - H - W * .86); else x.quadraticCurveTo(X + W * .42, b - H - W * .62, X + W / 2, b - H); x.stroke(); if (!half) { x.beginPath(); x.moveTo(X + W / 2, b - H - W * .05); x.lineTo(X + W / 2, b); x.stroke(); } x.fillStyle = c; for (const q of [-1, 1]) x.fillRect(X + q * W / 2 - W * .13, b - H * (half && q > 0 ? .35 : 1), W * .26, half && q > 0 ? H * .35 : W * .09); };
+    for (let i = 0; i < 9; i++) arch(cx + (i - 4) * 215 * s, 215 * s, (250 + 60 * R()) * s, '#65578e', i % 4 == 2);
+    for (let i = 0; i < 6; i++) if (i < 2 || i > 3) arch(cx + (i - 2.5) * 350 * s, 340 * s, (250 + 120 * R()) * s, '#3b3059', i % 3 == 1);
+    ground(x, w, h, .82, .03, '#1d1730');
+    for (let i = 0; i < 26; i++) { const X = w * R(), Y = h * (.8 + .1 * R()); x.save(); x.translate(X, Y); x.rotate((R() - .5) * .5); x.fillStyle = '#1a142b'; x.fillRect(-3 * s, -60 * s, 6 * s, 70 * s); x.fillRect(-18 * s, -44 * s, 36 * s, 6 * s); x.restore(); }
+    for (let i = 0; i < 5; i++) rad(x, w * R(), h * (.78 + .1 * R()), h * .35, '#8a7fb844', w, h);
+    motes(x, w, h, s, '140,255,228', 60);
+    strokes(x, w, h, s);
+  },
+
+  // Vanguard: dawn over a launch deck, the catapult rails running out to the sun.
+  vanguard(x, w, h) {
+    grad(x, w, h, ['#0a1530', '#1c3768', '#5a5f8e', '#e2864a', '#f7c16a']); const s = h / 900, cx = w * .5, hz = h * .66;
+    rad(x, cx, hz, h * .75, '#ffb46e99', w, h); disc(x, cx, hz, 175 * s, '#ffe2a8'); disc(x, cx, hz, 130 * s, '#fff1cf');
+    for (let i = 0; i < 14; i++) { const Y = h * (.18 + .44 * R()), X = w * R(), L = (180 + 420 * R()) * s; x.fillStyle = `rgba(255,${190 + 50 * R() | 0},${150 + 60 * R() | 0},${.12 + .2 * R()})`; x.fillRect(X - L / 2, Y, L, (3 + 7 * R()) * s); }
+    // Gantry towers, dark against the sky, with a lamp or two.
+    const tower = (X, W, H) => { x.fillStyle = '#0d1426'; x.fillRect(X - W / 2, hz - H, W, H + h); x.strokeStyle = '#0d1426'; x.lineWidth = 5 * s; for (let y = hz - H; y < hz; y += 44 * s) { x.beginPath(); x.moveTo(X - W / 2, y); x.lineTo(X + W / 2 + 70 * s * (X < cx ? 1 : -1), y + 22 * s); x.stroke(); } disc(x, X, hz - H - 8 * s, 6 * s, '#ff5b4a'); disc(x, X, hz - H * .55, 4 * s, '#8ff0ff'); };
+    tower(cx - 640 * s, 70 * s, 420 * s); tower(cx + 700 * s, 60 * s, 360 * s); tower(cx - 980 * s, 90 * s, 300 * s); tower(cx + 1020 * s, 80 * s, 470 * s);
+    // The deck, in perspective, with its two rails and the plates between them.
+    x.fillStyle = '#121a2c'; x.fillRect(0, hz, w, h - hz);
+    for (let i = -14; i <= 14; i++) { x.strokeStyle = 'rgba(120,150,200,.18)'; x.lineWidth = 2 * s; x.beginPath(); x.moveTo(cx + i * 18 * s, hz); x.lineTo(cx + i * 260 * s, h); x.stroke(); }
+    for (let k = 1; k < 12; k++) { const t = (k / 12) ** 2.2, Y = hz + (h - hz) * t; x.strokeStyle = 'rgba(120,150,200,.14)'; x.beginPath(); x.moveTo(0, Y); x.lineTo(w, Y); x.stroke(); }
+    for (const q of [-1, 1]) { x.strokeStyle = '#ffb25e'; x.lineWidth = 6 * s; x.beginPath(); x.moveTo(cx + q * 14 * s, hz); x.lineTo(cx + q * 330 * s, h); x.stroke(); x.strokeStyle = '#1b2440'; x.lineWidth = 3 * s; x.beginPath(); x.moveTo(cx + q * 22 * s, hz); x.lineTo(cx + q * 380 * s, h); x.stroke(); }
+    rad(x, cx, h, h * .5, '#0a0f1c99', w, h);
+    motes(x, w, h, s, '255,214,160', 40, .5);
+    strokes(x, w, h, s);
+  },
+
+  // Nocturne: a city at night under a full moon, searchlights sweeping, rain falling.
+  nocturne(x, w, h) {
+    grad(x, w, h, ['#04060e', '#0b1126', '#1a2548', '#0a0e1c']); const s = h / 900, cx = w * .5;
+    rad(x, cx + 140 * s, h * .28, h * .5, '#c9c39a55', w, h); disc(x, cx + 140 * s, h * .28, 150 * s, '#efe6c2');
+    for (const [a, b, r] of [[-40, -30, 30], [50, 40, 22], [10, 70, 36]]) disc(x, cx + 140 * s + a * s, h * .28 + b * s, r * s, '#ddd3ac');
+    x.save(); x.globalCompositeOperation = 'lighter';
+    for (const [X0, a] of [[.18, -.35], [.42, .12], [.8, .38]]) { const X = w * X0, L = h * 1.3; x.fillStyle = 'rgba(255,232,150,.07)'; x.beginPath(); x.moveTo(X, h * .92); x.lineTo(X + sin(a - .07) * L, h * .92 - cos(a - .07) * L); x.lineTo(X + sin(a + .07) * L, h * .92 - cos(a + .07) * L); x.fill(); }
+    x.restore();
+    const skyline = (c, base, top, lit) => { let X = -20 * s; while (X < w) { const W = (50 + 110 * R()) * s, H = (top * .4 + top * R()) * s; x.fillStyle = c; x.fillRect(X, h * base - H, W, H + h); if (R() > .7) x.fillRect(X + W * .4, h * base - H - 40 * s, 6 * s, 40 * s); if (lit) for (let yy = h * base - H + 12 * s; yy < h * base; yy += 22 * s) for (let xx = X + 8 * s; xx < X + W - 10 * s; xx += 16 * s) if (R() > .78) { x.fillStyle = `rgba(255,${200 + 40 * R() | 0},120,${.3 + .5 * R()})`; x.fillRect(xx, yy, 6 * s, 9 * s); x.fillStyle = c; } X += W + 4 * s; } };
+    skyline('#1b2444', .78, 420, false); skyline('#111834', .86, 300, true); skyline('#080c1a', .94, 170, false);
+    x.strokeStyle = 'rgba(190,210,255,.10)'; x.lineWidth = 1.5 * s; for (let i = 0; i < 260; i++) { const X = w * R(), Y = h * R(); x.beginPath(); x.moveTo(X, Y); x.lineTo(X - 14 * s, Y + 60 * s); x.stroke(); }
+    motes(x, w, h, s, '255,220,140', 30, .6);
+    strokes(x, w, h, s);
+  },
+
+  // Seraph: a bright sky above the clouds, a sunburst and a great halo, feathers drifting.
+  seraph(x, w, h) {
+    grad(x, w, h, ['#fff9ea', '#ffedc2', '#f7d58e', '#f1c271']); const s = h / 900, cx = w * .5, cy = h * .36;
+    x.save(); x.translate(cx, cy); for (let i = 0; i < 36; i++) { x.rotate(PI * 2 / 36); x.fillStyle = i % 2 ? 'rgba(255,255,255,.22)' : 'rgba(255,236,190,.16)'; x.beginPath(); x.moveTo(0, 0); x.lineTo(-60 * s, -1400 * s); x.lineTo(60 * s, -1400 * s); x.fill(); } x.restore();
+    rad(x, cx, cy, h * .45, '#ffffffcc', w, h);
+    ring(x, cx, cy, 250 * s, '#e3ad4f', 14 * s); ring(x, cx, cy, 222 * s, '#f3cf86', 4 * s); ring(x, cx, cy, 286 * s, 'rgba(227,173,79,.35)', 3 * s);
+    const cloud = (X, Y, r, c, sh) => { for (let i = 0; i < 7; i++) { const a = (i / 6 - .5) * 2.4; disc(x, X + a * r * 1.1, Y + sh * Math.abs(a) * r * .25, r * (.7 + .4 * R()), c); } };
+    for (let row = 0; row < 4; row++) { const Y = h * (.66 + row * .1), c = ['#fbe6bd', '#fdf0d6', '#fff6e6', '#ffffff'][row]; for (let X = -100 * s; X < w + 200 * s; X += (240 + 120 * R()) * s) cloud(X, Y + 20 * s * R(), (70 + 50 * R() + row * 14) * s, c, 1); }
+    for (let i = 0; i < 18; i++) { const X = w * R(), Y = h * (.1 + .6 * R()), L = (26 + 22 * R()) * s; x.save(); x.translate(X, Y); x.rotate(R() * PI); x.fillStyle = 'rgba(255,255,255,.85)'; x.strokeStyle = 'rgba(200,150,70,.5)'; x.lineWidth = 1.5 * s; x.beginPath(); x.ellipse(0, 0, L, L * .28, 0, 0, 7); x.fill(); x.stroke(); x.beginPath(); x.moveTo(-L, 0); x.lineTo(L, 0); x.stroke(); x.restore(); }
+    motes(x, w, h, s, '255,250,230', 50, .1);
+    strokes(x, w, h, s, 900, .03);
+  },
+
+  // Reaper: a blood moon over dead trees, crows in the sky, the ground in red mist.
+  reaper(x, w, h) {
+    grad(x, w, h, ['#120203', '#36090b', '#741913', '#250506']); const s = h / 900, cx = w * .5;
+    rad(x, cx - 80 * s, h * .34, h * .7, '#ff4a2e66', w, h); disc(x, cx - 80 * s, h * .34, 235 * s, '#d4442c');
+    for (const [a, b, r] of [[-70, -40, 50], [60, 50, 34], [-10, 110, 42], [110, -90, 26]]) disc(x, cx - 80 * s + a * s, h * .34 + b * s, r * s, '#b83524');
+    const tree = (X, Y, L, a, d) => { if (d == 0 || L < 4 * s) return; const X2 = X + sin(a) * L, Y2 = Y - cos(a) * L; x.strokeStyle = '#0d0203'; x.lineWidth = Math.max(1.2 * s, d * 3.2 * s); x.lineCap = 'round'; x.beginPath(); x.moveTo(X, Y); x.lineTo(X2, Y2); x.stroke(); tree(X2, Y2, L * (.62 + .18 * R()), a - .35 - .3 * R(), d - 1); tree(X2, Y2, L * (.62 + .18 * R()), a + .3 + .3 * R(), d - 1); if (R() > .6) tree(X2, Y2, L * .5, a + (R() - .5) * .4, d - 2); };
+    tree(w * .08, h * .95, 210 * s, .1, 8); tree(w * .2, h * .97, 150 * s, -.12, 7); tree(w * .86, h * .95, 230 * s, -.08, 8); tree(w * .96, h * .96, 160 * s, .15, 7);
+    ground(x, w, h, .86, .025, '#140304');
+    for (let i = 0; i < 80; i++) { const X = w * R(), H = (20 + 40 * R()) * s; x.strokeStyle = '#100203'; x.lineWidth = 3 * s; x.beginPath(); x.moveTo(X, h * .9); x.lineTo(X + (R() - .5) * 18 * s, h * .9 - H); x.stroke(); }
+    for (let i = 0; i < 14; i++) { const X = w * (.15 + .7 * R()), Y = h * (.08 + .35 * R()), W = (10 + 14 * R()) * s; x.strokeStyle = '#0c0203'; x.lineWidth = 3.4 * s; x.beginPath(); x.moveTo(X - W, Y - W * .35); x.quadraticCurveTo(X - W * .4, Y - W * .5, X, Y); x.quadraticCurveTo(X + W * .4, Y - W * .5, X + W, Y - W * .35); x.stroke(); }
+    for (let i = 0; i < 5; i++) rad(x, w * R(), h * (.82 + .1 * R()), h * .35, '#ff5a3c33', w, h);
+    motes(x, w, h, s, '255,140,110', 40, .4);
+    strokes(x, w, h, s);
+  },
+
+  // Ironclad: a foundry, molten light from below, great gears in the dark, sparks rising.
+  ironclad(x, w, h) {
+    grad(x, w, h, ['#0c0704', '#24130a', '#4f2711', '#170c06']); const s = h / 900, cx = w * .5;
+    rad(x, cx, h * 1.05, h * .85, '#ff7a1acc', w, h); rad(x, cx, h * .45, h * .5, '#ffb45a33', w, h);
+    const gear = (X, Y, r, teeth, c, hole) => { x.fillStyle = c; x.beginPath(); for (let i = 0; i <= teeth * 4; i++) { const a = i / (teeth * 4) * PI * 2, k = (i % 4 < 2) ? 1 : .84; x.lineTo(X + cos(a) * r * k, Y + sin(a) * r * k); } x.fill(); x.fillStyle = hole; x.beginPath(); x.arc(X, Y, r * .32, 0, 7); x.fill(); for (let i = 0; i < 6; i++) { const a = i / 6 * PI * 2; x.beginPath(); x.arc(X + cos(a) * r * .58, Y + sin(a) * r * .58, r * .1, 0, 7); x.fill(); } };
+    gear(cx - 720 * s, h * .3, 260 * s, 16, '#2a170c', '#3a1f0f'); gear(cx - 470 * s, h * .66, 150 * s, 11, '#1f1109', '#3c200f'); gear(cx + 760 * s, h * .36, 300 * s, 18, '#26150b', '#3b200f'); gear(cx + 520 * s, h * .12, 120 * s, 10, '#1f1109', '#3a1f0f');
+    for (const X of [cx - 300 * s, cx + 320 * s, cx - 880 * s, cx + 930 * s]) { let Y = -10 * s; const L = h * (.25 + .3 * R()); x.strokeStyle = '#140a05'; x.lineWidth = 5 * s; while (Y < L) { x.beginPath(); x.ellipse(X, Y, 7 * s, 13 * s, 0, 0, 7); x.stroke(); Y += 20 * s; } x.fillStyle = '#140a05'; x.fillRect(X - 16 * s, L, 32 * s, 12 * s); }
+    x.fillStyle = '#150b05'; x.save(); x.translate(cx, h * .2); x.rotate(-.06); x.fillRect(-w, -18 * s, w * 2, 36 * s); x.restore();
+    ground(x, w, h, .87, .01, '#120904');
+    x.save(); x.globalCompositeOperation = 'lighter'; for (let i = 0; i < 160; i++) { const X = cx + (R() - .5) * w * .9, Y = h * (.35 + .6 * R()); x.strokeStyle = `rgba(255,${120 + 100 * R() | 0},40,${.25 + .6 * R()})`; x.lineWidth = (1.5 + 2 * R()) * s; x.beginPath(); x.moveTo(X, Y); x.lineTo(X + (R() - .5) * 10 * s, Y - (8 + 22 * R()) * s); x.stroke(); } x.restore();
+    strokes(x, w, h, s);
+  },
+
+  // Magus: a night of stars and nebulae, an arcane circle turning in the sky, shards of runes adrift.
+  magus(x, w, h) {
+    grad(x, w, h, ['#05071d', '#10174a', '#231f74', '#0a0b28']); const s = h / 900, cx = w * .5, cy = h * .42;
+    rad(x, cx - 500 * s, h * .3, h * .5, '#7a3cff44', w, h); rad(x, cx + 520 * s, h * .55, h * .55, '#2fd8ff33', w, h);
+    for (let i = 0; i < 260; i++) disc(x, w * R(), h * .85 * R(), (.6 + 1.6 * R()) * s, `rgba(255,255,255,${.3 + .6 * R()})`);
+    rad(x, cx, cy, 380 * s, '#7fe3ff2a', w, h);
+    for (const [r, lw, a] of [[330, 5, .75], [300, 2, .55], [250, 3, .6], [175, 2, .5], [120, 4, .6]]) ring(x, cx, cy, r * s, `rgba(127,227,255,${a})`, lw * s);
+    for (let i = 0; i < 48; i++) { const a = i / 48 * PI * 2; x.save(); x.translate(cx + cos(a) * 315 * s, cy + sin(a) * 315 * s); x.rotate(a + PI / 2); x.fillStyle = 'rgba(160,236,255,.8)'; if (i % 3 == 0) { x.fillRect(-2 * s, -9 * s, 4 * s, 18 * s); x.fillRect(-7 * s, -2 * s, 14 * s, 4 * s); } else x.fillRect(-1.5 * s, -5 * s, 3 * s, 10 * s); x.restore(); }
+    x.strokeStyle = 'rgba(127,227,255,.55)'; x.lineWidth = 3 * s; for (const o of [0, PI]) { x.beginPath(); for (let i = 0; i <= 3; i++) { const a = o + i / 3 * PI * 2 - PI / 2; x.lineTo(cx + cos(a) * 250 * s, cy + sin(a) * 250 * s); } x.stroke(); }
+    for (let i = 0; i < 16; i++) { const X = w * R(), Y = h * (.15 + .65 * R()), r = (8 + 12 * R()) * s; x.save(); x.translate(X, Y); x.rotate(R() * PI); x.fillStyle = 'rgba(150,235,255,.75)'; x.beginPath(); x.moveTo(0, -r * 1.6); x.lineTo(r * .6, 0); x.lineTo(0, r * 1.6); x.lineTo(-r * .6, 0); x.fill(); x.restore(); rad(x, X, Y, r * 4, '#7fe3ff33', w, h); }
+    ground(x, w, h, .86, .03, '#090a22');
+    motes(x, w, h, s, '170,240,255', 50, .5);
+    strokes(x, w, h, s);
+  },
+
+  // Warlock: a drowned marsh in green mist, twisted spires and hanging chains, embers drifting.
+  warlock(x, w, h) {
+    grad(x, w, h, ['#030705', '#0a1c14', '#1b3a29', '#06100b']); const s = h / 900, cx = w * .5;
+    rad(x, cx + 260 * s, h * .24, h * .42, '#a6ff7a3a', w, h); disc(x, cx + 260 * s, h * .24, 82 * s, '#cfe9b0'); disc(x, cx + 240 * s, h * .225, 74 * s, '#1b3a29');
+    const spire = (X, W, H, c) => { x.fillStyle = c; x.beginPath(); x.moveTo(X - W / 2, h); x.quadraticCurveTo(X - W * .55, h - H * .5, X - W * .1, h - H * .8); x.quadraticCurveTo(X + W * .3, h - H * .95, X + W * .05, h - H); x.quadraticCurveTo(X + W * .2, h - H * .7, X + W * .4, h - H * .45); x.quadraticCurveTo(X + W * .6, h - H * .2, X + W / 2, h); x.fill(); };
+    for (let i = 0; i < 9; i++) spire(w * (i + .2 * R()) / 8.4, (90 + 60 * R()) * s, (420 + 260 * R()) * s, '#0f2219');
+    for (let i = 0; i < 7; i++) spire(w * (i + .5 + .2 * R()) / 6.5, (110 + 50 * R()) * s, (260 + 160 * R()) * s, '#08140e');
+    for (const X of [w * .12, w * .3, w * .7, w * .9]) { let Y = -10 * s; const L = h * (.18 + .25 * R()); x.strokeStyle = '#050b08'; x.lineWidth = 5 * s; while (Y < L) { x.beginPath(); x.ellipse(X, Y, 6 * s, 12 * s, 0, 0, 7); x.stroke(); Y += 18 * s; } x.beginPath(); x.arc(X, L + 14 * s, 14 * s, -PI * .1, PI * 1.1); x.stroke(); }
+    ground(x, w, h, .87, .015, '#050c08');
+    x.strokeStyle = 'rgba(160,255,140,.10)'; x.lineWidth = 2 * s; for (let i = 0; i < 40; i++) { const X = w * R(), Y = h * (.89 + .1 * R()), L = (40 + 120 * R()) * s; x.beginPath(); x.moveTo(X - L / 2, Y); x.lineTo(X + L / 2, Y); x.stroke(); }
+    for (let i = 0; i < 6; i++) rad(x, w * R(), h * (.75 + .15 * R()), h * .4, '#7dff8c22', w, h);
+    motes(x, w, h, s, '150,255,120', 70, .3);
+    strokes(x, w, h, s);
+  },
+
+  // Oracle: a pale observatory sky, star charts in rings, a great eye watching, constellations.
+  oracle(x, w, h) {
+    grad(x, w, h, ['#f4fbfb', '#e1f1f2', '#c1e1e4', '#a5cfd3']); const s = h / 900, cx = w * .5, cy = h * .4;
+    rad(x, cx, cy, h * .55, '#ffffffbb', w, h);
+    for (const [r, lw, a] of [[420, 2, .3], [360, 5, .35], [330, 1.5, .4], [270, 3, .3], [190, 2, .35]]) ring(x, cx, cy, r * s, `rgba(15,120,135,${a})`, lw * s);
+    for (let i = 0; i < 72; i++) { const a = i / 72 * PI * 2, L = (i % 6 == 0 ? 20 : 9) * s; x.strokeStyle = 'rgba(15,120,135,.45)'; x.lineWidth = 2 * s; x.beginPath(); x.moveTo(cx + cos(a) * 360 * s, cy + sin(a) * 360 * s); x.lineTo(cx + cos(a) * (360 * s - L), cy + sin(a) * (360 * s - L)); x.stroke(); }
+    for (const [r, a, d] of [[420, .6, 12], [330, 2.4, 9], [270, 4.1, 14], [190, 5.3, 8]]) { disc(x, cx + cos(a) * r * s, cy + sin(a) * r * s, d * s, '#0f8c9c'); ring(x, cx + cos(a) * r * s, cy + sin(a) * r * s, d * 1.8 * s, 'rgba(15,140,156,.4)', 2 * s); }
+    x.globalAlpha = .16; x.strokeStyle = '#0f6f7c'; x.lineWidth = 10 * s; x.beginPath(); x.moveTo(cx - 640 * s, cy); x.quadraticCurveTo(cx, cy - 360 * s, cx + 640 * s, cy); x.quadraticCurveTo(cx, cy + 360 * s, cx - 640 * s, cy); x.stroke(); disc(x, cx, cy, 150 * s, '#0f6f7c'); x.globalAlpha = 1;
+    const stars = []; for (let i = 0; i < 26; i++) stars.push([w * R(), h * .8 * R()]);
+    x.strokeStyle = 'rgba(15,110,124,.35)'; x.lineWidth = 1.5 * s; for (let i = 0; i < stars.length - 1; i++) if (R() > .45) { x.beginPath(); x.moveTo(...stars[i]); x.lineTo(...stars[i + 1]); x.stroke(); }
+    for (const [X, Y] of stars) disc(x, X, Y, 4 * s, '#0f7f8e');
+    x.fillStyle = '#9cc6ca'; x.beginPath(); x.ellipse(cx, h * 1.02, w * .75, h * .2, 0, 0, 7); x.fill(); x.fillStyle = '#8bbabf'; x.beginPath(); x.ellipse(cx, h * 1.08, w * .6, h * .17, 0, 0, 7); x.fill();
+    motes(x, w, h, s, '15,140,156', 40, .2);
+    strokes(x, w, h, s, 900, .03);
+  },
+};
+
+const c = document.getElementById('c');
+c.width = innerWidth; c.height = innerHeight;
+const k = location.hash.slice(1) || 'dirge';
+seed = 7;
+BG[k](c.getContext('2d'), c.width, c.height);
+document.title = 'done ' + k;
+</script></body></html>

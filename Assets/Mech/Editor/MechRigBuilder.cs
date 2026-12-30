@@ -55,6 +55,7 @@ namespace Mech.EditorTools
         {
             ("Reaper_Scythe_", "Stowed_Scythe"),
             ("Ironclad_Hammer_", "Stowed_Hammer"),
+            ("Dirge_Bell_", "Stowed_Bell"),
         };
 
         /// <summary>Every body in the model. The first is the standard one, whose meshes have no prefix.</summary>
@@ -76,13 +77,15 @@ namespace Mech.EditorTools
                 "A battle mage. A peaked cowl, a long robe and a ring of runes behind its back."),
             new Body("Warlock_", "body.warlock", "Warlock",
                 "A dark caster. Curled horns, a ragged coat, chains on the chest and a lantern at the hip."),
+            new Body("Dirge_", "body.dirge", "Dirge",
+                "A grave keeper. A hooded helm, ribs over a furnace and a bell hammer on its back."),
         };
 
         /// <param name="weaponHand">
         /// The right forearm. The guns are its children "Rifle", "Sniper", "Bazooka", "Jammer", "Shotgun",
         /// "MissilePod", "HealGun", "ShieldGun", "ArcaneStaff", "HexStaff" and "BeamGun". The sword hilts, "Hilt_Long", "Hilt_Short" and "Hilt_Chain",
-        /// Reaper's "Scythe" and Ironclad's "Hammer" are in the fist, under the hand joint of the animator.
-        /// Reaper's body holds "Stowed_Scythe" and Ironclad's "Stowed_Hammer", the weapon on its back.
+        /// Reaper's "Scythe", Ironclad's "Hammer" and Dirge's "KnellHammer" are in the fist, under the hand joint of the
+        /// animator. Reaper's body holds "Stowed_Scythe", Ironclad's "Stowed_Hammer" and Dirge's "Stowed_Bell", the weapon on its back.
         /// </param>
         /// <remarks>
         /// The chest carries one set of extra parts per mech type, "TypeMark_Melee", "TypeMark_Shooter" and
@@ -238,6 +241,7 @@ namespace Mech.EditorTools
             gear["HiltChain_"] = Pivot("Hilt_Chain", handR, Vector3.zero);
             gear["Scythe_"] = Pivot("Scythe", handR, Vector3.zero);
             gear["Hammer_"] = Pivot("Hammer", handR, Vector3.zero);
+            gear["Knell_"] = Pivot("KnellHammer", handR, Vector3.zero);
             foreach (string type in new[] { "Melee", "Shooter", "Support" })
                 gear[$"Mark{type}_"] = Pivot($"TypeMark_{type}", chest, Vector3.zero);
 

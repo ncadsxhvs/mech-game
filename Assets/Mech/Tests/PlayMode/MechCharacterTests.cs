@@ -97,7 +97,7 @@ namespace Mech.Tests
         public void EveryCharacter_HasAWeaponOfItsOwn()
         {
             var bodies = _player.GetComponent<MechBody>().bodies;
-            Assert.AreEqual(8, bodies.Length);
+            Assert.AreEqual(9, bodies.Length);
             var owned = bodies.Select(body => MechCharacters.SignatureOf(body.id)).ToArray();
             Assert.AreEqual(owned.Length, owned.Distinct().Count(), "Two characters share a weapon");
             foreach (string id in owned)
@@ -348,7 +348,7 @@ namespace Mech.Tests
         public IEnumerator AWeaponWornOnTheBack_LeavesItWhileInHand()
         {
             var body = _player.GetComponent<MechBody>();
-            foreach ((string character, string id) in new[] { ("body.reaper", "sword.scythe"), ("body.ironclad", "sword.hammer") })
+            foreach ((string character, string id) in new[] { ("body.reaper", "sword.scythe"), ("body.ironclad", "sword.hammer"), ("body.dirge", "sword.knell") })
             {
                 body.Apply(character);
                 WeaponSlot weapon = _kit.FindWeapon(id);
@@ -395,6 +395,48 @@ namespace Mech.Tests
             Assert.IsTrue(down.IsDown, "The slam did not knock down the enemy behind the mech");
             Assert.AreEqual(1, UnityEngine.Object.FindObjectsByType<MechFx>()
                 .Count(fx => fx.name.StartsWith("Fx_Quake")), "The slam left no mark on the ground");
+        }
+
+        [UnityTest]
+        public IEnumerator KnellHammer_EveryHitMendsTeamMatesNearbyAndNotTheWielder()
+        {
+            Assert.AreEqual(MechType.Support, MechCharacters.TypeOf("body.dirge"));
+            Damageable centre = Dummy("TargetDummy_Center");
+            yield return Draw("sword.knell");
+            WeaponSlot knell = _weapons.Selected;
+            yield return Face(centre, 3f);
+
+            // One team mate beside the mech, the other well out of the bell's reach.
+            var match = UnityEngine.Object.FindAnyObjectByType<MechMatch>();
+            Damageable near = TeamMate(match, 0, new Vector3(-4f, 0.05f, 0f));
+            Damageable far = TeamMate(match, 1, new Vector3(0f, 0.05f, knell.knellRadius + 8f));
+            yield return new WaitForSeconds(0.3f);
+            Assert.That(Vector3.Distance(far.transform.position, _player.transform.position),
+                Is.GreaterThan(knell.knellRadius + 2f), "The far team mate stands too close for this test");
+            foreach (Damageable unit in new[] { _health, near, far })
+                unit.ApplyDamage(new DamageInfo { amount = 60f, direction = Vector3.forward });
+            float self = _health.Health, nearHurt = near.Health, farHurt = far.Health;
+
+            _input.QueueMelee();
+            yield return Until(() => _weapons.IsSwinging, 1f, "The swing never started");
+            yield return Until(() => !_weapons.IsSwinging, 2f, "The swing never finished");
+
+            float dealt = centre.maxHealth - centre.Health;
+            Assert.Greater(dealt, 0f, "The hammer did not reach the dummy in front");
+            Assert.That(near.Health, Is.EqualTo(nearHurt + dealt * knell.knellRepair).Within(0.01f),
+                "A team mate close by should get back part of what the hit took");
+            Assert.AreEqual(farHurt, far.Health, "A team mate out of reach is left as it was");
+            Assert.AreEqual(self, _health.Health, "The bell mends the team, not the one who rings it");
+        }
+
+        /// <summary>A team mate of the player, switched on and standing still at a point next to it.</summary>
+        Damageable TeamMate(MechMatch match, int index, Vector3 offset)
+        {
+            Damageable mate = match.blueBots[index];
+            mate.gameObject.SetActive(true);
+            mate.GetComponent<MechBotBrain>().enabled = false;
+            mate.GetComponent<MechController>().Teleport(_player.transform.position + offset, Quaternion.identity);
+            return mate;
         }
 
         [UnityTest]

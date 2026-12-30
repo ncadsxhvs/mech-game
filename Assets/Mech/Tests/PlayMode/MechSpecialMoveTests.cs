@@ -14,7 +14,7 @@ namespace Mech.Tests
     /// <summary>
     /// Every character has a special move of its own, which comes with it and cannot be swapped. These are the
     /// moves the characters that came after the first three got: Vanguard's charge, Seraph's sanctuary,
-    /// Ironclad's slam, Oracle's dome and Magus's storm.
+    /// Ironclad's slam, Oracle's dome, Magus's storm and Dirge's knell.
     /// </summary>
     public sealed class MechSpecialMoveTests
     {
@@ -91,6 +91,8 @@ namespace Mech.Tests
         {
             Damageable ally = _match.blueBots[index];
             ally.gameObject.SetActive(true);
+            // Switched off with the scene, it missed the set up: it would walk off by itself.
+            ally.GetComponent<MechBotBrain>().enabled = false;
             ally.GetComponent<MechController>().Teleport(_player.transform.position + offset, Quaternion.identity);
             return ally;
         }
@@ -212,6 +214,46 @@ namespace Mech.Tests
             _health.ApplyDamage(new DamageInfo { amount = 30f, direction = Vector3.forward });
             Assert.AreEqual(_health.maxHealth, _health.Health);
             Assert.AreEqual(_special.aegisShield - 30f, _health.Shield, 0.01f);
+        }
+
+        [UnityTest]
+        public IEnumerator Dirge_DeathKnell_TollsThreeTimesHurtingEnemiesAndMendingTeamMates()
+        {
+            Assert.IsTrue(_body.Apply("body.dirge"));
+            Assert.AreEqual(SpecialMove.DeathKnell, _special.move);
+            Damageable centre = Dummy("TargetDummy_Center");
+            _controller.Teleport(centre.transform.position + new Vector3(0f, 0.05f, -6f), Quaternion.identity);
+            yield return new WaitForSeconds(0.3f);
+            Damageable near = AllyAt(0, new Vector3(-4f, 0.05f, 0f));
+            yield return new WaitForSeconds(0.2f);
+            foreach (Damageable unit in new[] { _health, near })
+                unit.ApplyDamage(new DamageInfo { amount = unit.maxHealth * 0.6f, direction = Vector3.forward });
+            float self = _health.Health, nearHurt = near.Health;
+            Vector3 from = _player.transform.position;
+            float mended = _special.knellTolls * _special.knellRepairFraction;
+
+            yield return Perform();
+            var rings = new System.Collections.Generic.HashSet<MechFx>();
+            float deadline = Time.time + _special.knellTolls * _special.knellInterval + 2f;
+            while (_special.IsPerforming)
+            {
+                Assert.Less(Time.time, deadline, "The knell never ended");
+                foreach (MechFx fx in UnityEngine.Object.FindObjectsByType<MechFx>())
+                    if (fx.name.StartsWith("Fx_Knell")) rings.Add(fx);
+                yield return null;
+            }
+
+            Assert.That(centre.Health, Is.EqualTo(centre.maxHealth - _special.knellTolls * _special.knellDamage).Within(0.01f),
+                "Every toll should hurt the enemy once");
+            Assert.AreEqual(1, centre.GetComponent<Knockdown>().TimesKnockedDown, "Only the last toll knocks down");
+            Assert.That(near.Health, Is.EqualTo(Mathf.Min(near.maxHealth, nearHurt + near.maxHealth * mended)).Within(0.01f),
+                "Every toll should mend a team mate in reach");
+            Assert.That(_health.Health, Is.EqualTo(Mathf.Min(_health.maxHealth, self + _health.maxHealth * mended)).Within(0.01f),
+                "Dirge mends itself with its knell");
+            Assert.AreEqual(_special.knellTolls, rings.Count, "Every toll leaves its ring on the ground");
+            Vector3 moved = _player.transform.position - from;
+            moved.y = 0f;
+            Assert.That(moved.magnitude, Is.LessThan(0.5f), "Dirge tolls where it stands");
         }
 
         [UnityTest]

@@ -1111,7 +1111,7 @@ namespace Mech.Tests
             var rig = _player.GetComponent<MechRigAnimator>();
             var body = _player.GetComponent<MechBody>();
             Assert.IsNotNull(body, "The mech has no bodies to wear");
-            Assert.AreEqual(8, body.bodies.Length);
+            Assert.AreEqual(9, body.bodies.Length);
             Assert.AreEqual("body.vanguard", body.Current);
 
             foreach (MechBodyEntry worn in body.bodies)

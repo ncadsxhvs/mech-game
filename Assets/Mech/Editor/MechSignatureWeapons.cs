@@ -92,6 +92,7 @@ namespace Mech.EditorTools
             {
                 Shotgun(weaponHand, a), MissilePod(weaponHand, a), HealGun(weaponHand, a), Scythe(hand, a),
                 Hammer(hand), ShieldGun(weaponHand, a), ArcaneStaff(weaponHand, a), HexStaff(weaponHand, a),
+                Knell(hand),
             };
         }
 
@@ -494,6 +495,39 @@ namespace Mech.EditorTools
                 arcDegrees = 55f,
                 damageScale = 1.3f,
                 quakeRadius = 6f,
+            };
+        }
+
+        /// <summary>Length of the knell hammer's haft past the hand, to the middle of its head, as Art/Mech/build_mech.py makes it.</summary>
+        const float KnellHaft = 1.6f;
+
+        /// <summary>
+        /// Dirge's knell hammer: a bell at each end of its head. Lighter blows than Ironclad's hammer, but every
+        /// hit mends the team mates around Dirge. Dirge heals by fighting beside its team, where Seraph heals from
+        /// behind it.
+        /// </summary>
+        static WeaponSlot Knell(Transform hand)
+        {
+            GameObject knell = hand.Find("KnellHammer").gameObject;
+            Transform back = hand.root.GetComponentsInChildren<Transform>(true)
+                .FirstOrDefault(t => t.name == "Stowed_Bell");
+
+            return new WeaponSlot
+            {
+                id = "sword.knell",
+                name = "Knell hammer",
+                description = "Every hit rings a bell that mends the team mates around you.",
+                kind = WeaponKind.Sword,
+                color = new Color(0.65f, 1f, 0.94f),
+                carried = knell,
+                stowed = back != null ? back.gameObject : null,
+                reach = 4f,
+                lungeStopDistance = 2.4f,
+                bladeLength = KnellHaft + 0.3f,
+                arcDegrees = 60f,
+                damageScale = 1.1f,
+                knellRepair = 0.6f,
+                knellRadius = 12f,
             };
         }
 

@@ -148,6 +148,8 @@ namespace Mech.EditorTools
                 // Special moves: a flash on the mech as one starts, and the bang of Ironclad's landing.
                 specialFlash = BuildImpactPrefab("SpFlash", materials.spFlash, 1f, 3.4f, 0.22f, Sound("Special"), 0.9f),
                 slamBlast = BuildImpactPrefab("SlamBlast", materials.spFlash, 1.5f, 7f, 0.3f, Sound("Explosion_Big"), 1f),
+                // Each toll of Dirge's knell: a pale flash and the bell.
+                knellToll = BuildImpactPrefab("KnellToll", materials.repairBurst, 1.2f, 4f, 0.3f, Sound("Knell_Toll"), 1f),
                 flashGrenade = BuildFlashGrenadePrefab(materials),
                 // A green glow around a mech being repaired, small enough not to cover the screen.
                 repairBurst = BuildImpactPrefab("RepairBurst", materials.repairBurst, 0.8f, 2.6f, 0.35f),
@@ -488,7 +490,7 @@ namespace Mech.EditorTools
             /// <summary>The beam cannon: what its ray looks like, and where it ends.</summary>
             public Material beamRay;
             public GameObject beamImpact;
-            public GameObject specialFlash, slamBlast;
+            public GameObject specialFlash, slamBlast, knellToll;
             public FlashGrenade flashGrenade;
             public GameObject repairBurst;
             public Material camouflage;
@@ -1179,6 +1181,8 @@ namespace Mech.EditorTools
             special.aegisEffect = MechEffectsBuilder.Aegis;
             special.slamEffect = MechEffectsBuilder.Slam;
             special.slamBlast = heavy.slamBlast;
+            special.knellEffect = MechEffectsBuilder.Knell;
+            special.knellToll = heavy.knellToll;
             special.stormShot = s_signature.stormShot;
             special.stormEffect = MechEffectsBuilder.SparkBurst;
 
@@ -2431,7 +2435,6 @@ namespace Mech.EditorTools
 
         // ---- Helpers ----
 
-        /// <summary>A primitive used only for its looks, without a collider.</summary>
         /// <summary>The chain blade's blade, steel with a glowing edge.</summary>
         static GameObject Blade(string name, Transform parent, Quaternion rotation, Vector3 scale, Materials materials)
         {
@@ -2445,6 +2448,7 @@ namespace Mech.EditorTools
             return blade;
         }
 
+        /// <summary>A primitive used only for its looks, without a collider.</summary>
         internal static GameObject Visual(PrimitiveType type, string name, Transform parent, Material material)
         {
             GameObject visual = GameObject.CreatePrimitive(type);

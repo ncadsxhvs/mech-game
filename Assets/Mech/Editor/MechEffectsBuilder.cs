@@ -42,6 +42,8 @@ namespace Mech.EditorTools
         public static GameObject Sanctuary { get; private set; }
         public static GameObject Aegis { get; private set; }
         public static GameObject Slam { get; private set; }
+        /// <summary>Under Dirge at every toll of its death knell.</summary>
+        public static GameObject Knell { get; private set; }
 
         /// <summary>The glow of the mages' magic: violet for Magus, a sickly red for Warlock.</summary>
         public static readonly Color ArcaneViolet = new Color(0.75f, 0.45f, 1f);
@@ -282,6 +284,17 @@ namespace Mech.EditorTools
                 Ring(root, "Push", 36, 27f, 0.3f, 0.5f, Color.white);
                 Bits(root, "Motes", 36, 70f, new Vector2(2f, 4f), new Vector2(0.1f, 0.16f), new Vector2(0.8f, 1.3f), blue, -0.3f);
                 Light(root, blue, 6f, 18f, 0.5f);
+            });
+            Knell = Effect("Fx_Knell", 1.6f, root =>
+            {
+                // A pale wave at the reach of the knell, a sharp white ring and pale motes rising like souls.
+                Color soul = new Color(0.65f, 1f, 0.94f);
+                Wave(root, "KnellWave", new Color(0.08f, 0.22f, 0.22f), 12f, 0.45f);
+                Flash(root, soul, 2.5f, 0.15f);
+                Ring(root, "Ring", 56, 26f, 0.45f, 0.4f, soul);
+                Ring(root, "InnerRing", 30, 10f, 0.6f, 0.25f, Color.white);
+                Bits(root, "Souls", 30, 60f, new Vector2(1.5f, 3.5f), new Vector2(0.1f, 0.18f), new Vector2(1f, 1.6f), soul, -0.4f);
+                Light(root, soul, 5f, 13f, 0.3f);
             });
             Slam = Effect("Fx_Slam", 1.8f, root =>
             {

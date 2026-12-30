@@ -25,6 +25,8 @@ namespace Mech.EditorTools
             public float exposure, contrast, saturation;
             public Color tint;
             public float vignette;
+            /// <summary>Leaves colours as they are, with no tone mapping, for a scene of painted pictures.</summary>
+            public bool untoned;
         }
 
         public static readonly Grade NeonNight = new Grade
@@ -49,6 +51,16 @@ namespace Mech.EditorTools
         {
             bloom = 0.55f, bloomThreshold = 1.1f, exposure = 0.35f, contrast = 8f, saturation = 0f,
             tint = new Color(1f, 0.97f, 0.95f), vignette = 0.2f,
+        };
+
+        /// <summary>
+        /// The lobby, whose stage stands in front of a painted backdrop: nothing graded, so the painting shows
+        /// as painted, and only what glows brighter than white blooms.
+        /// </summary>
+        public static readonly Grade Showcase = new Grade
+        {
+            bloom = 0.45f, bloomThreshold = 1.15f, exposure = 0f, contrast = 0f, saturation = 0f,
+            tint = Color.white, vignette = 0f, untoned = true,
         };
 
         public static readonly Grade Hangar = new Grade
@@ -82,7 +94,7 @@ namespace Mech.EditorTools
             bloom.scatter.Override(0.72f);
 
             // Neutral keeps the colours the scenes were painted in. It only rolls off what is brighter than white.
-            Add<Tonemapping>(profile).mode.Override(TonemappingMode.Neutral);
+            Add<Tonemapping>(profile).mode.Override(grade.untoned ? TonemappingMode.None : TonemappingMode.Neutral);
 
             var colours = Add<ColorAdjustments>(profile);
             colours.postExposure.Override(grade.exposure);

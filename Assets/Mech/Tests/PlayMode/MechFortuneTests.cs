@@ -33,7 +33,7 @@ namespace Mech.Tests
             MechSession.Choice = null;
             MechSession.Teams = null;
             yield return LoadLobby();
-            Click(_lobby.teamsButton);
+            Click(_lobby.showcase.teamsButton.Button);
             yield return null;
         }
 

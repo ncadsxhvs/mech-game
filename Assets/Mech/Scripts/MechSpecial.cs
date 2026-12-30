@@ -144,6 +144,21 @@ namespace Mech
         [Tooltip("Laid flat where each bolt lands.")]
         public GameObject stormEffect;
 
+        [Header("Dirge: death knell")]
+        public int knellTolls = 3;
+        public float knellInterval = 0.55f;
+        public float knellRadius = 12f;
+        [Tooltip("Damage of each toll to every enemy in range.")]
+        public float knellDamage = 15f;
+        public float knellKnockback = 6f;
+        [Range(0f, 1f)]
+        [Tooltip("Share of its full armour every team mate in range, and the mech, gets back from each toll.")]
+        public float knellRepairFraction = 0.12f;
+        [Tooltip("Laid flat under the mech at every toll.")]
+        public GameObject knellEffect;
+        [Tooltip("The ring of the bell, at every toll.")]
+        public GameObject knellToll;
+
         public float Charge { get; private set; }
         public float Charge01 => capacity > 0f ? Charge / capacity : 0f;
         public bool IsReady => Charge >= capacity;
@@ -247,6 +262,7 @@ namespace Mech
                 SpecialMove.MeteorSlam => MeteorSlam(),
                 SpecialMove.AegisDome => AegisDome(),
                 SpecialMove.ArcaneStorm => ArcaneStorm(),
+                SpecialMove.DeathKnell => DeathKnell(),
                 _ => Barrage(),
             });
 
@@ -487,6 +503,31 @@ namespace Mech
             if (controller != null) controller.RefillBoost();
 
             yield return new WaitForSeconds(drainSeconds);
+            Finish();
+        }
+
+        // ---- Dirge ----
+
+        /// <summary>
+        /// The mech stands and tolls its bell. Every toll hurts the enemies around it and mends its side; the
+        /// last one knocks the enemies down.
+        /// </summary>
+        IEnumerator DeathKnell()
+        {
+            int tolls = Mathf.Max(1, knellTolls);
+            Commit(knellInterval * tolls + 0.2f);
+            for (int i = 0; i < tolls; i++)
+            {
+                bool last = i == tolls - 1;
+                Spread(knellEffect, transform.position);
+                if (knellToll != null) Instantiate(knellToll, _self.AimPoint, Quaternion.identity);
+                Blast(_self.AimPoint, knellRadius, knellDamage, knellKnockback, last);
+                foreach (Damageable ally in AlliesWithin(knellRadius))
+                    ally.Heal(ally.maxHealth * knellRepairFraction);
+                if (cameraRig != null) cameraRig.Shake(last ? 0.5f : 0.25f, 0.25f);
+                yield return new WaitForSeconds(knellInterval);
+            }
+
             Finish();
         }
 
