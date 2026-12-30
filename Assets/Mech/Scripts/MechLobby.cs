@@ -263,10 +263,10 @@ namespace Mech
                 return;
             }
 
-            // Started from the main screen, the pilot is here for the teams and came past the hangar.
-            _cameForTeams = MechSession.StartAtTeams;
+            // A game starts on the character page; tests may start on the teams.
+            bool atTeams = MechSession.StartAtTeams;
             MechSession.StartAtTeams = false;
-            if (_cameForTeams) ShowTeams();
+            if (atTeams) ShowTeams();
             else ShowHangar();
         }
 
@@ -274,15 +274,13 @@ namespace Mech
 
         void OnDisable() => MechNet.Changed -= OnRoomChanged;
 
-        bool _cameForTeams;
+        // The page the teams were reached from, which their back button returns to.
+        LobbyPage _beforeTeams = LobbyPage.Showcase;
 
-        /// <summary>
-        /// Back from the teams: to the hangar, or to the main screen for a pilot who came straight from it. A
-        /// pilot in a room goes to the hangar, since the main screen is out of the room.
-        /// </summary>
+        /// <summary>Back from the teams, one step: to the character page or the loadout, whichever led there.</summary>
         public void BackFromTeams()
         {
-            if (_cameForTeams && !MechNet.InRoom) ToMenu();
+            if (_beforeTeams == LobbyPage.Loadout) ShowLoadout();
             else ShowHangar();
         }
 
@@ -300,8 +298,8 @@ namespace Mech
             }
             else if (Keyboard.current.escapeKey.wasPressedThisFrame)
             {
-                // Esc goes back: from the teams to the hangar, from the loadout to the characters, from the
-                // characters to the main menu.
+                // Esc goes back one step: from the teams to the page before them, from the loadout to the
+                // characters, from the characters to the main menu.
                 if (ShowingTeams) BackFromTeams();
                 else if (Page == LobbyPage.Loadout) ShowHangar();
                 else BackFromHangar();
@@ -345,6 +343,7 @@ namespace Mech
         /// </summary>
         public void ShowTeams()
         {
+            if (Page != LobbyPage.Teams) _beforeTeams = Page;
             Page = LobbyPage.Teams;
             ShowPage();
             if (MechNet.InRoom) MechNet.Instance.SendLoadout(Choice);
@@ -354,7 +353,10 @@ namespace Mech
         /// <summary>Forward from the hangar, on to the teams.</summary>
         public void Forward() => ShowTeams();
 
-        /// <summary>Back from the hangar: to the room for a pilot in one, otherwise to the main menu.</summary>
+        /// <summary>
+        /// Back from the character page: to the main menu, or for a pilot in a room back to the room, so that a
+        /// room is only ever left with LEAVE ROOM.
+        /// </summary>
         public void BackFromHangar()
         {
             if (MechNet.InRoom) ShowTeams();
@@ -388,8 +390,10 @@ namespace Mech
             if (online != null) online.gameObject.SetActive(ShowingTeams);
             if (showcase != null) showcase.Focus(characters);
             bool inRoom = MechNet.InRoom;
-            SetButtonText(menuButton, inRoom ? "<  TEAMS" : "<  MAIN MENU");
-            SetButtonText(backButton, _cameForTeams && !inRoom ? "<  MAIN MENU" : "<  HANGAR");
+            // In a room the way on, TEAMS, is also the way back to it, so the character page has no way out of it.
+            if (menuButton != null) menuButton.gameObject.SetActive(!inRoom);
+            SetButtonText(menuButton, "<  MAIN MENU");
+            SetButtonText(backButton, _beforeTeams == LobbyPage.Loadout ? "<  LOADOUT" : "<  CHARACTERS");
             if (title != null) title.text = MechText.T(ShowingTeams ? "TEAMS" : "Loadout").ToUpperInvariant();
             if (subtitle != null)
                 subtitle.text = MechText.T(!ShowingTeams

@@ -277,8 +277,11 @@ namespace Mech.Tests
             var menu = UnityEngine.Object.FindAnyObjectByType<MechMenu>();
             Click(menu.playButton);
             MechLobby lobby = null;
-            yield return Until(() => (lobby = UnityEngine.Object.FindAnyObjectByType<MechLobby>()) != null &&
-                                     lobby.ShowingTeams, 10f, "PLAY did not open the teams page");
+            yield return Until(() => (lobby = UnityEngine.Object.FindAnyObjectByType<MechLobby>()) != null, 10f,
+                "START GAME did not open the lobby");
+            yield return null;
+            Click(lobby.showcase.teamsButton.Button);
+            yield return Until(() => lobby.ShowingTeams, 10f, "TEAMS did not open the teams page");
         }
 
         [UnityTest]

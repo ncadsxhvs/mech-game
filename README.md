@@ -101,7 +101,7 @@ The game has private rooms on every map: up to three against three, or five agai
 The Web build on Unity Play joins the same rooms as a desktop build.
 Online play goes through the same teams page as a game against bots.
 
-1. On the main screen click **PLAY**.
+1. On the main screen click **START GAME**, pick a character (and its weapons under **Loadout**), and click **TEAMS >**.
 2. At the top of the teams page type a pilot name.
 3. One player clicks **MAKE ROOM** and sends the six letter room code to the others.
 4. The others type the code and click **JOIN**.
@@ -130,8 +130,8 @@ It runs one of two builds:
 
 Then:
 
-1. In the left window click **PLAY**, then **MAKE ROOM**, and note the six letter code.
-2. In the right window click **PLAY**, type the code and click **JOIN**.
+1. In the left window click **START GAME**, then **TEAMS >**, then **MAKE ROOM**, and note the six letter code.
+2. In the right window click **START GAME**, then **TEAMS >**, type the code and click **JOIN**.
 3. In the left window set up the room and click **LAUNCH**, then answer the fortune slip question in both windows.
 
 The mouse is captured in battle; press **Esc** to free it before clicking the other window.

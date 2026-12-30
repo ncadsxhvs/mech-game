@@ -625,14 +625,19 @@ namespace Mech.Tests
             CollectionAssert.AreEqual(new[] { false, true }, _lobby.Teams.blueBots);
             CollectionAssert.AreEqual(new[] { false, false, false }, _lobby.Teams.redBots);
 
-            // Back on the character page the mech is still what was picked.
+            // The teams were reached from the loadout, so back goes one step, to the loadout, and from there to
+            // the character page; the mech is still what was picked.
+            Assert.AreEqual("<  LOADOUT", _lobby.backButton.GetComponentInChildren<TMP_Text>().text);
             Click(_lobby.backButton);
             yield return null;
             Assert.IsFalse(_lobby.ShowingTeams);
+            Assert.AreEqual(LobbyPage.Loadout, _lobby.Page);
+            Assert.AreEqual("REAPER  -  MELEE", _lobby.detailTitle.text);
+            Click(_lobby.loadoutBackButton);
+            yield return null;
             Assert.IsTrue(_lobby.showcasePage.activeSelf);
             Assert.IsFalse(_lobby.teamsPage.activeSelf);
             Assert.AreEqual("Reaper", _lobby.showcase.nameLabel.text);
-            Assert.AreEqual("REAPER  -  MELEE", _lobby.detailTitle.text);
             AssertEverythingFits();
 
             // A fresh start of the game remembers the seats.
