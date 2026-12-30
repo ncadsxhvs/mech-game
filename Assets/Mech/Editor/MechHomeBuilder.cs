@@ -374,7 +374,7 @@ namespace Mech.EditorTools
             menu.missionsReset = Caption("Reset", missions.transform, TopLeft, new Vector2(210f, -274f), new Vector2(380f, 24f),
                 "New missions in 0 h 0 min", 16f, TextAlignmentOptions.Left, Muted);
 
-            menu.playButton = Choice("Play", all, BottomLeft, new Vector2(250f, 168f), new Vector2(420f, 100f), "PLAY", 46f,
+            menu.playButton = Choice("Play", all, BottomLeft, new Vector2(250f, 168f), new Vector2(420f, 100f), "START GAME", 46f,
                 Color.clear, new Color(0.92f, 0.42f, 0.14f));
             Caption("PlayHint", all, BottomLeft, new Vector2(250f, 100f), new Vector2(420f, 24f), "or press Enter", 16f,
                 TextAlignmentOptions.Center, Muted);

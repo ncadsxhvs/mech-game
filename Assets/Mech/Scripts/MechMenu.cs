@@ -217,17 +217,12 @@ namespace Mech
         }
 
         /// <summary>
-        /// Starts a game with the mech as it is: on to the teams, where the pilot fights bots or makes a room,
-        /// or joins one, to fight with friends.
+        /// Starts a game, one step at a time: first the modify page to build the mech, then the teams, where
+        /// the pilot fights bots or makes or joins a room to fight with friends, then the launch.
         /// </summary>
-        public void Play()
-        {
-            if (!MechSession.CanLoadScene(MechSession.LobbyScene)) return;
-            MechSession.StartAtTeams = true;
-            MechSession.LoadScene(MechSession.LobbyScene);
-        }
+        public void Play() => Modify();
 
-        /// <summary>On to the page where the mech is rebuilt.</summary>
+        /// <summary>On to the page where the mech is built, the first step of a game.</summary>
         public void Modify()
         {
             if (!MechSession.CanLoadScene(MechSession.LobbyScene)) return;

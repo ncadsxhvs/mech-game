@@ -461,10 +461,11 @@ namespace Mech.EditorTools
             lobby.raidLength.textWrappingMode = TextWrappingModes.NoWrap;
             lobby.raidLength.gameObject.SetActive(false);
 
-            lobby.backButton = Choice("Back", teams, topLeft, new Vector2(196f, -922f), new Vector2(232f, 52f),
-                "<  HANGAR", 22f, Color.clear, lobby.idleColor);
-            Label("BackHint", teams, topLeft, new Vector2(426f, -922f), new Vector2(200f, 26f),
-                "or press Esc", 18f, TextAlignmentOptions.Left).color = muted;
+            // Back sits top right as on the loadout page, one step back.
+            lobby.backButton = Choice("Back", teams, topRight, new Vector2(-156f, -66f), new Vector2(232f, 52f),
+                "<  CHARACTERS", 22f, Color.clear, lobby.idleColor);
+            Label("BackHint", teams, topRight, new Vector2(-356f, -66f), new Vector2(140f, 26f),
+                "or press Esc", 18f, TextAlignmentOptions.Right).color = muted;
 
             BuildOnline(lobby, teams, backing, muted, gold);
             // Last, so the question and the drawing cover everything else.

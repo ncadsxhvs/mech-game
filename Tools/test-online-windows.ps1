@@ -75,8 +75,8 @@ $Halves = @(
 
 function Write-Steps {
     Write-Host ''
-    Write-Host 'In the left window:  PLAY > MAKE ROOM, and note the six letter code.'
-    Write-Host 'In the right window: PLAY, type the code, JOIN.'
+    Write-Host 'In the left window:  START GAME > TEAMS > MAKE ROOM, and note the six letter code.'
+    Write-Host 'In the right window: START GAME > TEAMS, type the code, JOIN.'
     Write-Host 'Back in the left window, set up the room and LAUNCH, then answer the fortune slip in both windows.'
     Write-Host 'The mouse is captured in battle: press Esc to free it before clicking the other window.'
     Write-Host ''

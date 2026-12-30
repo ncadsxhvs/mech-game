@@ -13,7 +13,7 @@ namespace Mech
         {
             // ---- Main menu ----
             ["Team mech combat, up to three against three."] = "机甲团队对战，最多三对三。",
-            ["PLAY"] = "开始游戏",
+            ["START GAME"] = "开始游戏",
             ["or press Enter"] = "或按 Enter",
             ["SETTINGS"] = "设置",
             ["QUIT"] = "退出",
@@ -197,7 +197,6 @@ namespace Mech
             ["EMPTY"] = "空",
             ["TEAMS  >"] = "队伍  >",
             ["LAUNCH"] = "出击",
-            ["<  HANGAR"] = "<  机库",
             ["BLUE TEAM  -  YOUR SIDE"] = "蓝队  -  我方",
             ["RED TEAM  -  THE ENEMY"] = "红队  -  敌方",
             ["YOU"] = "你",
@@ -564,7 +563,6 @@ namespace Mech
             ["SWITCH SIDE"] = "换到对面",
             ["LEAVE ROOM"] = "离开房间",
             ["Make a room and send its code to your friends, or type the code of theirs."] = "创建房间并把房间码发给朋友，或输入他们的房间码。",
-            ["<  TEAMS"] = "<  队伍",
             ["An online room. Friends join with its code; the host sets up the fight."] = "在线房间。朋友用房间码加入，由房主设置对战。",
             ["TEAM A  -  YOUR SIDE"] = "A 队  -  你的一方",
             ["TEAM B  -  YOUR SIDE"] = "B 队  -  你的一方",
@@ -603,6 +601,7 @@ namespace Mech
             ["Plain"] = "素模",
             ["Loadout"] = "装备",
             ["<  CHARACTERS"] = "<  角色",
+            ["<  LOADOUT"] = "<  装备",
             ["Pick the skin, the weapons and the item."] = "选择涂装、武器和道具。",
             ["Pick the skin, the weapons and the item, then go back to the room."] = "选择涂装、武器和道具，然后回到房间。",
         };

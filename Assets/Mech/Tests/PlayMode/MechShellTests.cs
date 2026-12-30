@@ -219,34 +219,68 @@ namespace Mech.Tests
             Click(_menu.quitButton);
             Assert.AreEqual(1, _quitCalls, "Quit did not ask the game to end");
 
-            // Play starts a game with the mech as it is: straight to the teams, and back from there.
+            // A game goes one step at a time: START GAME, the character page, the teams, and back the same way.
+            Assert.AreEqual("START GAME", Text(_menu.playButton));
             Click(_menu.playButton);
-            yield return Until(() => SceneManager.GetActiveScene().name == "MechLobby", 10f, "Play did not open the lobby");
+            yield return Until(() => SceneManager.GetActiveScene().name == "MechLobby", 10f, "Start game did not open the lobby");
             yield return null;
             var lobby = UnityEngine.Object.FindAnyObjectByType<MechLobby>();
-            Assert.IsTrue(lobby.ShowingTeams, "Play should lead straight to the teams");
-            Assert.AreEqual("<  MAIN MENU", Text(lobby.backButton), "The way back from the teams is to the main screen");
+            Assert.AreEqual(LobbyPage.Showcase, lobby.Page, "Start game should lead to the character page first");
+            Assert.AreEqual("<  MAIN MENU", Text(lobby.menuButton));
+            Click(lobby.showcase.teamsButton.Button);
+            yield return null;
+            Assert.IsTrue(lobby.ShowingTeams, "TEAMS did not go on to the teams");
+            Assert.AreEqual("LAUNCH", Text(lobby.launchButton));
+            Assert.AreEqual("<  CHARACTERS", Text(lobby.backButton), "The way back from the teams is one step, to the characters");
             Click(lobby.backButton);
+            yield return null;
+            Assert.AreEqual(LobbyPage.Showcase, lobby.Page, "Back from the teams did not return to the characters");
+
+            // Through the loadout, back from the teams returns to the loadout.
+            Click(lobby.showcase.loadoutButton.Button);
+            yield return null;
+            Assert.AreEqual(LobbyPage.Loadout, lobby.Page);
+            Click(lobby.teamsButton);
+            yield return null;
+            Assert.IsTrue(lobby.ShowingTeams);
+            Assert.AreEqual("<  LOADOUT", Text(lobby.backButton));
+            // Back sits in the same place on the loadout and the teams, and so does the way forward.
+            Assert.AreEqual(((RectTransform)lobby.loadoutBackButton.transform).anchoredPosition,
+                ((RectTransform)lobby.backButton.transform).anchoredPosition, "The back buttons moved between the pages");
+            Assert.AreEqual(((RectTransform)lobby.teamsButton.transform).anchoredPosition,
+                ((RectTransform)lobby.launchButton.transform).anchoredPosition, "The forward buttons moved between the pages");
+            Click(lobby.backButton);
+            yield return null;
+            Assert.AreEqual(LobbyPage.Loadout, lobby.Page, "Back from the teams did not return to the loadout");
+            Click(lobby.loadoutBackButton);
+            yield return null;
+            Assert.AreEqual(LobbyPage.Showcase, lobby.Page);
+            Click(lobby.menuButton);
             yield return Until(() => SceneManager.GetActiveScene().name == "MechMenu", 10f,
-                "Back from the teams did not return to the main screen");
+                "Back from the characters did not return to the main screen");
             yield return null;
             FindMenu();
 
-            // Modify opens the page where the mech is rebuilt.
+            // The MODIFY tab opens the same character page.
             Click(_menu.modifyButton);
-            yield return Until(() => SceneManager.GetActiveScene().name == "MechLobby", 10f, "Modify did not open the hangar");
+            yield return Until(() => SceneManager.GetActiveScene().name == "MechLobby", 10f, "Modify did not open the lobby");
             yield return null;
             lobby = UnityEngine.Object.FindAnyObjectByType<MechLobby>();
-            Assert.IsFalse(lobby.ShowingTeams, "Modify should lead to the hangar page");
+            Assert.AreEqual(LobbyPage.Showcase, lobby.Page, "Modify should lead to the character page");
             Click(lobby.menuButton);
             yield return Until(() => SceneManager.GetActiveScene().name == "MechMenu", 10f,
-                "The hangar's menu button did not go back to the main menu");
+                "The character page's menu button did not go back to the main menu");
             yield return null;
 
-            // The same round trip on the keyboard: Enter goes in, Esc comes back.
+            // The same steps on the keyboard: Enter goes on, Esc comes back one step.
             yield return Tap(Key.Enter);
             yield return Until(() => SceneManager.GetActiveScene().name == "MechLobby", 10f, "Enter did not open the lobby");
             yield return null;
+            lobby = UnityEngine.Object.FindAnyObjectByType<MechLobby>();
+            yield return Tap(Key.Enter);
+            Assert.IsTrue(lobby.ShowingTeams, "Enter did not go on to the teams");
+            yield return Tap(Key.Escape);
+            Assert.AreEqual(LobbyPage.Showcase, lobby.Page, "Esc did not go back to the characters");
             yield return Tap(Key.Escape);
             yield return Until(() => SceneManager.GetActiveScene().name == "MechMenu", 10f, "Esc did not leave the lobby");
         }

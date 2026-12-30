@@ -69,7 +69,7 @@ Tick what you tried and add a note if anything felt off.
 - [ ] Maps: Neon City, Dune Sea, Frost Rift, Ore Basin
 - [ ] Resource raid on Ore Basin: marking ore with T, calling the mining crew
 - [ ] Team battle against bots
-- [ ] An online room with a friend: PLAY, then MAKE ROOM or JOIN at the top of the teams page
+- [ ] An online room with a friend: START GAME, TEAMS, then MAKE ROOM or JOIN at the top of the teams page
 - [ ] A resource raid online, with friends on both teams
 - [ ] Settings: graphics, volume, key bindings, language
 
@@ -203,7 +203,7 @@ Screenshot or video:
 - [ ] 地图:Neon City、Dune Sea、Frost Rift、Ore Basin
 - [ ] Ore Basin 的资源抢夺:按 T 标记矿点、呼叫开采队
 - [ ] 和电脑对手打团队战
-- [ ] 和朋友开联网房间:点"开始游戏",在队伍页顶部"创建房间"或"加入"
+- [ ] 和朋友开联网房间:点"开始游戏",再点"队伍",在队伍页顶部"创建房间"或"加入"
 - [ ] 和朋友联网打资源抢夺,两队都有人
 - [ ] 设置:画质、音量、改键、语言
 

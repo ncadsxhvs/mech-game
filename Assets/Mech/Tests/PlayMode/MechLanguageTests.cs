@@ -168,7 +168,7 @@ namespace Mech.Tests
             Assert.AreEqual(MechText.English, MechText.Language, "The game starts in English");
             yield return LoadScene(MenuPath);
             var menu = UnityEngine.Object.FindAnyObjectByType<MechMenu>();
-            Assert.AreEqual("PLAY", Text(menu.playButton));
+            Assert.AreEqual("START GAME", Text(menu.playButton));
 
             Click(menu.settingsButton);
             yield return null;
@@ -206,7 +206,7 @@ namespace Mech.Tests
             Assert.AreEqual("ENGLISH", Text(settings.languageButton));
             Click(settings.closeButton);
             yield return null;
-            Assert.AreEqual("PLAY", Text(menu.playButton));
+            Assert.AreEqual("START GAME", Text(menu.playButton));
         }
 
         [UnityTest]
