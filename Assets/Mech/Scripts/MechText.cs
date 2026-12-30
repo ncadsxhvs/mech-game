@@ -67,6 +67,38 @@ namespace Mech
         public const string ChineseFontPath = "Fonts/NotoSansSC-Regular";
         const string AssetName = "NotoSansSC Runtime";
 
+        /// <summary>The heavy serif face the character page writes its names in. It carries only the
+        /// characters the game can show (see Art/Fonts/subset_display_font.py).</summary>
+        public const string DisplayFontPath = "Fonts/NotoSerifSC-Black";
+        const string DisplayAssetName = "NotoSerifSC Black Runtime";
+        static TMP_FontAsset s_Display;
+
+        /// <summary>
+        /// The character page's face for names, made the first time it is asked for. A character it lacks is
+        /// drawn from the Chinese font. Null if the font is missing.
+        /// </summary>
+        public static TMP_FontAsset Display
+        {
+            get
+            {
+                if (s_Display != null) return s_Display;
+                var source = Resources.Load<Font>(DisplayFontPath);
+                if (source == null)
+                {
+                    Debug.LogError($"The display font is missing from Resources/{DisplayFontPath}.");
+                    return null;
+                }
+
+                s_Display = TMP_FontAsset.CreateFontAsset(source, 90, 9, GlyphRenderMode.SDFAA, 1024, 1024);
+                if (s_Display == null) return null;
+                s_Display.name = DisplayAssetName;
+                s_Display.hideFlags = HideFlags.DontSave;
+                s_Display.fallbackFontAssetTable = new List<TMP_FontAsset>();
+                if (ChineseFont != null) s_Display.fallbackFontAssetTable.Add(ChineseFont);
+                return s_Display;
+            }
+        }
+
         /// <summary>The Chinese font standing behind the game's lettering, once it is in place.</summary>
         public static TMP_FontAsset ChineseFont { get; private set; }
 
@@ -120,6 +152,8 @@ namespace Mech
             if (fallbacks != null) fallbacks.RemoveAll(font => font == null || font == ChineseFont);
             if (ChineseFont != null) UnityEngine.Object.Destroy(ChineseFont);
             ChineseFont = null;
+            if (s_Display != null) UnityEngine.Object.Destroy(s_Display);
+            s_Display = null;
         }
     }
 }

@@ -231,6 +231,29 @@ namespace Mech.Tests
             AssertScreenIsChinese("Settings, waiting for a key");
         }
 
+        /// <summary>
+        /// The Chinese words are looked up whatever the case of the English, so two entries whose English differs
+        /// only in case are one: the later quietly takes the place of the earlier. That once turned the "Back"
+        /// key (move backward) into the "BACK" button's word.
+        /// </summary>
+        [Test]
+        public void ChineseWords_HaveNoTwoEntriesThatDifferOnlyInCase()
+        {
+            string source = System.IO.File.ReadAllText(
+                System.IO.Path.Combine(Application.dataPath, "Mech/Scripts/MechTextChinese.cs"));
+            var seen = new Dictionary<string, (string english, string chinese)>(StringComparer.OrdinalIgnoreCase);
+            foreach (Match entry in Regex.Matches(source, @"\[""((?:[^""\\]|\\.)*)""\]\s*=\s*""((?:[^""\\]|\\.)*)"""))
+            {
+                string english = entry.Groups[1].Value, chinese = entry.Groups[2].Value;
+                if (seen.TryGetValue(english, out var earlier))
+                    Assert.AreEqual(earlier.chinese, chinese,
+                        $"\"{earlier.english}\" and \"{english}\" are one entry, so one of their words is lost");
+                seen[english] = (english, chinese);
+            }
+
+            Assert.Greater(seen.Count, 300, "The Chinese words were not read");
+        }
+
         [UnityTest]
         public IEnumerator Chinese_LeavesNoEnglishInTheLobby()
         {
@@ -239,14 +262,25 @@ namespace Mech.Tests
             var lobby = UnityEngine.Object.FindAnyObjectByType<MechLobby>();
             AssertScreenIsChinese("Hangar");
 
-            // Every choice, so every name and every description is seen.
-            IEnumerable<Button> choices = lobby.bodyButtons.Concat(lobby.skinButtons)
-                .Append(lobby.specialButton).Concat(lobby.itemButtons).Concat(lobby.slotPlates);
+            // Every character, on the character page, so every name and every story is seen.
+            foreach (Button button in lobby.bodyButtons)
+            {
+                Click(button);
+                yield return null;
+                AssertScreenIsChinese($"Characters after {button.name}");
+            }
+
+            // Every choice of the loadout page, so every name and every description is seen.
+            Click(lobby.showcase.loadoutButton.Button);
+            yield return null;
+            AssertScreenIsChinese("Loadout");
+            IEnumerable<Button> choices = lobby.skinButtons.Append(lobby.specialButton).Concat(lobby.itemButtons)
+                .Concat(lobby.slotPlates);
             foreach (Button button in choices)
             {
                 Click(button);
                 yield return null;
-                AssertScreenIsChinese($"Hangar after {button.name}");
+                AssertScreenIsChinese($"Loadout after {button.name}");
             }
 
             // Every weapon, by stepping one slot all the way round, and an empty slot on the way.

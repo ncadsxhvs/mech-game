@@ -233,6 +233,7 @@ namespace Mech
                 SpecialMove.AssaultCharge => special.chargeRange * 0.8f,
                 SpecialMove.MeteorSlam => special.slamRange * 0.8f,
                 SpecialMove.AegisDome => special.aegisRadius,
+                SpecialMove.DeathKnell => special.knellRadius * 0.8f,
                 _ => fireRange,
             };
             if (distance <= reach) input.QueueSpecial();

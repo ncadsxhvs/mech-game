@@ -17,7 +17,8 @@ namespace Mech
                 case "body.reaper":
                 case "body.ironclad": return MechType.Melee;
                 case "body.seraph":
-                case "body.oracle": return MechType.Support;
+                case "body.oracle":
+                case "body.dirge": return MechType.Support;
                 // Vanguard is the prototype's all-rounder, Nocturne the shooter proper, and the two mages
                 // fight from range too, with their minions in front of them.
                 case "body.vanguard":
@@ -39,6 +40,7 @@ namespace Mech
             ("body.oracle", "gun.shield"),
             ("body.magus", "gun.arcane"),
             ("body.warlock", "gun.hex"),
+            ("body.dirge", "sword.knell"),
         };
 
         /// <summary>The id of the weapon only this character carries, always in the first slot. Null for a body nobody knows.</summary>
@@ -77,6 +79,22 @@ namespace Mech
             "body.oracle" => "Guardian: shield the team mate about to take the hit, before it lands.",
             "body.magus" => "Swarm caster: send sparklings to burst on a group, finish it with homing bolts.",
             "body.warlock" => "Summoner: raise thralls to hold a lane and hex the enemy from behind them.",
+            "body.dirge" => "Battle priest: fight with your team, every bell you ring mends those near.",
+            _ => "",
+        };
+
+        /// <summary>What the character is, in a word or two, as the character page puts it under the name.</summary>
+        public static string ThemeOf(string bodyId) => bodyId switch
+        {
+            "body.vanguard" => "Standard frame",
+            "body.nocturne" => "Night knight",
+            "body.seraph" => "Angel",
+            "body.reaper" => "Death",
+            "body.ironclad" => "Walking fort",
+            "body.oracle" => "Seer",
+            "body.magus" => "Battle mage",
+            "body.warlock" => "Dark caster",
+            "body.dirge" => "Grave keeper",
             _ => "",
         };
 

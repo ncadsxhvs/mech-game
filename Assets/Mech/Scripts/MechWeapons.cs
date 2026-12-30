@@ -127,6 +127,11 @@ namespace Mech
         [Tooltip("The last hit of the combo slams the ground and hits everything within this many metres of the " +
                  "mech, all the way round, and knocks it down. Zero for an ordinary last hit.")]
         public float quakeRadius;
+        [Tooltip("Part of the armour a hit of this weapon takes that every team mate within knellRadius of the " +
+                 "mech gets back. The mech itself gets nothing.")]
+        [Range(0f, 2f)] public float knellRepair;
+        [Tooltip("Team mates this close to the mech are mended by its hits.")]
+        public float knellRadius = 12f;
 
         public bool IsEmpty => kind == WeaponKind.None;
         public bool IsGun => kind == WeaponKind.Gun;
@@ -325,11 +330,26 @@ namespace Mech
             if (_rig != null) _rig.Posed += OnPosed;
         }
 
-        /// <summary>A blade that drains life gives its wielder back part of what its hit took.</summary>
+        /// <summary>
+        /// A blade that drains life gives its wielder back part of what its hit took. A knell hammer gives it
+        /// to the team mates near the wielder instead.
+        /// </summary>
         void OnDamageDealt(DamageInfo info)
         {
-            if (!info.melee || LitSword == null || LitSword.lifeSteal <= 0f || _self == null) return;
-            _self.Heal(info.amount * LitSword.lifeSteal);
+            if (!info.melee || LitSword == null || _self == null) return;
+            if (LitSword.lifeSteal > 0f) _self.Heal(info.amount * LitSword.lifeSteal);
+            if (LitSword.knellRepair > 0f) MendTeamMates(info.amount * LitSword.knellRepair, LitSword.knellRadius);
+        }
+
+        /// <summary>Repairs every standing team mate within a radius of the mech, not the mech itself.</summary>
+        void MendTeamMates(float amount, float radius)
+        {
+            Vector3 centre = _self.AimPoint;
+            foreach (Damageable unit in Damageable.Active)
+            {
+                if (unit == _self || !unit.IsAlive || unit.team != _self.team || unit.practice) continue;
+                if (Vector3.Distance(unit.ClosestPointTo(centre), centre) <= radius) unit.Heal(amount);
+            }
         }
 
         /// <summary>

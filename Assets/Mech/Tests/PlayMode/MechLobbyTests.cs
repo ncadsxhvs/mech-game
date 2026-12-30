@@ -71,8 +71,46 @@ namespace Mech.Tests
             }
         }
 
-        /// <summary>Clicks where a button is on screen, through whatever is on top there.</summary>
-        static void Click(Button button)
+        int _pageTurnFrame = -1;
+
+        /// <summary>
+        /// Clicks where a button is on screen, through whatever is on top there. A button of the character page
+        /// or of the loadout page is gone to first, by the button that leads there, as the pilot would.
+        /// </summary>
+        void Click(Button button)
+        {
+            if (button.transform.IsChildOf(_lobby.hangarPage.transform) && !_lobby.hangarPage.activeInHierarchy &&
+                _lobby.Page == LobbyPage.Showcase)
+                TurnPage(_lobby.showcase.loadoutButton.Button);
+            else if (button.transform.IsChildOf(_lobby.showcasePage.transform) && !_lobby.showcasePage.activeInHierarchy &&
+                     _lobby.Page == LobbyPage.Loadout)
+                TurnPage(_lobby.loadoutBackButton);
+
+            // A page that has just come up takes clicks from the next frame on, which a pilot never notices; within
+            // the frame its buttons are pressed directly.
+            LobbyPage before = _lobby.Page;
+            if (Time.frameCount == _pageTurnFrame)
+            {
+                Assert.IsTrue(button.gameObject.activeInHierarchy, $"{button.name} is not on screen");
+                ExecuteEvents.Execute(button.gameObject, new PointerEventData(EventSystem.current),
+                    ExecuteEvents.pointerClickHandler);
+            }
+            else
+                Press(button);
+            if (_lobby != null && _lobby.Page != before) _pageTurnFrame = Time.frameCount;
+        }
+
+        void TurnPage(Button button)
+        {
+            if (Time.frameCount == _pageTurnFrame)
+                ExecuteEvents.Execute(button.gameObject, new PointerEventData(EventSystem.current),
+                    ExecuteEvents.pointerClickHandler);
+            else
+                Press(button);
+            _pageTurnFrame = Time.frameCount;
+        }
+
+        static void Press(Button button)
         {
             Canvas.ForceUpdateCanvases();
             EventSystem events = EventSystem.current;
@@ -111,7 +149,7 @@ namespace Mech.Tests
             CollectionAssert.AreEqual(
                 new[] { "gun.shotgun", "sword.long", "sword.short", "gun.sniper", "gun.bazooka" }, SlotIds());
 
-            Assert.AreEqual(8, _lobby.bodyButtons.Length);
+            Assert.AreEqual(9, _lobby.bodyButtons.Length);
             Assert.AreEqual(5, _lobby.skinButtons.Length);
             Assert.AreEqual(3, _lobby.itemButtons.Length);
             Assert.AreEqual("item.stealth", _lobby.Choice.item);
@@ -121,6 +159,15 @@ namespace Mech.Tests
             Assert.AreEqual("VANGUARD  -  SHOOTER", _lobby.detailTitle.text);
             StringAssert.Contains("Armor  200", _lobby.detailBody.text);
             Assert.AreEqual(CursorLockMode.None, Cursor.lockState);
+
+            // It opens on the character page, with the picked character's name over its type.
+            Assert.AreEqual(LobbyPage.Showcase, _lobby.Page);
+            Assert.IsTrue(_lobby.showcasePage.activeSelf);
+            Assert.IsFalse(_lobby.hangarPage.activeSelf, "The loadout is up over the characters");
+            Assert.IsFalse(_lobby.detailsGroup.activeSelf, "The details panel is up over the character page");
+            Assert.AreEqual("Vanguard", _lobby.showcase.nameLabel.text);
+            Assert.AreEqual("SHOOTER  ·  Standard frame", _lobby.showcase.kindLabel.text);
+            Assert.IsTrue(_lobby.showcase.portraitFrames[0].activeSelf);
             yield break;
         }
 
@@ -136,6 +183,16 @@ namespace Mech.Tests
                 Assert.LessOrEqual(label.preferredHeight, size.y + 0.5f,
                     $"{label.transform.parent.name}/{label.name} is too tall for its box: {label.text}");
             }
+
+            // Every character's words fit on the character page, and the loadout page fits too.
+            foreach (Button button in _lobby.bodyButtons)
+            {
+                Click(button);
+                AssertEverythingFits();
+            }
+
+            Click(_lobby.showcase.loadoutButton.Button);
+            AssertEverythingFits();
 
             // Every choice is long enough to read in the details box too.
             foreach (Button button in _lobby.bodyButtons.Concat(_lobby.skinButtons).Append(_lobby.specialButton)
@@ -155,11 +212,14 @@ namespace Mech.Tests
         [UnityTest]
         public IEnumerator ClickingACharacter_GivesTheMechOnShowItsType()
         {
-            // Each character's button says which type comes with it.
-            string[] types = { "SHOOTER", "SHOOTER", "SUPPORT", "MELEE", "MELEE", "SUPPORT", "SHOOTER", "SHOOTER" };
+            // The character page says which type comes with each character, under its name.
+            string[] types = { "SHOOTER", "SHOOTER", "SUPPORT", "MELEE", "MELEE", "SUPPORT", "SHOOTER", "SHOOTER", "SUPPORT" };
             for (int i = 0; i < types.Length; i++)
-                Assert.AreEqual(types[i], _lobby.bodyButtons[i].transform.Find("Type").GetComponent<TMP_Text>().text,
-                    _lobby.body.bodies[i].name);
+            {
+                Click(_lobby.bodyButtons[i]);
+                StringAssert.StartsWith(types[i] + "  ·  ", _lobby.showcase.kindLabel.text, _lobby.body.bodies[i].name);
+                Assert.AreEqual(_lobby.body.bodies[i].name, _lobby.showcase.nameLabel.text);
+            }
 
             Click(_lobby.bodyButtons[3]);          // reaper, the melee character
             yield return null;
@@ -172,8 +232,8 @@ namespace Mech.Tests
             CollectionAssert.AreEqual(
                 new[] { "sword.scythe", "sword.long", "sword.short", "gun.sniper", "gun.bazooka" }, SlotIds());
             StringAssert.Contains("Own weapon  Reaper's scythe", _lobby.detailBody.text);
-            Assert.AreEqual(_lobby.selectedColor, _lobby.bodyButtons[3].image.color);
-            Assert.AreEqual(_lobby.idleColor, _lobby.bodyButtons[1].image.color);
+            Assert.IsTrue(_lobby.showcase.portraitFrames[3].activeSelf, "The picked character is not framed");
+            Assert.IsFalse(_lobby.showcase.portraitFrames[1].activeSelf);
 
             Click(_lobby.bodyButtons[1]);          // nocturne, a shooter
             yield return null;
@@ -203,9 +263,9 @@ namespace Mech.Tests
         [UnityTest]
         public IEnumerator ClickingABody_SwapsTheMechsShapeAndKeepsItsSkin()
         {
-            Assert.AreEqual(8, _lobby.bodyButtons.Length);
+            Assert.AreEqual(9, _lobby.bodyButtons.Length);
             Assert.AreEqual("body.vanguard", _lobby.body.Current);
-            Assert.AreEqual(_lobby.selectedColor, _lobby.bodyButtons[0].image.color);
+            Assert.IsTrue(_lobby.showcase.portraitFrames[0].activeSelf);
 
             MechSkinEntry crimson = _lobby.skinner.Find("skin.crimson");
             Click(_lobby.skinButtons[2]);
@@ -216,8 +276,8 @@ namespace Mech.Tests
             Assert.AreEqual("body.reaper", _lobby.Choice.body);
             Assert.AreEqual("body.reaper", _lobby.body.Current);
             Assert.AreEqual("REAPER  -  MELEE", _lobby.detailTitle.text);
-            Assert.AreEqual(_lobby.selectedColor, _lobby.bodyButtons[3].image.color);
-            Assert.AreEqual(_lobby.idleColor, _lobby.bodyButtons[0].image.color, "Only one body is worn");
+            Assert.IsTrue(_lobby.showcase.portraitFrames[3].activeSelf);
+            Assert.AreEqual(1, _lobby.showcase.portraitFrames.Count(frame => frame.activeSelf), "Only one body is framed");
             foreach (MechBodyEntry entry in _lobby.body.bodies)
                 Assert.AreEqual(entry.id == "body.reaper", entry.root.activeInHierarchy, entry.name);
 
@@ -283,6 +343,8 @@ namespace Mech.Tests
         [UnityTest]
         public IEnumerator TheOwnWeapon_StaysInTheFirstSlot()
         {
+            Click(_lobby.showcase.loadoutButton.Button);
+            yield return null;
             // The first slot holds the character's own weapon and has no arrows.
             Assert.IsFalse(_lobby.slotNext[0].gameObject.activeInHierarchy, "The own weapon's slot can be changed");
             Assert.IsFalse(_lobby.slotPrevious[0].gameObject.activeInHierarchy);
@@ -305,7 +367,7 @@ namespace Mech.Tests
         public IEnumerator EveryCharacter_CarriesItsOwnWeaponAndNoOneElses()
         {
             string[] own = { "gun.shotgun", "gun.missiles", "gun.heal", "sword.scythe", "sword.hammer", "gun.shield",
-                "gun.arcane", "gun.hex" };
+                "gun.arcane", "gun.hex", "sword.knell" };
             for (int i = 0; i < own.Length; i++)
             {
                 Click(_lobby.bodyButtons[i]);
@@ -388,33 +450,52 @@ namespace Mech.Tests
         }
 
         [UnityTest]
-        public IEnumerator TheMechOnShow_TurnsAndStaysPut()
+        public IEnumerator TheMechOnShow_TurnsWhenTheScreenIsDraggedAndStaysPut()
         {
             Transform mech = _lobby.turntable;
             float yaw = mech.eulerAngles.y;
             Vector3 position = mech.position;
-            yield return new WaitForSeconds(1f);
-            Assert.Greater(Mathf.Abs(Mathf.DeltaAngle(yaw, mech.eulerAngles.y)), 8f, "The mech does not turn");
-            Assert.Less(Vector3.Distance(position, mech.position), 0.2f, "The mech wandered off the turntable");
+            yield return new WaitForSeconds(0.5f);
+            Assert.AreEqual(yaw, mech.eulerAngles.y, 0.01f, "The mech turns by itself");
+
+            // Dragging the empty screen turns the mech, half a degree for each pixel.
+            var drag = _lobby.showcasePage.GetComponentInChildren<MechTurnDrag>();
+            Assert.IsNotNull(drag, "Nothing on the character page can be dragged");
+            drag.OnDrag(new PointerEventData(EventSystem.current) { delta = new Vector2(-100f, 0f) });
+            Assert.AreEqual(52f, Mathf.DeltaAngle(yaw, mech.eulerAngles.y), 0.5f, "The mech did not turn with the drag");
+            yield return new WaitForSeconds(0.5f);
+            Assert.Less(Vector3.Distance(position, mech.position), 0.2f, "The mech wandered off its pedestal");
+
+            // The wheel brings it closer, up to a point, and the other pages put it back.
+            drag.OnScroll(new PointerEventData(EventSystem.current) { scrollDelta = new Vector2(0f, 100f) });
+            Assert.AreEqual(_lobby.showcase.maxZoom, _lobby.showcase.ZoomFactor, 0.001f);
+            Click(_lobby.showcase.loadoutButton.Button);
+            Assert.AreEqual(1f, _lobby.showcase.ZoomFactor);
         }
 
         [UnityTest]
         public IEnumerator TheMechOnShow_StandsBetweenTheMenuAndTheDetails()
         {
+            // On the character page the mech stands in the middle of the screen.
+            Camera view = Camera.main;
+            Vector3 chest = _lobby.turntable.position + Vector3.up;
+            Assert.AreEqual(Screen.width * 0.5f, view.WorldToScreenPoint(chest).x, Screen.width * 0.02f,
+                "The mech is not in the middle of the character page");
+
+            // On the loadout page the camera moves so that it stands between the choices and the details.
+            Click(_lobby.showcase.loadoutButton.Button);
+            yield return new WaitForSeconds(_lobby.showcase.focusSeconds + 0.2f);
             Canvas.ForceUpdateCanvases();
             var corners = new Vector3[4];
             ((RectTransform)_lobby.transform.Find("Hangar/ChoicesBacking")).GetWorldCorners(corners);
             float menuRight = corners[2].x;
-            ((RectTransform)_lobby.transform.Find("DetailsBacking")).GetWorldCorners(corners);
+            ((RectTransform)_lobby.transform.Find("Details/DetailsBacking")).GetWorldCorners(corners);
             float detailsLeft = corners[0].x;
 
-            Camera view = Camera.main;
-            Vector3 chest = _lobby.turntable.position + Vector3.up;
             float left = view.WorldToScreenPoint(chest - view.transform.right * 0.7f).x;
             float right = view.WorldToScreenPoint(chest + view.transform.right * 0.7f).x;
             Assert.Greater(left, menuRight, "The mech stands behind the menu");
             Assert.Less(right, detailsLeft, "The mech stands behind the details");
-            yield break;
         }
 
         [UnityTest]
@@ -491,9 +572,9 @@ namespace Mech.Tests
         public IEnumerator TeamsPage_PutsBotsInSeatsAndTakesThemOut()
         {
             Assert.IsFalse(_lobby.ShowingTeams);
-            Assert.IsTrue(_lobby.hangarPage.activeSelf);
-            Assert.IsFalse(_lobby.teamsPage.activeSelf, "The lobby should open in the hangar");
-            Assert.AreEqual("HANGAR", _lobby.title.text);
+            Assert.IsTrue(_lobby.showcasePage.activeSelf);
+            Assert.IsFalse(_lobby.teamsPage.activeSelf, "The lobby should open on the characters");
+            Assert.IsFalse(_lobby.title.gameObject.activeSelf, "The character page has its own title");
 
             Click(_lobby.bodyButtons[3]);          // reaper, melee
             yield return null;
@@ -501,8 +582,10 @@ namespace Mech.Tests
             yield return null;
 
             Assert.IsTrue(_lobby.ShowingTeams);
-            Assert.IsFalse(_lobby.hangarPage.activeSelf, "The hangar is still up behind the teams");
+            Assert.IsFalse(_lobby.hangarPage.activeSelf, "The loadout is still up behind the teams");
+            Assert.IsFalse(_lobby.showcasePage.activeSelf, "The characters are still up behind the teams");
             Assert.IsTrue(_lobby.teamsPage.activeSelf);
+            Assert.IsTrue(_lobby.title.gameObject.activeSelf);
             Assert.AreEqual("TEAMS", _lobby.title.text);
             Assert.AreEqual(MechRoom.SeatCount, _lobby.seats.Length);
             Assert.AreEqual(3, _lobby.seats.Count(seat => seat.gameObject.activeSelf && MechRoom.TeamOf(Array.IndexOf(_lobby.seats, seat)) == 0),
@@ -542,13 +625,13 @@ namespace Mech.Tests
             CollectionAssert.AreEqual(new[] { false, true }, _lobby.Teams.blueBots);
             CollectionAssert.AreEqual(new[] { false, false, false }, _lobby.Teams.redBots);
 
-            // Back in the hangar the mech is still what was picked.
+            // Back on the character page the mech is still what was picked.
             Click(_lobby.backButton);
             yield return null;
             Assert.IsFalse(_lobby.ShowingTeams);
-            Assert.IsTrue(_lobby.hangarPage.activeSelf);
+            Assert.IsTrue(_lobby.showcasePage.activeSelf);
             Assert.IsFalse(_lobby.teamsPage.activeSelf);
-            Assert.AreEqual("HANGAR", _lobby.title.text);
+            Assert.AreEqual("Reaper", _lobby.showcase.nameLabel.text);
             Assert.AreEqual("REAPER  -  MELEE", _lobby.detailTitle.text);
             AssertEverythingFits();
 
@@ -759,12 +842,194 @@ namespace Mech.Tests
             Assert.AreEqual(0, _lobby.weapons.SelectedIndex);
         }
 
+        // ---- The character page ----
+
+        [UnityTest]
+        public IEnumerator CharacterPage_PutsThePickedCharacterOnAStageOfItsOwn()
+        {
+            Click(_lobby.bodyButtons[8]);          // dirge
+            yield return null;
+            MechShowcase page = _lobby.showcase;
+            MechShowcase.Look look = MechShowcase.LookOf("body.dirge");
+            Assert.AreEqual("Dirge", page.nameLabel.text);
+            Assert.AreEqual("SUPPORT  ·  Grave keeper", page.kindLabel.text);
+            StringAssert.Contains("grave keeper", page.descriptionLabel.text.ToLowerInvariant());
+            CollectionAssert.AreEqual(new[] { "Play style", "Own weapon", "Special move" },
+                page.termLabels.Select(label => label.text).ToArray());
+            StringAssert.StartsWith("Battle priest", page.termTexts[0].text);
+            StringAssert.StartsWith("Knell hammer: ", page.termTexts[1].text);
+            StringAssert.StartsWith("DEATH KNELL: ", page.termTexts[2].text);
+            CollectionAssert.AreEqual(new[] { "Front view", "Side view", "Back view" },
+                page.viewCaptions.Select(label => label.text).ToArray());
+
+            // Its own backdrop, colours, pedestal and light.
+            Assert.AreEqual("Backdrop_dirge", page.backdrop.texture.name);
+            Assert.AreEqual(look.ink, page.nameLabel.color);
+            Assert.AreEqual(look.accent, page.termLabels[0].color);
+            Assert.AreEqual(look.key, page.keyLight.color);
+            Assert.AreEqual(look.keyIntensity, page.keyLight.intensity);
+            var block = new MaterialPropertyBlock();
+            page.pedestalTops[0].GetPropertyBlock(block);
+            Assert.Less(Vector4.Distance(look.top, block.GetColor("_BaseColor")), 0.01f, "The pedestal is not its colour");
+            Assert.AreEqual(look.accent, page.palette[page.palette.Length - 1].color);
+            Assert.AreEqual(_lobby.skinner.Find("skin.white").armor.GetColor("_BaseColor").r, page.palette[0].color.r, 0.001f,
+                "The colours are not the skin's");
+
+            // Each character has a look of its own, and a backdrop of its own.
+            Assert.AreEqual(_lobby.body.bodies.Length, page.backdrops.Length);
+            Assert.AreEqual(page.backdrops.Length, page.backdrops.Distinct().Count(), "Two characters share a backdrop");
+            foreach (MechBodyEntry entry in _lobby.body.bodies)
+                Assert.AreEqual(entry.id, MechShowcase.LookOf(entry.id).body, $"{entry.name} has no look");
+
+            Click(_lobby.bodyButtons[2]);          // seraph, on a bright sky
+            yield return null;
+            Assert.AreEqual("Backdrop_seraph", page.backdrop.texture.name);
+            Assert.AreEqual(MechShowcase.LookOf("body.seraph").ink, page.nameLabel.color);
+            Assert.Less(page.nameLabel.color.grayscale, 0.5f, "Light text on the bright sky");
+        }
+
+        /// <summary>The share of a picture's pixels that are drawn on, and whether its corners are empty.</summary>
+        static (float drawn, bool emptyCorners, int hash) Look(RenderTexture target)
+        {
+            RenderTexture old = RenderTexture.active;
+            RenderTexture.active = target;
+            var picture = new Texture2D(target.width, target.height, TextureFormat.RGBA32, false);
+            picture.ReadPixels(new Rect(0, 0, target.width, target.height), 0, 0);
+            picture.Apply();
+            RenderTexture.active = old;
+            Color32[] pixels = picture.GetPixels32();
+            UnityEngine.Object.Destroy(picture);
+            int drawn = pixels.Count(pixel => pixel.a > 128);
+            int w = target.width, h = target.height;
+            bool corners = new[] { 0, w - 1, (h - 1) * w, h * w - 1 }.All(i => pixels[i].a < 16);
+            int hash = 17;
+            for (int i = 0; i < pixels.Length; i += 97) hash = hash * 31 + pixels[i].r + pixels[i].g * 7 + pixels[i].a * 13;
+            return (drawn / (float)pixels.Length, corners, hash);
+        }
+
+        [UnityTest]
+        public IEnumerator CharacterPage_PicturesEveryCharacterAndThreeViewsOfTheMech()
+        {
+            MechShowcase page = _lobby.showcase;
+            yield return Until(() => page.PortraitRounds > 0 && page.ViewRounds > 0, 3f, "Nothing was pictured");
+
+            // Every character, on nothing, so its backdrop shows behind it, and each looks different.
+            var hashes = new HashSet<int>();
+            for (int i = 0; i < page.portraits.Length; i++)
+            {
+                Assert.IsTrue(page.portraits[i].enabled);
+                Assert.AreSame(page.PortraitTextures[i], page.portraits[i].texture);
+                (float drawn, bool empty, int hash) = Look(page.PortraitTextures[i]);
+                Assert.Greater(drawn, 0.08f, $"{_lobby.body.bodies[i].name} is hardly in its picture");
+                Assert.Less(drawn, 0.7f, $"{_lobby.body.bodies[i].name}'s picture is filled in");
+                Assert.IsTrue(empty, $"{_lobby.body.bodies[i].name}'s picture is not on nothing");
+                hashes.Add(hash);
+                Assert.AreEqual(page.backdrops[i], page.portraitBackdrops[i].texture);
+            }
+
+            Assert.AreEqual(page.portraits.Length, hashes.Count, "Two characters look the same");
+            // Picturing them left the mech on show as it was.
+            Assert.AreEqual("body.vanguard", _lobby.body.Current);
+            Assert.AreEqual("gun.shotgun", _lobby.weapons.slots[0].id);
+
+            // The front, side and back views: the mech, on nothing, fitted to the picture.
+            for (int i = 0; i < page.views.Length; i++)
+            {
+                (float drawn, bool empty, _) = Look(page.ViewTextures[i]);
+                Assert.Greater(drawn, 0.08f, $"View {i + 1} is empty");
+                Assert.IsTrue(empty, $"View {i + 1} is not on nothing");
+            }
+
+            // A new character is taken again; a new skin pictures every character again, since they all wear it.
+            int views = page.ViewRounds, portraits = page.PortraitRounds;
+            Click(_lobby.bodyButtons[3]);
+            yield return Until(() => page.ViewRounds > views, 1f, "The views were not taken again");
+            Assert.AreEqual(portraits, page.PortraitRounds, "Every character was pictured again for nothing");
+            Click(_lobby.skinButtons[2]);
+            yield return Until(() => page.PortraitRounds > portraits, 1f, "The characters were not pictured in the new skin");
+            Assert.AreEqual("body.reaper", _lobby.body.Current);
+        }
+
+        [UnityTest]
+        public IEnumerator PlainModel_TakesThePaintOffAndPutsBackTheSkinPickedMeanwhile()
+        {
+            MechShowcase page = _lobby.showcase;
+            // The parts are looked up each time: a new character brings weapons of its own.
+            Renderer[] parts = Parts();
+            Renderer[] Parts() => _lobby.preview.GetComponentsInChildren<Renderer>(true)
+                .Where(part => part is MeshRenderer || part is SkinnedMeshRenderer).ToArray();
+            Click(page.plainButton.Button);
+            Assert.IsTrue(page.Plain);
+            Assert.IsTrue(page.plainButton.On);
+            Assert.IsTrue(parts.All(part => part.sharedMaterials.All(material => material == page.plainMaterial)),
+                "Some part keeps its paint");
+
+            // A skin picked meanwhile goes on under the plain model, and a character too.
+            MechSkinEntry crimson = _lobby.skinner.Find("skin.crimson");
+            Click(_lobby.skinButtons[2]);
+            Click(_lobby.loadoutBackButton);
+            Click(_lobby.bodyButtons[3]);
+            yield return null;
+            parts = Parts();
+            Assert.IsTrue(parts.All(part => part.sharedMaterials.All(material => material == page.plainMaterial)),
+                "The new skin or body showed through the plain model");
+
+            Click(page.plainButton.Button);
+            Assert.IsFalse(page.Plain);
+            Assert.IsTrue(_lobby.skinner.armorParts.All(part => part.sharedMaterial == crimson.armor),
+                "The skin picked meanwhile is not on");
+            Assert.IsFalse(parts.Any(part => part.sharedMaterials.Any(material => material == page.plainMaterial)),
+                "Some part stayed plain");
+        }
+
+        [UnityTest]
+        public IEnumerator Strike_SwingsASwordWhereTheMechStandsThenTakesUpTheWeaponOnShow()
+        {
+            MechShowcase page = _lobby.showcase;
+            Vector3 position = _lobby.turntable.position;
+            Assert.AreEqual(0, _lobby.ShownSlot, "The shotgun is on show");
+            Click(page.strikeButton.Button);
+            yield return Until(() => _lobby.weapons.IsSwinging, 2f, "The mech did not swing");
+            Assert.AreEqual(WeaponKind.Sword, _lobby.weapons.Selected.kind);
+            yield return Until(() => !_lobby.weapons.IsSwinging, 3f, "The swing did not end");
+            yield return Until(() => _lobby.weapons.SelectedIndex == 0, 2f, "The weapon on show was not taken up again");
+            Assert.Less(Vector3.Distance(position, _lobby.turntable.position), 0.3f, "The swing carried the mech off");
+
+            // A mech that carries no sword has nothing to strike with.
+            for (int slot = 1; slot < MechWeapons.SlotCount; slot++)
+                for (int i = 0; i < 12 && _lobby.Choice.weapons[slot].Length > 0; i++)
+                    Click(_lobby.slotNext[slot]);
+            Click(_lobby.loadoutBackButton);
+            Assert.IsFalse(page.strikeButton.Button.interactable, "Strike is offered without a sword");
+        }
+
+        [UnityTest]
+        public IEnumerator CharacterPage_LeadsToTheLoadoutAndTheTeams()
+        {
+            MechShowcase page = _lobby.showcase;
+            Click(page.loadoutButton.Button);
+            Assert.AreEqual(LobbyPage.Loadout, _lobby.Page);
+            Assert.IsTrue(_lobby.hangarPage.activeSelf);
+            Assert.IsTrue(_lobby.detailsGroup.activeSelf);
+            Assert.AreEqual("LOADOUT", _lobby.title.text);
+            Click(_lobby.loadoutBackButton);
+            Assert.AreEqual(LobbyPage.Showcase, _lobby.Page);
+            Click(page.teamsButton.Button);
+            Assert.AreEqual(LobbyPage.Teams, _lobby.Page);
+            Click(_lobby.backButton);
+            Assert.AreEqual(LobbyPage.Showcase, _lobby.Page);
+            Assert.AreEqual("<  MAIN MENU", page.menuButton.label.text);
+            Assert.AreSame(page.menuButton.Button, _lobby.menuButton);
+            yield break;
+        }
+
         // ---- Stat bars and type triangle ----
 
         [UnityTest]
         public IEnumerator StatBars_CompareThePickedTypeWithTheBest()
         {
-            // The hangar opens on the shooter's details.
+            // The loadout page opens on the shooter's details.
+            Click(_lobby.showcase.loadoutButton.Button);
             Assert.IsTrue(_lobby.statsGroup.activeInHierarchy, "The type's numbers have no bars");
             Assert.AreEqual(5, _lobby.Stats.Count);
             Assert.AreEqual("ARMOR", _lobby.statNames[0].text);

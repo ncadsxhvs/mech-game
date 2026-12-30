@@ -8,12 +8,12 @@ It writes Art/Mech/SdMech.blend and Assets/Mech/Models/SdMech.fbx. With --previe
 pictures of each body into DIR.
 
 Besides the bodies the file holds the gear every body shares: the eight guns and the two mages' staffs,
-which ride on the right forearm, the three sword hilts, Reaper's scythe and Ironclad's hammer, which are held
-in the right fist, and the three sets of type gear, which ride on the chest. The game shows the ones in use.
-Four of the guns, the two staffs, the scythe and the hammer are the characters' own weapons.
+which ride on the right forearm, the three sword hilts, Reaper's scythe, Ironclad's hammer and Dirge's knell hammer, which
+are held in the right fist, and the three sets of type gear, which ride on the chest. The game shows the ones in use.
+Four of the guns, the two staffs, the scythe and the two hammers are the characters' own weapons.
 
 The file holds every body a mech can wear, all on the one skeleton: the standard Vanguard and the themed
-Nocturne, Seraph, Reaper, Ironclad, Oracle, Magus and Warlock. Each body comes out as one mesh per paint colour, named Part_Colour
+Nocturne, Seraph, Reaper, Ironclad, Oracle, Magus, Warlock and Dirge. Each body comes out as one mesh per paint colour, named Part_Colour
 ("Body_Armor", "Shield_Trim"), because the game repaints a mech by swapping the one material of each mesh.
 The meshes of a themed body carry its name in front ("Reaper_Body_Armor"), which is how the game tells the
 bodies apart.
@@ -1052,6 +1052,147 @@ def build_warlock(m, P):
         foot_part(m, B, s, f"Foot_{side}")
 
 
+def bell(m, obj, bone, mat, rim, glow, centre, radius, length, up=1, tilt=0.0):
+    """A bell along Y, turned tilt degrees about Z: a narrow crown that flares to a lipped mouth, with a
+    glowing clapper in it. up is 1 for a bell whose mouth faces along the axis, -1 for one facing back."""
+    a = math.radians(tilt)
+    axis = (-math.sin(a), math.cos(a))
+    rot = (0, 0, tilt) if tilt else None
+
+    def at(t):
+        return (centre[0] + axis[0] * t, centre[1] + axis[1] * t, centre[2])
+
+    crown, mouth = radius * 0.5, radius
+    m.cyl(obj, bone, mat, centre, crown if up > 0 else mouth, length, axis="y",
+          radius2=mouth if up > 0 else crown, segments=24, rot=rot)
+    ring_rot = (0, 0, tilt) if tilt else None
+    m.ring(obj, bone, rim, at(up * length / 2), mouth, radius * 0.12, segments=28, rot=ring_rot)
+    m.ring(obj, bone, rim, at(-up * length * 0.15), (crown + mouth) / 2 * 0.98, radius * 0.08, segments=24,
+           rot=ring_rot)
+    m.ball(obj, bone, rim, at(-up * length / 2), crown * 0.75)
+    m.ball(obj, bone, glow, at(up * length * 0.42), radius * 0.38)
+
+
+def build_dirge(m, P):
+    """A grave keeper that tolls for the fallen: a square helm with a T slit deep in a hood, a ragged robe,
+    a furnace grate behind bare ribs, a soul lantern at the hip and a hammer with a bell at each end of its
+    head slung across the back."""
+    B = P + "Body"
+
+    def rag(at, width, length, plane, rot, point=0.0, bone="Hips"):
+        """A ragged length of the robe that ends in a point. point slides the point along the hem."""
+        m.prism(B, bone, "Trim", at,
+                [(-width / 2, 0.0), (width / 2, 0.0), (width / 2, -length + 0.12), (width * point, -length),
+                 (-width / 2, -length + 0.07)], 0.022, plane=plane, bevel=0.006, rot=rot)
+
+    hips(m, B)
+    # The robe: long ragged lengths down the back and the sides, split at the front over a hanging tabard.
+    for x, length, point in ((-0.15, 0.6, 0.3), (-0.05, 0.68, -0.2), (0.05, 0.62, 0.2), (0.15, 0.66, -0.3)):
+        rag((x, 0.74, -0.2), 0.12, length, "xy", (8, 0, 0), point)
+    for s in (-1, 1):
+        rag((0.28 * s, 0.74, -0.06), 0.15, 0.6, "yz", (0, 0, 8 * s), -0.3)
+        rag((0.28 * s, 0.74, 0.09), 0.13, 0.5, "yz", (0, 0, 8 * s), 0.3)
+        rag((0.19 * s, 0.74, 0.2), 0.1, 0.42, "xy", (-7, 0, 6 * s), 0.3 * s)
+    rag((0, 0.72, 0.215), 0.09, 0.5, "xy", (-6, 0, 0))
+    m.box(B, "Hips", "Frame", (0, 0.735, 0), (0.45, 0.06, 0.34), bevel=0.014)
+    m.box(B, "Hips", "Accent", (0, 0.735, 0.174), (0.08, 0.08, 0.02), bevel=0.008, rot=(0, 0, 45))
+    # The soul lantern at the left hip: a cage round a pale flame, hung from the belt on a short chain.
+    L = (-0.3, 0.5, 0.13)
+    m.cyl(B, "Hips", "Frame", (L[0], 0.65, L[2]), 0.008, 0.14, axis="y", segments=8)
+    m.cyl(B, "Hips", "Accent", (L[0], 0.585, L[2]), 0.03, 0.05, axis="y", radius2=0.012, segments=12)
+    m.box(B, "Hips", "Frame", (L[0], 0.565, L[2]), (0.1, 0.02, 0.1), bevel=0.006)
+    m.box(B, "Hips", "Frame", (L[0], 0.425, L[2]), (0.11, 0.025, 0.11), bevel=0.006)
+    for dx in (-0.042, 0.042):
+        for dz in (-0.042, 0.042):
+            m.box(B, "Hips", "Frame", (L[0] + dx, 0.495, L[2] + dz), (0.012, 0.13, 0.012), bevel=0.002)
+    m.ball(B, "Hips", "MarkSupport", L, 0.038, squash=(1.0, 1.35, 1.0))
+
+    torso(m, B)
+    # A breastplate with a furnace grate glowing through its middle, behind four bare ribs a side.
+    m.box(B, "Chest", "Armor", (0, 1.06, 0.165), (0.46, 0.27, 0.1), bevel=0.045, seg=3, bot=(0.8, 0.9))
+    m.box(B, "Chest", "Frame", (0, 1.04, 0.222), (0.3, 0.2, 0.03), bevel=0.012, bot=(0.7, 1.0))
+    for row in range(5):
+        m.box(B, "Chest", "Visor", (0, 0.97 + row * 0.036, 0.236), (0.22 - abs(row - 2) * 0.02, 0.012, 0.01),
+              bevel=0.003)
+    m.box(B, "Chest", "Accent", (0, 1.04, 0.25), (0.04, 0.23, 0.03), bevel=0.008)
+    for s in (-1, 1):
+        for k in range(4):
+            wide = 0.1 + 0.02 * k
+            m.box(B, "Chest", "Accent", ((0.025 + wide / 2) * s, 0.965 + 0.048 * k, 0.252), (wide, 0.022, 0.024),
+                  bevel=0.008, rot=(0, 0, -15 * s))
+        m.box(B, "Chest", "Armor", (0.21 * s, 1.2, 0.0), (0.15, 0.05, 0.3), bevel=0.014, rot=(0, 0, -8 * s))
+    # A mantle over the shoulders, ragged down the back, over a slim pack.
+    m.box(B, "Chest", "Trim", (0, 1.06, -0.25), (0.32, 0.28, 0.14), bevel=0.03, seg=3, top=(0.85, 0.9))
+    thruster_pods(m, B)
+    m.box(B, "Chest", "Trim", (0, 1.215, -0.03), (0.6, 0.07, 0.38), bevel=0.025, top=(0.75, 0.8))
+    for i, (length, point) in enumerate(((0.5, 0.3), (0.62, -0.25), (0.56, 0.2), (0.64, -0.3))):
+        k = i - 1.5
+        rag((0.15 * k, 1.2, -0.22 + 0.012 * k * k), 0.17, length, "xy", (9, -6 * k, 0), point, bone="Chest")
+
+    # The knell hammer on the back, put away while it is in the hand: the haft leans over the left shoulder
+    # and the head, a bell at each end, stands over the right one.
+    H = P + "Bell"
+    centre, lean = (0.0, 0.98, -0.52), (0, 0, 28)
+    m.cyl(H, "Chest", "Frame", centre, 0.03, 1.25, axis="y", segments=12, rot=lean)
+    top = (-math.sin(math.radians(28)) * 0.62, 0.98 + math.cos(math.radians(28)) * 0.62, -0.52)
+    m.box(H, "Chest", "Frame", top, (0.12, 0.12, 0.14), bevel=0.02, rot=lean)
+    for up in (-1, 1):
+        a = math.radians(28)
+        off = (math.cos(a) * 0.15 * up, math.sin(a) * 0.15 * up)
+        bell(m, H, "Chest", "Accent", "Trim", "MarkSupport", (top[0] + off[0], top[1] + off[1], top[2]), 0.11,
+             0.17, up=up, tilt=28 - 90)
+
+    # A great helm with a glowing T slit, deep in a hood that rises to a point.
+    m.grown(NECK, HEAD_GROWTH)
+    m.box(B, "Head", "Armor", (0, 1.46, 0.02), (0.38, 0.34, 0.38), bevel=0.035, seg=2, top=(0.92, 0.92))
+    m.box(B, "Head", "Frame", (0, 1.48, 0.212), (0.27, 0.05, 0.02), bevel=0.006)
+    m.box(B, "Head", "Visor", (0, 1.48, 0.221), (0.23, 0.022, 0.01), bevel=0.003)
+    m.box(B, "Head", "Frame", (0, 1.415, 0.212), (0.05, 0.12, 0.02), bevel=0.006)
+    m.box(B, "Head", "Visor", (0, 1.42, 0.221), (0.018, 0.09, 0.01), bevel=0.003)
+    for s in (-1, 1):
+        for k in range(3):
+            m.cyl(B, "Head", "Frame", (0.08 * s, 1.34 + k * 0.032, 0.212), 0.01, 0.02, axis="z", segments=10,
+                  bevel=0.0)
+    m.box(B, "Head", "Accent", (0, 1.555, 0.2), (0.3, 0.03, 0.03), bevel=0.008)
+    C = P + "Body"
+    m.box(C, "Head", "Trim", (0, 1.5, -0.07), (0.5, 0.44, 0.42), bevel=0.11, seg=4, bot=(0.92, 0.92))
+    m.box(C, "Head", "Trim", (0, 1.68, 0.13), (0.44, 0.075, 0.24), bevel=0.03, top=(0.7, 0.8), rot=(14, 0, 0))
+    m.prism(C, "Head", "Trim", (0, 1.71, 0.19), [(-0.1, 0.0), (0.1, 0.0), (0.0, 0.12)], 0.05, plane="xz",
+            bevel=0.012, rot=(14, 0, 0))
+    m.prism(C, "Head", "Trim", (0, 1.7, -0.12), [(-0.14, 0.0), (0.14, 0.0), (0.03, 0.2)], 0.2, plane="xy",
+            bevel=0.03, rot=(-22, 0, 0))
+    for s in (-1, 1):
+        m.box(C, "Head", "Trim", (0.222 * s, 1.47, 0.12), (0.065, 0.38, 0.16), bevel=0.025, bot=(1.0, 0.7))
+        m.box(C, "Head", "Accent", (0.252 * s, 1.47, 0.12), (0.012, 0.34, 0.1), bevel=0.004, bot=(1.0, 0.7))
+    m.box(C, "Head", "Trim", (0, 1.41, -0.27), (0.28, 0.28, 0.12), bevel=0.04, bot=(0.3, 0.4), rot=(-16, 0, 0))
+    m.shrink()
+
+    for s, side in SIDES:
+        arm, elbow, hand = f"Arm_{side}", f"Elbow_{side}", f"Hand_{side}"
+        # Square pauldrons under a cloth drape, over three lames, each with a bell charm hanging off the front.
+        m.box(B, arm, "Armor", (0.45 * s, 1.15, 0), (0.3, 0.24, 0.34), bevel=0.04, seg=3, top=(0.8, 0.85))
+        m.box(B, arm, "Trim", (0.46 * s, 1.24, -0.02), (0.32, 0.07, 0.36), bevel=0.025, top=(0.8, 0.85))
+        rag((0.58 * s, 1.18, -0.02), 0.26, 0.28, "yz", (0, 0, 12 * s), 0.2 * s, bone=arm)
+        for k in range(3):
+            m.box(B, arm, "Frame", ((0.5 + 0.022 * k) * s, 1.03 - k * 0.05, 0), (0.2, 0.045, 0.32 - 0.02 * k),
+                  bevel=0.01, rot=(0, 0, -22 * s))
+        m.cyl(B, arm, "Frame", (0.5 * s, 1.08, 0.19), 0.006, 0.08, axis="y", segments=6)
+        bell(m, B, arm, "Accent", "Frame", "MarkSupport", (0.5 * s, 1.02, 0.19), 0.035, 0.05, up=-1)
+        upper_arm(m, B, s, arm)
+        gauntlet(m, B, s, elbow)
+        m.box(B, elbow, "Trim", (0.42 * s, 0.77, 0), (0.21, 0.08, 0.22), bevel=0.02)
+        fist(m, B, s, hand)
+
+    for s, side in SIDES:
+        knee = f"Knee_{side}"
+        thigh(m, B, s, f"Leg_{side}")
+        shin(m, B, s, knee)
+        # Tall greaves with a diamond stud over each knee.
+        m.box(B, knee, "Armor", (0.15 * s, 0.33, 0.15), (0.15, 0.12, 0.05), bevel=0.02, rot=(-10, 0, 0))
+        m.box(B, knee, "Accent", (0.15 * s, 0.335, 0.18), (0.05, 0.05, 0.02), bevel=0.006, rot=(0, 0, 45))
+        foot_part(m, B, s, f"Foot_{side}")
+
+
 # The bodies a mech can wear. The name is put in front of the names of that body's meshes, the standard
 # body has none.
 BODIES = (
@@ -1063,6 +1204,7 @@ BODIES = (
     ("Oracle_", "Oracle", build_oracle),
     ("Magus_", "Magus", build_magus),
     ("Warlock_", "Warlock", build_warlock),
+    ("Dirge_", "Dirge", build_dirge),
 )
 
 
@@ -1072,7 +1214,7 @@ BODIES = (
 
 GEAR = ("Rifle", "Sniper", "Bazooka", "Jammer", "Shotgun", "MissilePod", "HealGun", "ShieldGun", "ArcaneStaff", "HexStaff",
         "BeamGun", "HiltLong", "HiltShort",
-        "HiltChain", "Scythe", "Hammer", "MarkMelee", "MarkShooter", "MarkSupport")
+        "HiltChain", "Scythe", "Hammer", "Knell", "MarkMelee", "MarkShooter", "MarkSupport")
 
 
 def build_gear(m):
@@ -1292,6 +1434,19 @@ def build_gear(m):
         m.box("Hammer", H, "Trim", h(HT, 0.24 * up), (0.3, 0.035, 0.32), bevel=0.01)
         m.box("Hammer", H, "MarkMelee", h(HT, 0.262 * up), (0.19, 0.012, 0.21), bevel=0.003)
     m.cyl("Hammer", H, "Frame", h(HT + 0.18), 0.04, 0.1, axis="z", radius2=0.012, segments=12)
+
+    # Dirge's knell hammer: a haft through the fist, and across its end a collar with a bell on either side,
+    # mouths turned out, each with a glowing clapper. It strikes with the rim of a bell.
+    KT = 1.6
+    m.cyl("Knell", H, "Frame", h((KT - 0.45) / 2), 0.032, KT + 0.45, axis="z", segments=14)
+    m.ball("Knell", H, "Accent", h(-0.5), 0.05)
+    for along in (-0.4, 0.15, 0.85):
+        m.cyl("Knell", H, "Trim", h(along), 0.044, 0.05, axis="z", segments=14)
+    m.box("Knell", H, "Frame", h(KT), (0.14, 0.14, 0.16), bevel=0.02)
+    m.box("Knell", H, "Trim", h(KT), (0.16, 0.05, 0.18), bevel=0.01)
+    for up in (-1, 1):
+        bell(m, "Knell", H, "Accent", "Trim", "MarkSupport", h(KT, 0.2 * up), 0.17, 0.26, up=up)
+    m.cyl("Knell", H, "Frame", h(KT + 0.12), 0.035, 0.09, axis="z", radius2=0.012, segments=12)
 
     # Type gear. Every type has a gem in its colour on the chest plate and its own gear on the backpack:
     # crossed blade racks for melee, sensor pods and a range finder for the shooter, a radar dish for support.

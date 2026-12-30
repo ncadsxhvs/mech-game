@@ -31,6 +31,8 @@ namespace Mech
         AegisDome,
         /// <summary>Magus: call down a storm of arcane bolts around the target.</summary>
         ArcaneStorm,
+        /// <summary>Dirge: toll the bell three times, hurting enemies around the mech and mending team mates.</summary>
+        DeathKnell,
     }
 
     /// <summary>Names and blurbs of the special moves, and the one each character comes with.</summary>
@@ -40,6 +42,7 @@ namespace Mech
         {
             SpecialMove.AssaultCharge, SpecialMove.Barrage, SpecialMove.Sanctuary, SpecialMove.BladeRush,
             SpecialMove.MeteorSlam, SpecialMove.AegisDome, SpecialMove.ArcaneStorm, SpecialMove.SoulDrain,
+            SpecialMove.DeathKnell,
         };
 
         /// <summary>
@@ -56,6 +59,7 @@ namespace Mech
             "body.oracle" => SpecialMove.AegisDome,
             "body.magus" => SpecialMove.ArcaneStorm,
             "body.warlock" => SpecialMove.SoulDrain,
+            "body.dirge" => SpecialMove.DeathKnell,
             _ => DefaultFor(type),
         };
 
@@ -78,6 +82,7 @@ namespace Mech
             SpecialMove.MeteorSlam => "METEOR SLAM",
             SpecialMove.AegisDome => "AEGIS DOME",
             SpecialMove.ArcaneStorm => "ARCANE STORM",
+            SpecialMove.DeathKnell => "DEATH KNELL",
             _ => "MISSILE STORM",
         });
 
@@ -92,6 +97,8 @@ namespace Mech
                 "Leaps onto the target and slams down, knocking down everything around where it lands.",
             SpecialMove.AegisDome => "Shields every team mate nearby and yourself, and throws back enemies close by.",
             SpecialMove.ArcaneStorm => "Calls down a storm of arcane bolts around the target.",
+            SpecialMove.DeathKnell =>
+                "Tolls the bell three times: each toll hurts every enemy nearby and mends every team mate, the last knocks enemies down.",
             _ => "Stands and fires a volley of homing missiles that explode on impact.",
         });
     }

@@ -27,37 +27,48 @@ namespace Mech.EditorTools
         {
             Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
 
-            GameObject mech = BuildHangar(playerPrefab);
-            MechLobby lobby = BuildScreen(mech);
-            lobby.turntable = mech.transform;
+            Stage stage = BuildHangar(playerPrefab);
+            MechLobby lobby = BuildScreen(stage);
+            lobby.turntable = stage.mech.transform;
 
             EditorSceneManager.SaveScene(scene, ScenePath);
         }
 
-        // ---- The hangar ----
+        // ---- The stage ----
 
-        internal static GameObject BuildHangar(GameObject playerPrefab)
+        /// <summary>What the lobby's screen works with in the scene: the mech, the camera, the lights and the pedestal.</summary>
+        internal sealed class Stage
         {
-            RenderSettings.ambientMode = AmbientMode.Flat;
-            RenderSettings.ambientLight = new Color(0.3f, 0.33f, 0.42f);
-            // The deck fades into the dark instead of ending in a line across the screen.
-            var dark = new Color(0.035f, 0.04f, 0.07f);
-            RenderSettings.fog = true;
-            RenderSettings.fogMode = FogMode.Linear;
-            RenderSettings.fogColor = dark;
-            RenderSettings.fogStartDistance = 5.5f;
-            RenderSettings.fogEndDistance = 13f;
+            public GameObject mech;
+            public Camera camera;
+            public Light key, fill;
+            public Renderer top, rim;
+        }
+
+        /// <summary>
+        /// The stage of the character page: the player's mech on a pedestal, lit from the front, with nothing
+        /// around it. The painted backdrop of the picked character goes behind it, on the screen; the floor
+        /// it stands on is not drawn.
+        /// </summary>
+        internal static Stage BuildHangar(GameObject playerPrefab)
+        {
+            var stage = new Stage();
+            RenderSettings.ambientMode = AmbientMode.Trilight;
+            RenderSettings.fog = false;
+
+            // The grade before the mech is placed: making its asset goes over the scene.
+            VolumeProfile look = MechAtmosphere.Profile("Look_Lobby", MechAtmosphere.Showcase);
 
             var cameraObject = new GameObject("Main Camera") { tag = "MainCamera" };
             var camera = cameraObject.AddComponent<Camera>();
             camera.clearFlags = CameraClearFlags.SolidColor;
-            camera.backgroundColor = dark;
-            camera.fieldOfView = 40f;
-            MechAtmosphere.Apply(camera, "Look_Lobby", MechAtmosphere.Hangar);
+            camera.backgroundColor = new Color(0.035f, 0.04f, 0.07f);
+            camera.fieldOfView = 26f;
+            camera.farClipPlane = 100f;
             cameraObject.AddComponent<AudioListener>();
-            // Off to one side of the mech, so the mech stands right of the middle, between the menu and the
-            // details. The camera looks down the -z axis, so its right is the world's -x.
-            cameraObject.transform.SetPositionAndRotation(new Vector3(0.48f, 1.3f, 4.9f), Quaternion.Euler(3f, 180f, 0f));
+            // As the character page opens: the mech in the middle. MechShowcase moves it from here.
+            cameraObject.transform.SetPositionAndRotation(new Vector3(0f, 2.15f, 9.4f), Quaternion.Euler(6f, 180f, 0f));
+            stage.camera = camera;
 
             Light Lamp(string name, LightType type, Color color, float intensity, Vector3 position, Vector3 euler)
             {
@@ -72,43 +83,54 @@ namespace Mech.EditorTools
                 return lamp;
             }
 
-            Lamp("KeyLight", LightType.Directional, new Color(1f, 0.96f, 0.9f), 1.4f, Vector3.up * 5f,
-                new Vector3(35f, 150f, 0f));
-            Lamp("RimLight_Cool", LightType.Point, new Color(0.3f, 0.6f, 1f), 12f, new Vector3(-2.6f, 2.2f, -2.4f),
+            // The key light from the front and above casts the mech's shadow on its pedestal.
+            stage.key = Lamp("KeyLight", LightType.Directional, new Color(1f, 0.96f, 0.9f), 1.4f, Vector3.up * 5f,
+                new Vector3(42f, 205f, 0f));
+            stage.key.shadows = LightShadows.Soft;
+            stage.key.shadowStrength = 0.7f;
+            stage.fill = Lamp("FillLight", LightType.Point, new Color(0.3f, 0.6f, 1f), 10f, new Vector3(-2.6f, 2.2f, -2.4f),
                 Vector3.zero);
-            Lamp("RimLight_Warm", LightType.Point, new Color(1f, 0.55f, 0.25f), 8f, new Vector3(2.8f, 1f, -1.8f),
+            Lamp("RimLight_Warm", LightType.Point, new Color(1f, 0.55f, 0.25f), 6f, new Vector3(2.8f, 1f, -1.8f),
                 Vector3.zero);
 
             Material deck = Materials.Create("Lobby_Deck", LitShader, new Color(0.07f, 0.08f, 0.11f));
-            Material plate = Materials.Create("Lobby_Turntable", LitShader, new Color(0.22f, 0.24f, 0.3f));
-            Material glow = Materials.Create("Lobby_Glow", "Universal Render Pipeline/Unlit", new Color(0.35f, 0.75f, 1f));
+            Material top = Materials.Create("Lobby_PedestalTop", LitShader, new Color(0.23f, 0.19f, 0.33f));
+            Material rim = Materials.Create("Lobby_PedestalRim", LitShader, new Color(0.14f, 0.11f, 0.23f));
 
-            // The floor is solid, the mech stands on it under its own controller.
+            // The floor is solid, the mech stands on it under its own controller, but only the pedestal is seen.
             GameObject floor = GameObject.CreatePrimitive(PrimitiveType.Cube);
             floor.name = "Deck";
             floor.transform.position = new Vector3(0f, -0.5f, 0f);
             floor.transform.localScale = new Vector3(40f, 1f, 40f);
             floor.GetComponent<Renderer>().sharedMaterial = deck;
+            floor.GetComponent<Renderer>().enabled = false;
 
-            GameObject turntable = Visual(PrimitiveType.Cylinder, "Turntable", null, plate);
-            turntable.transform.position = new Vector3(0f, 0.02f, 0f);
-            turntable.transform.localScale = new Vector3(2.1f, 0.02f, 2.1f);
-            GameObject ring = Visual(PrimitiveType.Cylinder, "TurntableRing", null, glow);
-            ring.transform.position = new Vector3(0f, 0.012f, 0f);
-            ring.transform.localScale = new Vector3(2.2f, 0.012f, 2.2f);
+            // A round pedestal: a thin top the mech stands on, over a wider, darker rim.
+            GameObject pedestal = Visual(PrimitiveType.Cylinder, "Pedestal", null, top);
+            pedestal.transform.position = new Vector3(0f, -0.04f, 0f);
+            pedestal.transform.localScale = new Vector3(2.2f, 0.08f, 2.2f);
+            GameObject pedestalRim = Visual(PrimitiveType.Cylinder, "PedestalRim", null, rim);
+            pedestalRim.transform.position = new Vector3(0f, -0.2f, 0f);
+            pedestalRim.transform.localScale = new Vector3(2.4f, 0.12f, 2.4f);
+            stage.top = pedestal.GetComponent<Renderer>();
+            stage.rim = pedestalRim.GetComponent<Renderer>();
 
-            // The real player mech, with its controls switched off: nothing is read from the devices here.
-            GameObject mech = PlaceMech(playerPrefab, new Vector3(0f, 0.08f, 0f), 150f);
+            // The real player mech, with its controls switched off: nothing is read from the devices here. It
+            // stands turned a little to its right, so the camera sees it from the front and its left.
+            GameObject mech = PlaceMech(playerPrefab, new Vector3(0f, 0.08f, 0f), 21.8f);
             var input = mech.GetComponent<MechInput>();
             input.readFromDevices = false;
             input.captureCursor = false;
-            return mech;
+            stage.mech = mech;
+            MechAtmosphere.Attach(camera, look);
+            return stage;
         }
 
         // ---- The screen ----
 
-        static MechLobby BuildScreen(GameObject mech)
+        static MechLobby BuildScreen(Stage stage)
         {
+            GameObject mech = stage.mech;
             var events = new GameObject("EventSystem");
             events.AddComponent<EventSystem>();
             events.AddComponent<InputSystemUIInputModule>();
@@ -151,12 +173,12 @@ namespace Mech.EditorTools
                 "Build your mech, then pick the teams.", 20f, TextAlignmentOptions.Left);
             lobby.subtitle.color = muted;
 
-            // The way out, top right on the hangar page: back to the main menu.
-            Button ToMenu(Transform page)
+            // The way back, top right on the loadout page: to the characters.
+            Button ToCharacters(Transform page)
             {
-                Button button = Choice("ToMenu", page, topRight, new Vector2(-156f, -66f), new Vector2(232f, 52f),
-                    "<  MAIN MENU", 22f, Color.clear, lobby.idleColor);
-                Label("ToMenuHint", page, topRight, new Vector2(-356f, -66f), new Vector2(140f, 26f),
+                Button button = Choice("ToCharacters", page, topRight, new Vector2(-156f, -66f), new Vector2(232f, 52f),
+                    "<  CHARACTERS", 22f, Color.clear, lobby.idleColor);
+                Label("ToCharactersHint", page, topRight, new Vector2(-356f, -66f), new Vector2(140f, 26f),
                     "or press Esc", 18f, TextAlignmentOptions.Right).color = muted;
                 return button;
             }
@@ -172,13 +194,23 @@ namespace Mech.EditorTools
                 return page;
             }
 
+            // The character page's backdrop, behind the mech: on a screen of its own that the camera draws far
+            // away, behind everything in the scene.
+            RawImage backdrop = BuildBackdrop(stage.camera);
+
+            Transform showcasePage = Page("Showcase");
+            showcasePage.SetAsFirstSibling();
             Transform hangar = Page("Hangar");
             Transform teams = Page("Teams");
+            lobby.showcasePage = showcasePage.gameObject;
             lobby.hangarPage = hangar.gameObject;
             lobby.teamsPage = teams.gameObject;
-            lobby.menuButton = ToMenu(hangar);
+            lobby.loadoutBackButton = ToCharacters(hangar);
+            BuildShowcase(lobby, showcasePage, stage, backdrop);
 
-            Panel("ChoicesBacking", hangar, topLeft, new Vector2(400f, -583f), new Vector2(720f, 866f), backing);
+            // Everything on the loadout page sits this much higher than it did when the characters were on it.
+            const float Up = 208f;
+            Panel("ChoicesBacking", hangar, topLeft, new Vector2(400f, -479f), new Vector2(720f, 658f), backing);
 
             void Section(string name, string text, float y)
             {
@@ -188,35 +220,8 @@ namespace Mech.EditorTools
                 label.color = muted;
             }
 
-            // Character: one button each, with its name over its mech type, underlined in the type's colour. More
-            // than four go in two rows, in the same space.
-            Section("CharacterLabel", "CHARACTER", -178f);
-            MechBodyEntry[] bodies = lobby.body.bodies;
-            lobby.bodyButtons = new Button[bodies.Length];
-            int rows = bodies.Length > 4 ? 2 : 1;
-            int columns = (bodies.Length + rows - 1) / rows;
-            float bodyWidth = (648f - (columns - 1) * 12f) / columns;
-            float bodyHeight = (156f - (rows - 1) * 10f) / rows;
-            for (int i = 0; i < bodies.Length; i++)
-            {
-                MechType type = MechCharacters.TypeOf(bodies[i].id);
-                int row = i / columns, column = i % columns;
-                float y = -278f + 78f - bodyHeight * 0.5f - row * (bodyHeight + 10f);
-                lobby.bodyButtons[i] = Choice($"Body_{bodies[i].name}", hangar, topLeft,
-                    new Vector2(80f + bodyWidth * 0.5f + column * (bodyWidth + 12f), y), new Vector2(bodyWidth, bodyHeight),
-                    bodies[i].name.ToUpperInvariant(), 22f, MechTypes.Colour(type), lobby.idleColor);
-                Transform button = lobby.bodyButtons[i].transform;
-                float spread = bodyHeight * 0.13f;
-                ((RectTransform)button.Find("Label")).anchoredPosition = new Vector2(0f, spread);
-                TMP_Text typeName = Label("Type", button, centre, new Vector2(0f, -spread - 6f), new Vector2(bodyWidth - 12f, 26f),
-                    MechTypes.Label(type), 17f, TextAlignmentOptions.Center);
-                typeName.fontStyle = FontStyles.Bold;
-                typeName.color = MechTypes.Colour(type);
-                typeName.textWrappingMode = TextWrappingModes.NoWrap;
-            }
-
             // Skin: one button per paint job, underlined in its armour colour, in a row as wide as the weapon rows.
-            Section("SkinLabel", "SKIN", -386f);
+            Section("SkinLabel", "SKIN", -386f + Up);
             MechSkinEntry[] skins = lobby.skinner.skins;
             lobby.skinButtons = new Button[skins.Length];
             const float SkinRow = 648f, SkinGap = 12f;
@@ -224,12 +229,12 @@ namespace Mech.EditorTools
             for (int i = 0; i < skins.Length; i++)
             {
                 lobby.skinButtons[i] = Choice($"Skin_{skins[i].name}", hangar, topLeft,
-                    new Vector2(80f + skinWidth * 0.5f + i * (skinWidth + SkinGap), -434f), new Vector2(skinWidth, 52f),
+                    new Vector2(80f + skinWidth * 0.5f + i * (skinWidth + SkinGap), -434f + Up), new Vector2(skinWidth, 52f),
                     skins[i].name.ToUpperInvariant(), 17f, skins[i].swatch, lobby.idleColor);
             }
 
             // Weapons: one row per slot, with its number key, arrows to change the weapon and a name plate.
-            Section("WeaponsLabel", "WEAPONS  -  CLICK A NAME TO HOLD IT", -490f);
+            Section("WeaponsLabel", "WEAPONS  -  CLICK A NAME TO HOLD IT", -490f + Up);
             int slots = MechWeapons.SlotCount;
             lobby.slotPrevious = new Button[slots];
             lobby.slotNext = new Button[slots];
@@ -239,7 +244,7 @@ namespace Mech.EditorTools
             lobby.slotIcons = new Image[slots];
             for (int i = 0; i < slots; i++)
             {
-                float y = -536f - i * 56f;
+                float y = -536f + Up - i * 56f;
                 Label($"Slot{i + 1}_Key", hangar, topLeft, new Vector2(104f, y), new Vector2(48f, 48f),
                     (i + 1).ToString(), 26f, TextAlignmentOptions.Center).color = muted;
                 lobby.slotPrevious[i] = Choice($"Slot{i + 1}_Previous", hangar, topLeft, new Vector2(168f, y),
@@ -261,34 +266,36 @@ namespace Mech.EditorTools
             }
 
             // Special move: the character's own, named here. Clicking it shows what it does.
-            Section("SpecialLabel", "SPECIAL MOVE  -  COMES WITH THE CHARACTER", -814f);
-            lobby.specialButton = Choice("Special", hangar, topLeft, new Vector2(404f, -862f), new Vector2(648f, 52f),
+            Section("SpecialLabel", "SPECIAL MOVE  -  COMES WITH THE CHARACTER", -814f + Up);
+            lobby.specialButton = Choice("Special", hangar, topLeft, new Vector2(404f, -862f + Up), new Vector2(648f, 52f),
                 SpecialMoves.Label(SpecialMoves.Of(lobby.body.startingBody, MechType.Shooter)), 21f,
                 new Color(1f, 0.8f, 0.25f), lobby.idleColor);
             lobby.specialName = lobby.specialButton.GetComponentInChildren<TMP_Text>();
 
             // Special item: only one kind is carried, so picking one puts the other back.
-            Section("ItemLabel", "SPECIAL ITEM  -  CARRY ONE", -918f);
+            Section("ItemLabel", "SPECIAL ITEM  -  CARRY ONE", -918f + Up);
             ItemSlot[] items = lobby.items.arsenal;
             lobby.itemButtons = new Button[items.Length];
             float itemWidth = (648f - (items.Length - 1) * 12f) / items.Length;
             for (int i = 0; i < items.Length; i++)
             {
                 lobby.itemButtons[i] = Choice($"Item_{items[i].name}", hangar, topLeft,
-                    new Vector2(80f + itemWidth * 0.5f + i * (itemWidth + 12f), -966f), new Vector2(itemWidth, 52f),
+                    new Vector2(80f + itemWidth * 0.5f + i * (itemWidth + 12f), -966f + Up), new Vector2(itemWidth, 52f),
                     items[i].name.ToUpperInvariant(), 19f, items[i].color, lobby.idleColor);
             }
 
-            // Details of whatever was picked last.
-            Panel("DetailsBacking", root, topRight, new Vector2(-260f, -330f), new Vector2(440f, 420f), backing);
-            lobby.detailTitle = Label("DetailsTitle", root, topRight, new Vector2(-260f, -156f), new Vector2(400f, 40f),
+            // Details of whatever was picked last, on the loadout and teams pages.
+            RectTransform details = Page("Details");
+            lobby.detailsGroup = details.gameObject;
+            Panel("DetailsBacking", details, topRight, new Vector2(-260f, -330f), new Vector2(440f, 420f), backing);
+            lobby.detailTitle = Label("DetailsTitle", details, topRight, new Vector2(-260f, -156f), new Vector2(400f, 40f),
                 string.Empty, 28f, TextAlignmentOptions.Left);
             lobby.detailTitle.fontStyle = FontStyles.Bold;
             lobby.detailTitle.enableAutoSizing = true;
             lobby.detailTitle.fontSizeMin = 18f;
             lobby.detailTitle.fontSizeMax = 28f;
             lobby.detailTitle.textWrappingMode = TextWrappingModes.NoWrap;
-            lobby.detailBody = Label("DetailsBody", root, topRight, new Vector2(-260f, -356f), new Vector2(400f, 340f),
+            lobby.detailBody = Label("DetailsBody", details, topRight, new Vector2(-260f, -356f), new Vector2(400f, 340f),
                 string.Empty, 19f, TextAlignmentOptions.TopLeft);
 
             // Under the details, on the hangar page: the numbers of the picked type or weapon as bars, each a
@@ -754,6 +761,267 @@ namespace Mech.EditorTools
         /// A button: a box that takes clicks, a bold label, and a strip along its bottom edge in a colour that
         /// says what the choice is. A clear strip colour leaves the strip out of sight.
         /// </summary>
+        // ---- The character page ----
+
+        const string BackdropFolder = "Assets/Mech/Textures/Showcase";
+
+        /// <summary>
+        /// A screen of its own for the painted backdrop, drawn by the camera at the far end of the stage, so the
+        /// mech stands in front of it and the lobby's controls over both.
+        /// </summary>
+        static RawImage BuildBackdrop(Camera camera)
+        {
+            var canvasObject = new GameObject("Backdrop", typeof(RectTransform));
+            var canvas = canvasObject.AddComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceCamera;
+            canvas.worldCamera = camera;
+            canvas.planeDistance = 60f;
+            var scaler = canvasObject.AddComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920f, 1080f);
+            scaler.matchWidthOrHeight = 0.5f;
+
+            var picture = (RectTransform)new GameObject("Picture", typeof(RectTransform)).transform;
+            picture.SetParent(canvasObject.transform, false);
+            picture.anchorMin = Vector2.zero;
+            picture.anchorMax = Vector2.one;
+            picture.offsetMin = picture.offsetMax = Vector2.zero;
+            var image = picture.gameObject.AddComponent<RawImage>();
+            image.raycastTarget = false;
+            // Kept at the painting's shape on a screen of another shape, cut at the sides or the top.
+            picture.gameObject.AddComponent<AspectRatioFitter>().aspectMode = AspectRatioFitter.AspectMode.EnvelopeParent;
+            picture.GetComponent<AspectRatioFitter>().aspectRatio = 16f / 9f;
+            return image;
+        }
+
+        static Texture BackdropOf(string bodyId)
+        {
+            string name = bodyId.StartsWith("body.") ? bodyId.Substring(5) : bodyId;
+            string path = $"{BackdropFolder}/Backdrop_{name}.png";
+            var texture = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+            if (texture == null) Debug.LogError($"No backdrop for {bodyId} at {path}. Run Art/Showcase/build_backdrops.py.");
+            return texture;
+        }
+
+        /// <summary>
+        /// The character page, laid out on a 1920 x 1080 screen as the style sheet it copies is: the name, kind,
+        /// story and three notes at the top left, three views, the colours and the buttons down the right, and
+        /// every character as a picture in a row along the bottom. MechShowcase fills it in and colours it.
+        /// </summary>
+        static void BuildShowcase(MechLobby lobby, Transform page, Stage stage, RawImage backdrop)
+        {
+            var topLeft = new Vector2(0f, 1f);
+            var topRight = new Vector2(1f, 1f);
+            var bottomCentre = new Vector2(0.5f, 0f);
+            var centre = new Vector2(0.5f, 0.5f);
+
+            MechShowcase showcase = lobby.gameObject.AddComponent<MechShowcase>();
+            showcase.lobby = lobby;
+            lobby.showcase = showcase;
+            showcase.backdrop = backdrop;
+            showcase.view = stage.camera;
+            showcase.keyLight = stage.key;
+            showcase.fillLight = stage.fill;
+            showcase.pedestalTops = new[] { stage.top };
+            showcase.pedestalRims = new[] { stage.rim };
+            showcase.plainMaterial = Materials.Create("Lobby_Plain", LitShader, new Color(0.85f, 0.84f, 0.88f));
+            MechBodyEntry[] bodies = lobby.body.bodies;
+            showcase.backdrops = new Texture[bodies.Length];
+            for (int i = 0; i < bodies.Length; i++) showcase.backdrops[i] = BackdropOf(bodies[i].id);
+
+            // The empty screen turns the mech when dragged. It lies under everything else on the page.
+            Image drag = Panel("TurnArea", page, centre, Vector2.zero, Vector2.zero, Color.clear);
+            drag.rectTransform.anchorMin = Vector2.zero;
+            drag.rectTransform.anchorMax = Vector2.one;
+            drag.raycastTarget = true;
+            drag.gameObject.AddComponent<MechTurnDrag>().showcase = showcase;
+
+            // ---- Words, top left: 3vw from the left, 26 px down, 300 px wide ----
+            var words = (RectTransform)new GameObject("Words", typeof(RectTransform)).transform;
+            words.SetParent(page, false);
+            words.anchorMin = words.anchorMax = topLeft;
+            words.pivot = topLeft;
+            words.anchoredPosition = new Vector2(57.6f, -26f);
+            words.sizeDelta = new Vector2(300f, 600f);
+            var stack = words.gameObject.AddComponent<VerticalLayoutGroup>();
+            stack.childControlWidth = false;
+            stack.childControlHeight = true;
+            stack.childForceExpandWidth = false;
+            stack.childForceExpandHeight = false;
+            stack.spacing = 0f;
+            words.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+            TMP_Text Line(string name, float width, float size, bool bold, float spacing)
+            {
+                TMP_Text line = Label(name, words, topLeft, Vector2.zero, new Vector2(width, 20f), string.Empty, size,
+                    TextAlignmentOptions.TopLeft);
+                line.rectTransform.pivot = topLeft;
+                line.fontStyle = bold ? FontStyles.Bold : FontStyles.Normal;
+                line.lineSpacing = spacing;
+                return line;
+            }
+
+            void Gap(float height)
+            {
+                var gap = new GameObject("Gap", typeof(RectTransform));
+                gap.transform.SetParent(words, false);
+                gap.AddComponent<LayoutElement>().minHeight = height;
+            }
+
+            // The name in the heavy serif, as big as 96 px; a long one is set smaller to stay on one line.
+            showcase.nameLabel = Line("Name", 620f, 96f, false, 0f);
+            showcase.nameLabel.textWrappingMode = TextWrappingModes.NoWrap;
+            showcase.nameLabel.enableAutoSizing = true;
+            showcase.nameLabel.fontSizeMin = 48f;
+            showcase.nameLabel.fontSizeMax = 96f;
+            Gap(6f);
+            showcase.kindLabel = Line("Kind", 600f, 20f, true, 0f);
+            showcase.kindLabel.textWrappingMode = TextWrappingModes.NoWrap;
+            Gap(14f);
+            // 16 px at a line height of 1.6, as the sheet sets its text.
+            showcase.descriptionLabel = Line("Story", 300f, 16f, false, 40f);
+            Gap(14f);
+            const int Notes = 3;
+            showcase.termLabels = new TMP_Text[Notes];
+            showcase.termTexts = new TMP_Text[Notes];
+            for (int i = 0; i < Notes; i++)
+            {
+                if (i > 0) Gap(10f);
+                showcase.termLabels[i] = Line($"Term{i + 1}", 300f, 15f, true, 0f);
+                showcase.termTexts[i] = Line($"Note{i + 1}", 300f, 15f, false, 34f);
+            }
+
+            // ---- Down the right: 2.4vw from the right edge, 240 px wide ----
+            const float SideWidth = 240f, SideX = -46f - SideWidth * 0.5f;
+            const float Figure = 190f, FigureGap = 6f;
+            showcase.views = new RawImage[3];
+            showcase.viewCaptions = new TMP_Text[3];
+            for (int i = 0; i < 3; i++)
+            {
+                RectTransform figure = Rect($"View{i + 1}", page, topRight,
+                    new Vector2(SideX, -26f - Figure * 0.5f - i * (Figure + FigureGap)), new Vector2(SideWidth, Figure));
+                var picture = Rect("Picture", figure, centre, Vector2.zero, new Vector2(Figure, Figure)).gameObject
+                    .AddComponent<RawImage>();
+                picture.raycastTarget = false;
+                showcase.views[i] = picture;
+                TMP_Text caption = Label("Caption", figure, new Vector2(0f, 0f), new Vector2(60f, 4f + 11f),
+                    new Vector2(120f, 22f), string.Empty, 14f, TextAlignmentOptions.BottomLeft);
+                caption.textWrappingMode = TextWrappingModes.NoWrap;
+                showcase.viewCaptions[i] = caption;
+            }
+
+            float below = 26f + 3f * Figure + 2f * FigureGap;
+            const int Swatches = 6;
+            showcase.palette = new Image[Swatches];
+            for (int i = 0; i < Swatches; i++)
+            {
+                float width = SideWidth / Swatches;
+                showcase.palette[i] = Panel($"Swatch{i + 1}", page, topRight,
+                    new Vector2(SideX - SideWidth * 0.5f + width * (i + 0.5f), -below - 12f - 11f), new Vector2(width, 22f),
+                    Color.white);
+            }
+
+            const float ButtonHeight = 44f, ButtonGap = 8f, HalfWidth = (SideWidth - ButtonGap) * 0.5f;
+            float rowTop = below + 12f + 22f + 10f;
+            float Row(int row) => -rowTop - ButtonHeight * 0.5f - row * (ButtonHeight + ButtonGap);
+            float left = SideX - (HalfWidth + ButtonGap) * 0.5f, right = SideX + (HalfWidth + ButtonGap) * 0.5f;
+            showcase.strikeButton = SheetButton("Strike", page, topRight, new Vector2(left, Row(0)), new Vector2(HalfWidth, ButtonHeight));
+            showcase.plainButton = SheetButton("Plain", page, topRight, new Vector2(right, Row(0)), new Vector2(HalfWidth, ButtonHeight));
+            showcase.loadoutButton = SheetButton("Loadout", page, topRight, new Vector2(left, Row(1)), new Vector2(HalfWidth, ButtonHeight));
+            showcase.teamsButton = SheetButton("Teams", page, topRight, new Vector2(right, Row(1)), new Vector2(HalfWidth, ButtonHeight));
+            showcase.teamsButton.main = true;
+            showcase.menuButton = SheetButton("ToMenu", page, topRight, new Vector2(SideX, Row(2)), new Vector2(SideWidth, ButtonHeight));
+            showcase.menuButton.label.text = "<  MAIN MENU";
+            lobby.menuButton = showcase.menuButton.Button;
+
+            // ---- Every character along the bottom: 122 px pictures, 8 px apart, 14 px off the bottom ----
+            const float Tile = 122f, TileGap = 8f, Border = 2f;
+            lobby.bodyButtons = new Button[bodies.Length];
+            showcase.portraitBackdrops = new RawImage[bodies.Length];
+            showcase.portraits = new RawImage[bodies.Length];
+            showcase.portraitStrips = new Image[bodies.Length];
+            showcase.portraitNames = new TMP_Text[bodies.Length];
+            showcase.portraitFrames = new GameObject[bodies.Length];
+            float firstX = -(bodies.Length - 1) * (Tile + TileGap) * 0.5f;
+            // The middle of the painting, cut square, behind each picture.
+            const float Square = 1080f / 1920f;
+            var squareCut = new Rect((1f - Square) * 0.5f, 0f, Square, 1f);
+            for (int i = 0; i < bodies.Length; i++)
+            {
+                Image tile = Panel($"Body_{bodies[i].name}", page, bottomCentre,
+                    new Vector2(firstX + i * (Tile + TileGap), 14f + Tile * 0.5f), new Vector2(Tile, Tile),
+                    new Color(0f, 0f, 0f, 0.6f));
+                tile.raycastTarget = true;
+                var button = tile.gameObject.AddComponent<Button>();
+                button.transition = Selectable.Transition.None;
+                button.navigation = new Navigation { mode = Navigation.Mode.None };
+                lobby.bodyButtons[i] = button;
+
+                RawImage Fill(string name)
+                {
+                    var rect = Rect(name, tile.transform, centre, Vector2.zero, Vector2.zero);
+                    rect.anchorMin = Vector2.zero;
+                    rect.anchorMax = Vector2.one;
+                    rect.offsetMin = new Vector2(Border, Border);
+                    rect.offsetMax = new Vector2(-Border, -Border);
+                    var image = rect.gameObject.AddComponent<RawImage>();
+                    image.raycastTarget = false;
+                    return image;
+                }
+
+                showcase.portraitBackdrops[i] = Fill("Backdrop");
+                showcase.portraitBackdrops[i].texture = showcase.backdrops[i];
+                showcase.portraitBackdrops[i].uvRect = squareCut;
+                showcase.portraits[i] = Fill("Portrait");
+
+                Image strip = Panel("Strip", tile.transform, new Vector2(0.5f, 0f), new Vector2(0f, Border + 12.5f),
+                    new Vector2(Tile - Border * 2f, 25f), new Color(0f, 0f, 0f, 0.8f));
+                showcase.portraitStrips[i] = strip;
+                TMP_Text name = Label("Name", strip.transform, centre, Vector2.zero, new Vector2(Tile - 10f, 22f),
+                    string.Empty, 14f, TextAlignmentOptions.Center);
+                name.fontStyle = FontStyles.Bold;
+                name.textWrappingMode = TextWrappingModes.NoWrap;
+                name.enableAutoSizing = true;
+                name.fontSizeMin = 10f;
+                name.fontSizeMax = 14f;
+                showcase.portraitNames[i] = name;
+
+                // A frame in the page's accent around the picked one.
+                RectTransform frame = Rect("Frame", tile.transform, centre, Vector2.zero, new Vector2(Tile, Tile));
+                Panel("Top", frame, new Vector2(0.5f, 1f), new Vector2(0f, -Border * 0.5f), new Vector2(Tile, Border), Color.white);
+                Panel("Bottom", frame, new Vector2(0.5f, 0f), new Vector2(0f, Border * 0.5f), new Vector2(Tile, Border), Color.white);
+                Panel("Left", frame, new Vector2(0f, 0.5f), new Vector2(Border * 0.5f, 0f), new Vector2(Border, Tile), Color.white);
+                Panel("Right", frame, new Vector2(1f, 0.5f), new Vector2(-Border * 0.5f, 0f), new Vector2(Border, Tile), Color.white);
+                showcase.portraitFrames[i] = frame.gameObject;
+                frame.gameObject.SetActive(false);
+            }
+        }
+
+        /// <summary>A button of the character page: a 2 px frame around a pane, its label in bold 15 px.</summary>
+        static MechShowcaseButton SheetButton(string name, Transform parent, Vector2 anchor, Vector2 position, Vector2 size)
+        {
+            Image frame = Panel(name, parent, anchor, position, size, Color.white);
+            frame.raycastTarget = true;
+            var button = frame.gameObject.AddComponent<Button>();
+            button.targetGraphic = frame;
+            button.transition = Selectable.Transition.None;
+            button.navigation = new Navigation { mode = Navigation.Mode.None };
+            Image pane = Panel("Pane", frame.transform, new Vector2(0.5f, 0.5f), Vector2.zero, size - new Vector2(4f, 4f),
+                Color.black);
+            TMP_Text label = Label("Label", frame.transform, new Vector2(0.5f, 0.5f), Vector2.zero, size - new Vector2(12f, 4f),
+                string.Empty, 15f, TextAlignmentOptions.Center);
+            label.fontStyle = FontStyles.Bold;
+            label.textWrappingMode = TextWrappingModes.NoWrap;
+            label.enableAutoSizing = true;
+            label.fontSizeMin = 11f;
+            label.fontSizeMax = 15f;
+            var sheet = frame.gameObject.AddComponent<MechShowcaseButton>();
+            sheet.frame = frame;
+            sheet.pane = pane;
+            sheet.label = label;
+            return sheet;
+        }
+
         internal static Button Choice(string name, Transform parent, Vector2 anchor, Vector2 position, Vector2 size,
             string text, float fontSize, Color strip, Color boxColor)
         {

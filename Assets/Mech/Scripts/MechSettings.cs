@@ -198,7 +198,7 @@ namespace Mech
     {
         static readonly string[] Names =
         {
-            "Forward", "Back", "Left", "Right", "Jump / ascend", "Boost dash", "Attack", "Sword swing",
+            "Forward", "Backward", "Left", "Right", "Jump / ascend", "Boost dash", "Attack", "Sword swing",
             "Lock on (hold)", "Special move", "Special item",
             "Weapon 1", "Weapon 2", "Weapon 3", "Weapon 4", "Weapon 5", "Interact", "Vote to end",
         };

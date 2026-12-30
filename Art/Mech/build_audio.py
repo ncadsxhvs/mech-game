@@ -334,5 +334,19 @@ def build():
         (shaped(tone(0.6, lambda t: 90 * math.exp(-4 * t) + 40), decay(8)), 0.8),
         (shaped(highpass(noise(0.6, brng), 6000), decay(5, 0.01)), 0.25)), peak=0.85))
 
+    # Dirge's death knell. Its own random numbers too, so adding it changes none of the sounds above.
+    krng = random.Random(31)
+
+    # One toll of a great funeral bell: a heavy strike, a deep hum with a slow beat in it and an
+    # out of tune upper ring, all dying away over three seconds.
+    save("Knell_Toll", finish(mix(
+        (shaped(lowpass(noise(3.0, krng), 900), decay(40, 0.001)), 0.5),
+        (shaped(tone(3.0, 110), decay(1.1, 0.004)), 0.75),
+        (shaped(tone(3.0, 112.5), decay(1.1, 0.004)), 0.5),
+        (shaped(tone(3.0, 220), decay(1.5, 0.004)), 0.45),
+        (shaped(tone(3.0, 264), decay(2.0, 0.004)), 0.35),
+        (shaped(tone(3.0, 330), decay(2.4, 0.004)), 0.25),
+        (shaped(tone(3.0, 598), decay(3.4, 0.004)), 0.14)), peak=0.8, fade=0.2))
+
 
 build()

@@ -9,12 +9,22 @@ using UnityEngine.UI;
 
 namespace Mech
 {
+    /// <summary>The pages of the lobby, in the order they are passed on the way into a battle.</summary>
+    public enum LobbyPage
+    {
+        Showcase,
+        Loadout,
+        Teams,
+    }
+
     /// <summary>
-    /// The lobby, in two pages. In the hangar the pilot picks a character (and with it the mech type), a skin, a weapon for each
-    /// of the five slots, a special move and the one special item to carry, and sees the mech change as they
-    /// do. On the teams page they fill the seats of the two teams with bots, up to three a side, and launch
-    /// into the battle; or make a room there, or join one, and fill the seats with friends. The mech on show is the real player mech, so everything the lobby offers and every
-    /// number it quotes comes from that mech itself.
+    /// The lobby, in three pages. On the character page, which it opens on, the pilot picks a character (and
+    /// with it the mech type) from a row of pictures, and sees it on a stage of its own. On the loadout page
+    /// they pick a skin, a weapon for each of the five slots and the one special item to carry, and see the
+    /// mech change as they do. On the teams page they fill the seats of the two teams with bots, up to three
+    /// a side, and launch into the battle; or make a room there, or join one, and fill the seats with friends.
+    /// The mech on show is the real player mech, so everything the lobby offers and every number it quotes
+    /// comes from that mech itself.
     /// </summary>
     public sealed class MechLobby : MonoBehaviour
     {
@@ -26,12 +36,11 @@ namespace Mech
         public MechWeapons weapons;
         public MechSpecial special;
         public MechItems items;
-        [Tooltip("Turned slowly so the mech can be seen from all sides.")]
+        [Tooltip("The mech on show. The character page turns it when the screen is dragged.")]
         public Transform turntable;
-        public float turnDegreesPerSecond = 18f;
 
         [Header("Choices")]
-        [Tooltip("One button per character, in the order of the mech's bodies.")]
+        [Tooltip("One picture per character along the bottom of the character page, in the order of the mech's bodies.")]
         public Button[] bodyButtons = Array.Empty<Button>();
         [Tooltip("One button per skin, in the order of the skinner's skins.")]
         public Button[] skinButtons = Array.Empty<Button>();
@@ -81,16 +90,24 @@ namespace Mech
         public Color arrowColor = new Color(1f, 1f, 1f, 0.45f);
 
         [Header("Pages")]
+        [Tooltip("The title and the line under it, on the loadout and teams pages. The character page has its own.")]
         public TMP_Text title;
         public TMP_Text subtitle;
-        [Tooltip("Everything that is only on the hangar page.")]
+        [Tooltip("The character page, which the hangar opens on.")]
+        public MechShowcase showcase;
+        public GameObject showcasePage;
+        [Tooltip("Everything that is only on the loadout page: skin, weapons, special move and item.")]
         public GameObject hangarPage;
         [Tooltip("Everything that is only on the teams page.")]
         public GameObject teamsPage;
-        [Tooltip("On the hangar page: goes on to the teams.")]
+        [Tooltip("The details panel and its title, on the loadout and teams pages.")]
+        public GameObject detailsGroup;
+        [Tooltip("On the loadout page: goes on to the teams.")]
         public Button teamsButton;
-        [Tooltip("On the hangar page: goes back to the main menu.")]
+        [Tooltip("On the character page: goes back to the main menu.")]
         public Button menuButton;
+        [Tooltip("On the loadout page: goes back to the character page.")]
+        public Button loadoutBackButton;
         [Tooltip("On the teams page: goes back to the hangar.")]
         public Button backButton;
         [Tooltip("On the teams page: starts the battle.")]
@@ -129,7 +146,10 @@ namespace Mech
         public MechTeams Teams { get; private set; }
 
         /// <summary>The teams page is up instead of the hangar.</summary>
-        public bool ShowingTeams { get; private set; }
+        public bool ShowingTeams => Page == LobbyPage.Teams;
+
+        /// <summary>The page on screen.</summary>
+        public LobbyPage Page { get; private set; }
 
         [Header("Online")]
         [Tooltip("On the teams page: makes a room or joins one, and shows the room's code.")]
@@ -209,6 +229,12 @@ namespace Mech
             }
 
             if (menuButton != null) menuButton.onClick.AddListener(BackFromHangar);
+            if (loadoutBackButton != null) loadoutBackButton.onClick.AddListener(ShowHangar);
+            if (showcase != null)
+            {
+                if (showcase.loadoutButton != null) showcase.loadoutButton.Button.onClick.AddListener(ShowLoadout);
+                if (showcase.teamsButton != null) showcase.teamsButton.Button.onClick.AddListener(Forward);
+            }
 
             // Every button clicks, on both pages.
             foreach (Button button in GetComponentsInChildren<Button>(true))
@@ -262,7 +288,6 @@ namespace Mech
 
         void Update()
         {
-            if (turntable != null) turntable.Rotate(0f, turnDegreesPerSecond * Time.deltaTime, 0f, Space.World);
             if (Keyboard.current == null) return;
             if (ShowingTeams && online != null && online.IsTyping) return;
             // The fortune question and the drawing take the keys while they are up.
@@ -275,8 +300,10 @@ namespace Mech
             }
             else if (Keyboard.current.escapeKey.wasPressedThisFrame)
             {
-                // Esc goes back: from the teams to the hangar, from the hangar to the main menu.
+                // Esc goes back: from the teams to the hangar, from the loadout to the characters, from the
+                // characters to the main menu.
                 if (ShowingTeams) BackFromTeams();
+                else if (Page == LobbyPage.Loadout) ShowHangar();
                 else BackFromHangar();
             }
         }
@@ -296,10 +323,18 @@ namespace Mech
             MechSession.LoadScene(MechSession.MenuScene);
         }
 
-        /// <summary>Shows the page on which the mech is built.</summary>
+        /// <summary>Shows the character page, which the hangar opens on.</summary>
         public void ShowHangar()
         {
-            ShowingTeams = false;
+            Page = LobbyPage.Showcase;
+            ShowPage();
+            ShowCharacterDetails();
+        }
+
+        /// <summary>Shows the page on which the skin, the weapons and the item are picked.</summary>
+        public void ShowLoadout()
+        {
+            Page = LobbyPage.Loadout;
             ShowPage();
             ShowCharacterDetails();
         }
@@ -310,7 +345,7 @@ namespace Mech
         /// </summary>
         public void ShowTeams()
         {
-            ShowingTeams = true;
+            Page = LobbyPage.Teams;
             ShowPage();
             if (MechNet.InRoom) MechNet.Instance.SendLoadout(Choice);
             RefreshTeams();
@@ -343,18 +378,24 @@ namespace Mech
 
         void ShowPage()
         {
-            if (hangarPage != null) hangarPage.SetActive(!ShowingTeams);
+            bool characters = Page == LobbyPage.Showcase;
+            if (showcasePage != null) showcasePage.SetActive(characters);
+            if (hangarPage != null) hangarPage.SetActive(Page == LobbyPage.Loadout);
             if (teamsPage != null) teamsPage.SetActive(ShowingTeams);
+            if (detailsGroup != null) detailsGroup.SetActive(!characters);
+            if (title != null) title.gameObject.SetActive(!characters);
+            if (subtitle != null) subtitle.gameObject.SetActive(!characters);
             if (online != null) online.gameObject.SetActive(ShowingTeams);
+            if (showcase != null) showcase.Focus(characters);
             bool inRoom = MechNet.InRoom;
             SetButtonText(menuButton, inRoom ? "<  TEAMS" : "<  MAIN MENU");
             SetButtonText(backButton, _cameForTeams && !inRoom ? "<  MAIN MENU" : "<  HANGAR");
-            if (title != null) title.text = MechText.T(ShowingTeams ? "TEAMS" : "HANGAR");
+            if (title != null) title.text = MechText.T(ShowingTeams ? "TEAMS" : "Loadout").ToUpperInvariant();
             if (subtitle != null)
                 subtitle.text = MechText.T(!ShowingTeams
                     ? inRoom
-                        ? "Build your mech, then go back to the room."
-                        : "Build your mech, then pick the teams."
+                        ? "Pick the skin, the weapons and the item, then go back to the room."
+                        : "Pick the skin, the weapons and the item."
                     : inRoom
                     ? "An online room. Friends join with its code; the host sets up the fight."
                     : ShownRoom.Raid
@@ -779,11 +820,14 @@ namespace Mech
 
         void Changed()
         {
+            if (showcase != null) showcase.BeforeChange();
             preview.Apply(Choice);
+            if (showcase != null) showcase.AfterChange();
             if (string.IsNullOrEmpty(Choice.weapons[ShownSlot])) ShownSlot = FirstFilledSlot();
             weapons.Select(ShownSlot);
             MechSession.Save(Choice);
             Refresh();
+            if (showcase != null) showcase.Show(Choice);
         }
 
         int FirstFilledSlot()
@@ -825,8 +869,10 @@ namespace Mech
 
         void Refresh()
         {
-            for (int i = 0; i < bodyButtons.Length && i < body.bodies.Length; i++)
-                Mark(bodyButtons[i], body.bodies[i].id == Choice.body);
+            // The character page frames the picked character's picture itself.
+            if (showcase == null)
+                for (int i = 0; i < bodyButtons.Length && i < body.bodies.Length; i++)
+                    Mark(bodyButtons[i], body.bodies[i].id == Choice.body);
             for (int i = 0; i < skinButtons.Length && i < skinner.skins.Length; i++)
                 Mark(skinButtons[i], skinner.skins[i].id == Choice.skin);
             if (specialName != null) specialName.text = SpecialMoves.Label(Special);
@@ -1101,7 +1147,7 @@ namespace Mech
             {
                 MechTypeProfile profile = kit.FindProfile(Choice.Type);
                 text.AppendLine(MechText.F("Reach  {0:0.#} m", weapon.reach));
-                text.AppendLine(MechText.F("A swing dashes to the locked target for up to {0:0.#} s",
+                text.AppendLine(MechText.F("Swings dash at the locked target, up to {0:0.#} s",
                     profile.meleeDashSeconds));
                 text.AppendLine(MechText.F("Three hit combo  {0}", Combo(profile)));
                 if (!Mathf.Approximately(weapon.damageScale, 1f))
@@ -1114,6 +1160,9 @@ namespace Mech
                     text.AppendLine(MechText.F("Gives back {0:0}% of the armour each hit takes", weapon.lifeSteal * 100f));
                 if (weapon.quakeRadius > 0f)
                     text.AppendLine(MechText.F("The last hit knocks down everything within {0:0} m", weapon.quakeRadius));
+                if (weapon.knellRepair > 0f)
+                    text.AppendLine(MechText.F("Team mates within {0:0} m get back {1:0}% of the armour each hit takes",
+                        weapon.knellRadius, weapon.knellRepair * 100f));
                 float topple = Topple.Of(Choice.Type, weapon);
                 if (topple > 0f)
                     text.AppendLine(MechText.F("Knockdown  +{0:0.##} a hit, down at {1:0.##}", topple,
@@ -1198,6 +1247,13 @@ namespace Mech
                         text.AppendLine(MechText.F("Each bolt hits everything within {0:0.#} m of where it lands",
                             special.stormBlastRadius));
                         text.AppendLine(MechText.F("Falls within {0:0} m of the target", special.stormRadius));
+                        break;
+                    case SpecialMove.DeathKnell:
+                        text.AppendLine(MechText.F("Damage  {0} tolls of {1:0} within {2:0} m",
+                            special.knellTolls, special.knellDamage, special.knellRadius));
+                        text.AppendLine(MechText.F("Each toll repairs {0:0}% of the armor of team mates in range, and yours",
+                            special.knellRepairFraction * 100f));
+                        text.AppendLine(MechText.T("The last toll knocks enemies down"));
                         break;
                     default:
                         text.AppendLine(MechText.F("Damage  {0} missiles of {1:0}", special.barrageShots, special.barrageDamage));
