@@ -6,12 +6,10 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
-using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using UnityEngine.UI;
-#if UNITY_EDITOR
-using UnityEditor.SceneManagement;
-#endif
+
+using static Mech.Tests.MechTestKit;
 
 namespace Mech.Tests
 {
@@ -20,6 +18,7 @@ namespace Mech.Tests
     /// team roster, the kill feed, the cross of a hit, where the enemies and the hits are, the warnings beside
     /// the aim point and the screen of a destroyed mech.
     /// </summary>
+    [Category("Combat")]
     public sealed class MechHudFeedbackTests
     {
         const string ScenePath = "Assets/Scenes/MechPrototype.unity";
@@ -75,12 +74,7 @@ namespace Mech.Tests
         IEnumerator LoadBattle(MechTeams teams)
         {
             MechSession.Teams = teams;
-#if UNITY_EDITOR
-            yield return EditorSceneManager.LoadSceneAsyncInPlayMode(ScenePath,
-                new LoadSceneParameters(LoadSceneMode.Single));
-#else
-            yield return SceneManager.LoadSceneAsync("MechPrototype", LoadSceneMode.Single);
-#endif
+            yield return LoadScene(ScenePath);
             _player = GameObject.Find("PlayerMech");
             Assert.IsNotNull(_player, "The prototype scene has no PlayerMech");
             _playerInput = _player.GetComponent<MechInput>();
@@ -94,19 +88,9 @@ namespace Mech.Tests
             _playerInput.Move = Vector2.zero;
             _playerInput.LookDelta = Vector2.zero;
             _playerInput.JumpHeld = _playerInput.BoostHeld = _playerInput.FireHeld = false;
-            foreach (MechBotBrain brain in UnityEngine.Object.FindObjectsByType<MechBotBrain>()) brain.enabled = false;
+            StillTheBots();
 
             yield return Until(() => _playerController.IsGrounded, 3f, "The player's mech never landed");
-        }
-
-        static IEnumerator Until(Func<bool> condition, float timeout, string failure)
-        {
-            float deadline = Time.time + timeout;
-            while (!condition())
-            {
-                if (Time.time > deadline) Assert.Fail(failure);
-                yield return null;
-            }
         }
 
         T Hud<T>() where T : Component

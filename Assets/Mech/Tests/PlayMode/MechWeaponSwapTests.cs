@@ -2,11 +2,9 @@ using System;
 using System.Collections;
 using NUnit.Framework;
 using UnityEngine;
-using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
-#if UNITY_EDITOR
-using UnityEditor.SceneManagement;
-#endif
+
+using static Mech.Tests.MechTestKit;
 
 namespace Mech.Tests
 {
@@ -14,6 +12,7 @@ namespace Mech.Tests
     /// The weapons a mech is not holding hang on its back. Changing weapons is an action: the hand reaches over
     /// the shoulder, swaps the weapon halfway through and brings the new one round. Nothing fires meanwhile.
     /// </summary>
+    [Category("Combat")]
     public sealed class MechWeaponSwapTests
     {
         const string ScenePath = "Assets/Scenes/MechPrototype.unity";
@@ -28,17 +27,13 @@ namespace Mech.Tests
         [UnitySetUp]
         public IEnumerator SetUp()
         {
-#if UNITY_EDITOR
-            yield return EditorSceneManager.LoadSceneAsyncInPlayMode(ScenePath, new LoadSceneParameters(LoadSceneMode.Single));
-#else
-            yield return SceneManager.LoadSceneAsync("MechPrototype", LoadSceneMode.Single);
-#endif
+            yield return LoadScene(ScenePath);
             _player = GameObject.Find("PlayerMech");
             _input = _player.GetComponent<MechInput>();
             _input.readFromDevices = false;
             _weapons = _player.GetComponent<MechWeapons>();
             _body = _player.GetComponent<MechBody>();
-            foreach (MechBotBrain brain in UnityEngine.Object.FindObjectsByType<MechBotBrain>()) brain.enabled = false;
+            StillTheBots();
             yield return Until(() => _player.GetComponent<MechController>().IsGrounded, 3f, "The player's mech never landed");
             Assert.AreEqual("gun.rifle", _weapons.slots[Rifle].id);
             Assert.AreEqual("gun.sniper", _weapons.slots[Sniper].id);
@@ -47,16 +42,6 @@ namespace Mech.Tests
 
         [TearDown]
         public void PutTheRulesBack() => MechCombatRules.Use(ScriptableObject.CreateInstance<MechCombatRules>());
-
-        static IEnumerator Until(Func<bool> condition, float timeout, string failure)
-        {
-            float deadline = Time.time + timeout;
-            while (!condition())
-            {
-                if (Time.time > deadline) Assert.Fail(failure);
-                yield return null;
-            }
-        }
 
         /// <summary>Every weapon but the one in the hand is on the back, behind the torso of the body worn.</summary>
         void AssertOnTheBack()

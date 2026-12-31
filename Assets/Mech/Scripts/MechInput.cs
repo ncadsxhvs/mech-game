@@ -255,7 +255,8 @@ namespace Mech
                 return false;
             }
 
-            _autoLockHeldFor += Time.unscaledDeltaTime;
+            // On the game clock, like the lock it leads to: frozen behind the pause screen.
+            _autoLockHeldFor += Time.deltaTime;
             if (_autoLockFired || _autoLockHeldFor < autoLockHoldSeconds) return false;
             _autoLockFired = true;
             return true;

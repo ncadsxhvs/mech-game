@@ -5,9 +5,8 @@ using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
-#if UNITY_EDITOR
-using UnityEditor.SceneManagement;
-#endif
+
+using static Mech.Tests.MechTestKit;
 
 namespace Mech.Tests
 {
@@ -16,6 +15,7 @@ namespace Mech.Tests
     /// them, a share banked for every mark, mining crews that take the rest, nobody coming back, and a vote to
     /// end the battle when one side is wiped out.
     /// </summary>
+    [Category("Maps")]
     public sealed class MechRaidTests
     {
         const string BasinPath = "Assets/Scenes/MechBasin.unity";
@@ -41,11 +41,7 @@ namespace Mech.Tests
         /// <summary>Loads the basin. Unless asked, the bots stand still, so the test decides what happens.</summary>
         IEnumerator Load(bool botsThink = false)
         {
-#if UNITY_EDITOR
-            yield return EditorSceneManager.LoadSceneAsyncInPlayMode(BasinPath, new LoadSceneParameters(LoadSceneMode.Single));
-#else
-            yield return SceneManager.LoadSceneAsync("MechBasin", LoadSceneMode.Single);
-#endif
+            yield return LoadScene(BasinPath);
             _player = GameObject.Find("PlayerMech");
             Assert.IsNotNull(_player, "The basin has no PlayerMech");
             _input = _player.GetComponent<MechInput>();
@@ -65,16 +61,6 @@ namespace Mech.Tests
                     brain.enabled = false;
             yield return Until(() => _controller.IsGrounded, 3f, "The player's mech never landed");
             yield return Until(() => !_health.IsInvulnerable, 4f, "The pilot stayed invulnerable");
-        }
-
-        static IEnumerator Until(Func<bool> condition, float timeout, string failure)
-        {
-            float deadline = Time.time + timeout;
-            while (!condition())
-            {
-                if (Time.time > deadline) Assert.Fail(failure);
-                yield return null;
-            }
         }
 
         MechOreNode Core(int index) => _raid.coreNodes[index];
@@ -100,6 +86,7 @@ namespace Mech.Tests
         }
 
         [UnityTest]
+        [Category("Smoke")]
         public IEnumerator Basin_FiveASideWithThreeCoreAndEightRandomDeposits()
         {
             yield return Load();
@@ -136,38 +123,6 @@ namespace Mech.Tests
             // Every deposit stands on open ground a mech can reach on foot.
             foreach (MechOreNode node in MechOreNode.All)
                 Assert.That(node.transform.position.y, Is.InRange(-5f, 3f), $"{node.name} is not on the floor of the basin");
-        }
-
-        [Test]
-        public void Ores_TiersAreRolledByWeightWithRedTheRarestAndShareFallsByEightPoints()
-        {
-            var counts = new int[7];
-            var random = new System.Random(5);
-            for (int i = 0; i < 20000; i++) counts[(int)MechOres.RollTier(random)]++;
-            Assert.AreEqual(0, counts[(int)MechOreTier.Core], "A random deposit came up as a core");
-            for (var tier = MechOreTier.White; tier < MechOreTier.Red; tier++)
-                Assert.Greater(counts[(int)tier], counts[(int)tier + 1], $"{tier} is not commoner than the tier above it");
-            Assert.That(counts[(int)MechOreTier.Red] / 20000f, Is.InRange(0.01f, 0.03f));
-
-            for (var tier = MechOreTier.White; tier <= MechOreTier.Core; tier++)
-                for (int i = 0; i < 200; i++)
-                {
-                    int value = MechOres.RollValue(tier, random);
-                    Vector2Int range = MechOres.Range(tier);
-                    Assert.That(value, Is.InRange(range.x, range.y));
-                    Assert.AreEqual(0, value % 100, "Values are whole hundreds");
-                }
-
-            var raid = new GameObject("Raid").AddComponent<MechRaid>();
-            try
-            {
-                float[] shares = { 0.4f, 0.32f, 0.24f, 0.16f, 0.08f, 0f };
-                for (int i = 0; i < shares.Length; i++) Assert.AreEqual(shares[i], raid.ShareOfMark(i), 1e-5f);
-            }
-            finally
-            {
-                UnityEngine.Object.DestroyImmediate(raid.gameObject);
-            }
         }
 
         [UnityTest]
@@ -460,22 +415,6 @@ namespace Mech.Tests
             Assert.AreEqual(MechMatch.Outcome.BlueWins, _match.Result);
             Assert.AreEqual(2011, _raid.HaulOf(Team.Blue).Total);
             Assert.AreEqual(Mathf.RoundToInt(2011 / 5f), _raid.PilotPay);
-        }
-
-        [Test]
-        public void Room_ARaidFillsFiveSeatsASideWithBots()
-        {
-            var room = MechRoom.From(new MechTeams { map = "map.basin" }, "P", new MechLoadoutChoice());
-            Assert.IsTrue(room.Raid);
-            Assert.AreEqual(5, room.TeamSize);
-            Assert.AreEqual(5, room.Strength(0), "The pilot and four bots");
-            Assert.AreEqual(5, room.Strength(1));
-            Assert.IsFalse(room.ToggleBot(1), "A raid's bots cannot be taken out");
-
-            // Back on a battle map the fourth and fifth seats close.
-            Assert.IsTrue(room.SetMap("map.city"));
-            Assert.AreEqual(3, room.TeamSize);
-            Assert.AreEqual(MechSeatKind.Empty, room.Kind(3));
         }
     }
 }

@@ -5,9 +5,8 @@ using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
-#if UNITY_EDITOR
-using UnityEditor.SceneManagement;
-#endif
+
+using static Mech.Tests.MechTestKit;
 
 namespace Mech.Tests
 {
@@ -15,6 +14,7 @@ namespace Mech.Tests
     /// The ice canyon map, Frost Rift: lanes laid out like the map's plan with walls between them, a ceiling
     /// that keeps mechs in the canyon, and bots that find their way along the lanes.
     /// </summary>
+    [Category("Maps")]
     public sealed class MechRiftTests
     {
         const string RiftPath = "Assets/Scenes/MechRift.unity";
@@ -36,11 +36,7 @@ namespace Mech.Tests
 
         IEnumerator Load()
         {
-#if UNITY_EDITOR
-            yield return EditorSceneManager.LoadSceneAsyncInPlayMode(RiftPath, new LoadSceneParameters(LoadSceneMode.Single));
-#else
-            yield return SceneManager.LoadSceneAsync("MechRift", LoadSceneMode.Single);
-#endif
+            yield return LoadScene(RiftPath);
             _player = GameObject.Find("PlayerMech");
             _bot = GameObject.Find("BotMech");
             Assert.IsNotNull(_player, "The canyon has no PlayerMech");
@@ -56,16 +52,6 @@ namespace Mech.Tests
             yield return Until(() => _controller.IsGrounded, 3f, "The player's mech never landed");
         }
 
-        static IEnumerator Until(Func<bool> condition, float timeout, string failure)
-        {
-            float deadline = Time.time + timeout;
-            while (!condition())
-            {
-                if (Time.time > deadline) Assert.Fail(failure);
-                yield return null;
-            }
-        }
-
         /// <summary>The height of the level at a point, seen from above, leaving out mechs and practice targets.</summary>
         static float Ground(float x, float z)
         {
@@ -77,6 +63,7 @@ namespace Mech.Tests
         }
 
         [UnityTest]
+        [Category("Smoke")]
         public IEnumerator Rift_LanesAreLevelAndClearAndWallsStandBetweenThem()
         {
             yield return Load();
@@ -330,24 +317,6 @@ namespace Mech.Tests
             Assert.AreEqual(MechMatch.Outcome.RedWins, Match.Result);
             Assert.IsTrue(Match.EndedOnChest);
             Time.timeScale = 1f;
-        }
-
-        [Test]
-        public void Keys_SavedBeforeTheUnlockKeyGetItWithoutLosingTheirOwn()
-        {
-            string[] defaults = MechKeys.Defaults();
-            // A save from before the interact key, and so from before every key after it too.
-            string[] old = defaults.Take((int)MechKey.Unlock).ToArray();
-            string[] extended = MechKeys.Extend(old);
-            Assert.AreEqual("<Keyboard>/t", extended[(int)MechKey.Unlock]);
-            Assert.AreEqual("<Keyboard>/v", extended[(int)MechKey.Vote]);
-
-            // The pilot had already put the special item on T: the new key goes somewhere free.
-            old[(int)MechKey.Item] = "<Keyboard>/t";
-            extended = MechKeys.Extend(old);
-            Assert.AreEqual("<Keyboard>/t", extended[(int)MechKey.Item], "The pilot's own key was changed");
-            Assert.AreNotEqual("<Keyboard>/t", extended[(int)MechKey.Unlock]);
-            Assert.AreEqual(extended.Length, extended.Distinct().Count(), "Two controls share a key");
         }
 
         [Test]

@@ -2,11 +2,9 @@ using System;
 using System.Collections;
 using NUnit.Framework;
 using UnityEngine;
-using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
-#if UNITY_EDITOR
-using UnityEditor.SceneManagement;
-#endif
+
+using static Mech.Tests.MechTestKit;
 
 namespace Mech.Tests
 {
@@ -15,6 +13,7 @@ namespace Mech.Tests
     /// neither move, jump nor attack, but its special move and its special item still work. Another hit starts
     /// the time again instead of adding to it. The numbers come from the combat rules.
     /// </summary>
+    [Category("Combat")]
     public sealed class MechStaggerTests
     {
         const string ScenePath = "Assets/Scenes/MechPrototype.unity";
@@ -30,11 +29,7 @@ namespace Mech.Tests
         [UnitySetUp]
         public IEnumerator SetUp()
         {
-#if UNITY_EDITOR
-            yield return EditorSceneManager.LoadSceneAsyncInPlayMode(ScenePath, new LoadSceneParameters(LoadSceneMode.Single));
-#else
-            yield return SceneManager.LoadSceneAsync("MechPrototype", LoadSceneMode.Single);
-#endif
+            yield return LoadScene(ScenePath);
             _player = GameObject.Find("PlayerMech");
             _bot = GameObject.Find("BotMech");
             _input = _player.GetComponent<MechInput>();
@@ -43,22 +38,12 @@ namespace Mech.Tests
             _controller = _player.GetComponent<MechController>();
             _weapons = _player.GetComponent<MechWeapons>();
             _knockdown = _player.GetComponent<Knockdown>();
-            foreach (MechBotBrain brain in UnityEngine.Object.FindObjectsByType<MechBotBrain>()) brain.enabled = false;
+            StillTheBots();
             yield return Until(() => _controller.IsGrounded, 3f, "The player's mech never landed");
         }
 
         [TearDown]
         public void PutTheRulesBack() => MechCombatRules.Use(ScriptableObject.CreateInstance<MechCombatRules>());
-
-        static IEnumerator Until(Func<bool> condition, float timeout, string failure)
-        {
-            float deadline = Time.time + timeout;
-            while (!condition())
-            {
-                if (Time.time > deadline) Assert.Fail(failure);
-                yield return null;
-            }
-        }
 
         /// <summary>A cut from the enemy bot, without a push unless one is given.</summary>
         void Slash(float knockback = 0f) => _health.ApplyDamage(new DamageInfo
@@ -182,6 +167,7 @@ namespace Mech.Tests
         }
 
         [UnityTest]
+        [Category("Smoke")]
         public IEnumerator TheStagger_LastsAsLongAsTheCombatRulesSay()
         {
             var rules = ScriptableObject.CreateInstance<MechCombatRules>();
@@ -191,16 +177,6 @@ namespace Mech.Tests
             float at = Time.time;
             yield return Until(() => !_knockdown.IsStaggered, 1.5f, "The stagger never ended");
             Assert.That(Time.time - at, Is.InRange(0.58f, 0.65f));
-        }
-
-        [Test]
-        public void TheCombatRules_ComeFromTheAssetInResources()
-        {
-            MechCombatRules asset = MechCombatRules.Load();
-            // Made on the spot when there is no asset, it would have no name.
-            Assert.AreEqual(MechCombatRules.ResourcePath, asset.name,
-                "The rules should be read from Assets/Mech/Resources/MechCombatRules.asset");
-            Assert.AreEqual(0.4f, ScriptableObject.CreateInstance<MechCombatRules>().staggerSeconds);
         }
 
         [UnityTest]

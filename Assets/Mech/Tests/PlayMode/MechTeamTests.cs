@@ -3,11 +3,9 @@ using System.Collections;
 using System.Linq;
 using NUnit.Framework;
 using UnityEngine;
-using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
-#if UNITY_EDITOR
-using UnityEditor.SceneManagement;
-#endif
+
+using static Mech.Tests.MechTestKit;
 
 namespace Mech.Tests
 {
@@ -15,6 +13,7 @@ namespace Mech.Tests
     /// The team fight in the battle scene: which bots are in it, who they fight, the score and the tags over
     /// the pilot's allies.
     /// </summary>
+    [Category("Combat")]
     public sealed class MechTeamTests
     {
         const string ScenePath = "Assets/Scenes/MechPrototype.unity";
@@ -38,12 +37,7 @@ namespace Mech.Tests
         IEnumerator LoadBattle(MechTeams teams)
         {
             MechSession.Teams = teams;
-#if UNITY_EDITOR
-            yield return EditorSceneManager.LoadSceneAsyncInPlayMode(ScenePath,
-                new LoadSceneParameters(LoadSceneMode.Single));
-#else
-            yield return SceneManager.LoadSceneAsync("MechPrototype", LoadSceneMode.Single);
-#endif
+            yield return LoadScene(ScenePath);
             _player = GameObject.Find("PlayerMech");
             Assert.IsNotNull(_player, "The prototype scene has no PlayerMech");
             _playerInput = _player.GetComponent<MechInput>();
@@ -61,16 +55,6 @@ namespace Mech.Tests
             _playerInput.JumpHeld = _playerInput.BoostHeld = _playerInput.FireHeld = false;
 
             yield return Until(() => _playerController.IsGrounded, 3f, "The player's mech never landed");
-        }
-
-        static IEnumerator Until(Func<bool> condition, float timeout, string failure)
-        {
-            float deadline = Time.time + timeout;
-            while (!condition())
-            {
-                if (Time.time > deadline) Assert.Fail(failure);
-                yield return null;
-            }
         }
 
         static Damageable[] PracticeTargets() =>

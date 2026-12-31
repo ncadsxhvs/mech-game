@@ -2,11 +2,9 @@ using System;
 using System.Collections;
 using NUnit.Framework;
 using UnityEngine;
-using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
-#if UNITY_EDITOR
-using UnityEditor.SceneManagement;
-#endif
+
+using static Mech.Tests.MechTestKit;
 
 namespace Mech.Tests
 {
@@ -15,6 +13,7 @@ namespace Mech.Tests
     /// raised first, in 0.2 s; with the arm still up from a shot it fires on the click. Its shots come back one
     /// at a time, one every three seconds, whatever is in the hand.
     /// </summary>
+    [Category("Combat")]
     public sealed class MechBeamCannonTests
     {
         const string ScenePath = "Assets/Scenes/MechPrototype.unity";
@@ -31,18 +30,14 @@ namespace Mech.Tests
         [UnitySetUp]
         public IEnumerator SetUp()
         {
-#if UNITY_EDITOR
-            yield return EditorSceneManager.LoadSceneAsyncInPlayMode(ScenePath, new LoadSceneParameters(LoadSceneMode.Single));
-#else
-            yield return SceneManager.LoadSceneAsync("MechPrototype", LoadSceneMode.Single);
-#endif
+            yield return LoadScene(ScenePath);
             _player = GameObject.Find("PlayerMech");
             _input = _player.GetComponent<MechInput>();
             _input.readFromDevices = false;
             _weapons = _player.GetComponent<MechWeapons>();
             _targeting = _player.GetComponent<MechTargeting>();
             _controller = _player.GetComponent<MechController>();
-            foreach (MechBotBrain brain in UnityEngine.Object.FindObjectsByType<MechBotBrain>()) brain.enabled = false;
+            StillTheBots();
             yield return Until(() => _controller.IsGrounded, 3f, "The player's mech never landed");
 
             // The beam cannon in the sniper's slot, in the hand from the start.
@@ -54,16 +49,6 @@ namespace Mech.Tests
             Assert.AreSame(_beam, _weapons.Held, "The beam cannon should be in the hand");
             Assert.IsTrue(_beam.hitscan, "The beam cannon should hit at once");
             Assert.That(_beam.ammoRegenSeconds, Is.EqualTo(3f).Within(0.001f));
-        }
-
-        static IEnumerator Until(Func<bool> condition, float timeout, string failure)
-        {
-            float deadline = Time.time + timeout;
-            while (!condition())
-            {
-                if (Time.time > deadline) Assert.Fail(failure);
-                yield return null;
-            }
         }
 
         static Damageable Dummy(string name)

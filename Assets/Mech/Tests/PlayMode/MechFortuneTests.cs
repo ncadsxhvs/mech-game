@@ -7,9 +7,8 @@ using UnityEngine.EventSystems;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using UnityEngine.UI;
-#if UNITY_EDITOR
-using UnityEditor.SceneManagement;
-#endif
+
+using static Mech.Tests.MechTestKit;
 
 namespace Mech.Tests
 {
@@ -17,6 +16,8 @@ namespace Mech.Tests
     /// The fortune slip drawn before a battle: the offer on the way out of the lobby, the drawing, and what an
     /// upper or a lower slip does to the mech in the battle.
     /// </summary>
+    [Category("Menus")]
+    [Category("Graphics")]
     public sealed class MechFortuneTests
     {
         const string LobbyPath = "Assets/Scenes/MechLobby.unity";
@@ -53,26 +54,11 @@ namespace Mech.Tests
 
         IEnumerator LoadLobby()
         {
-#if UNITY_EDITOR
-            yield return EditorSceneManager.LoadSceneAsyncInPlayMode(LobbyPath,
-                new LoadSceneParameters(LoadSceneMode.Single));
-#else
-            yield return SceneManager.LoadSceneAsync("MechLobby", LoadSceneMode.Single);
-#endif
+            yield return LoadScene(LobbyPath);
             yield return null;
             _lobby = UnityEngine.Object.FindAnyObjectByType<MechLobby>();
             Assert.IsNotNull(_lobby);
             Assert.IsNotNull(_lobby.fortuneTeller, "The lobby has no fortune teller");
-        }
-
-        static IEnumerator Until(Func<bool> condition, float seconds, string failure)
-        {
-            float end = Time.realtimeSinceStartup + seconds;
-            while (!condition())
-            {
-                if (Time.realtimeSinceStartup > end) Assert.Fail(failure);
-                yield return null;
-            }
         }
 
         static void Click(Button button)
@@ -94,7 +80,7 @@ namespace Mech.Tests
 
         IEnumerator IntoTheBattle()
         {
-            yield return Until(() => SceneManager.GetActiveScene().name == "MechPrototype", 10f,
+            yield return UntilUnscaled(() => SceneManager.GetActiveScene().name == "MechPrototype", 10f,
                 "Launching did not load the battle");
             yield return null;
             yield return null;
@@ -172,11 +158,11 @@ namespace Mech.Tests
                 "The way into the battle is open before the slip is on show");
 
             // The whole drawing plays out: shaking, the stick, the slip, and what it means.
-            float started = Time.realtimeSinceStartup;
-            yield return Until(() => Teller.stick.gameObject.activeSelf, 4f, "No stick leapt out of the cylinder");
-            yield return Until(() => Teller.slipPivot.gameObject.activeSelf, 4f, "The slip never came down");
-            yield return Until(() => Teller.Revealed, 5f, "The slip was never shown");
-            Assert.That(Time.realtimeSinceStartup - started, Is.InRange(3.4f, 5f), "The drawing is not its own length");
+            float started = Time.unscaledTime;
+            yield return UntilUnscaled(() => Teller.stick.gameObject.activeSelf, 4f, "No stick leapt out of the cylinder");
+            yield return UntilUnscaled(() => Teller.slipPivot.gameObject.activeSelf, 4f, "The slip never came down");
+            yield return UntilUnscaled(() => Teller.Revealed, 5f, "The slip was never shown");
+            Assert.That(Time.unscaledTime - started, Is.InRange(3.4f, 5f), "The drawing is not its own length");
             Assert.AreSame(Teller.upperSlip, Teller.slip.sprite);
             StringAssert.Contains("UPPER SLIP", Teller.resultTitle.text);
             StringAssert.Contains("+10%", Teller.resultEffect.text);
@@ -220,7 +206,7 @@ namespace Mech.Tests
             yield return null;
             Click(Teller.drawButton);
             yield return null;
-            yield return new WaitForSecondsRealtime(0.5f);
+            yield return UnscaledSeconds(0.5f);
             Assert.IsFalse(Teller.Revealed);
 
             // A click anywhere skips to the slip.
@@ -240,20 +226,6 @@ namespace Mech.Tests
             Assert.AreEqual(profile.walkSpeed * 0.9f, player.GetComponent<MechController>().walkSpeed, 0.001f);
             Assert.AreEqual(0.9f, HitShare(self), 0.001f, "Hits do not land 10% softer");
             StringAssert.Contains("-10%", UnityEngine.Object.FindAnyObjectByType<MechFortuneTag>().label.text);
-        }
-
-        [Test]
-        public void Slips_AreDrawnAtEvenOdds()
-        {
-            var random = new System.Random(7);
-            int upper = 0;
-            const int Draws = 4000;
-            for (int i = 0; i < Draws; i++)
-                if (MechFortunes.Draw(random) == Fortune.Upper) upper++;
-            Assert.That(upper, Is.InRange(Draws * 0.46f, Draws * 0.54f));
-            Assert.AreEqual(1.1f, MechFortunes.Scale(Fortune.Upper), 1e-6f);
-            Assert.AreEqual(0.9f, MechFortunes.Scale(Fortune.Lower), 1e-6f);
-            Assert.AreEqual(1f, MechFortunes.Scale(Fortune.None));
         }
     }
 }

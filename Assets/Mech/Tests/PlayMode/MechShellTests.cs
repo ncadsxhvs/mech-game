@@ -11,9 +11,8 @@ using UnityEngine.InputSystem.LowLevel;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using UnityEngine.UI;
-#if UNITY_EDITOR
-using UnityEditor.SceneManagement;
-#endif
+
+using static Mech.Tests.MechTestKit;
 
 namespace Mech.Tests
 {
@@ -21,6 +20,8 @@ namespace Mech.Tests
     /// What is around the fight, from the player's side: the main menu, the settings, the pause screen and the
     /// end of a match. Keys are pressed on a keyboard of the test's own.
     /// </summary>
+    [Category("Menus")]
+    [Category("Graphics")]
     public sealed class MechShellTests
     {
         const string MenuPath = "Assets/Scenes/MechMenu.unity";
@@ -91,15 +92,6 @@ namespace Mech.Tests
 
         // ---- Helpers ----
 
-        static IEnumerator LoadScene(string path)
-        {
-#if UNITY_EDITOR
-            yield return EditorSceneManager.LoadSceneAsyncInPlayMode(path, new LoadSceneParameters(LoadSceneMode.Single));
-#else
-            yield return SceneManager.LoadSceneAsync(System.IO.Path.GetFileNameWithoutExtension(path), LoadSceneMode.Single);
-#endif
-        }
-
         IEnumerator LoadMenu()
         {
             yield return LoadScene(MenuPath);
@@ -138,17 +130,6 @@ namespace Mech.Tests
             Assert.IsNotNull(_match, "The battle has no match");
             Assert.IsNotNull(_battleMenu, "The battle has no pause and result screens");
             Assert.IsNotNull(_teamHud);
-        }
-
-        static IEnumerator Until(Func<bool> condition, float timeout, string message)
-        {
-            // In real time: the game's own clock stands still on the pause and result screens.
-            float end = Time.realtimeSinceStartup + timeout;
-            while (!condition())
-            {
-                if (Time.realtimeSinceStartup > end) Assert.Fail(message);
-                yield return null;
-            }
         }
 
         /// <summary>Presses a key and lets go of it again, the way a player taps it.</summary>
@@ -205,6 +186,7 @@ namespace Mech.Tests
         // ---- Main menu ----
 
         [UnityTest]
+        [Category("Smoke")]
         public IEnumerator Menu_LeadsToTheHangarAndTheHangarLeadsBack()
         {
             yield return LoadMenu();
@@ -222,7 +204,7 @@ namespace Mech.Tests
             // A game goes one step at a time: START GAME, the character page, the teams, and back the same way.
             Assert.AreEqual("START GAME", Text(_menu.playButton));
             Click(_menu.playButton);
-            yield return Until(() => SceneManager.GetActiveScene().name == "MechLobby", 10f, "Start game did not open the lobby");
+            yield return UntilUnscaled(() => SceneManager.GetActiveScene().name == "MechLobby", 10f, "Start game did not open the lobby");
             yield return null;
             var lobby = UnityEngine.Object.FindAnyObjectByType<MechLobby>();
             Assert.AreEqual(LobbyPage.Showcase, lobby.Page, "Start game should lead to the character page first");
@@ -256,25 +238,25 @@ namespace Mech.Tests
             yield return null;
             Assert.AreEqual(LobbyPage.Showcase, lobby.Page);
             Click(lobby.menuButton);
-            yield return Until(() => SceneManager.GetActiveScene().name == "MechMenu", 10f,
+            yield return UntilUnscaled(() => SceneManager.GetActiveScene().name == "MechMenu", 10f,
                 "Back from the characters did not return to the main screen");
             yield return null;
             FindMenu();
 
             // The MODIFY tab opens the same character page.
             Click(_menu.modifyButton);
-            yield return Until(() => SceneManager.GetActiveScene().name == "MechLobby", 10f, "Modify did not open the lobby");
+            yield return UntilUnscaled(() => SceneManager.GetActiveScene().name == "MechLobby", 10f, "Modify did not open the lobby");
             yield return null;
             lobby = UnityEngine.Object.FindAnyObjectByType<MechLobby>();
             Assert.AreEqual(LobbyPage.Showcase, lobby.Page, "Modify should lead to the character page");
             Click(lobby.menuButton);
-            yield return Until(() => SceneManager.GetActiveScene().name == "MechMenu", 10f,
+            yield return UntilUnscaled(() => SceneManager.GetActiveScene().name == "MechMenu", 10f,
                 "The character page's menu button did not go back to the main menu");
             yield return null;
 
             // The same steps on the keyboard: Enter goes on, Esc comes back one step.
             yield return Tap(Key.Enter);
-            yield return Until(() => SceneManager.GetActiveScene().name == "MechLobby", 10f, "Enter did not open the lobby");
+            yield return UntilUnscaled(() => SceneManager.GetActiveScene().name == "MechLobby", 10f, "Enter did not open the lobby");
             yield return null;
             lobby = UnityEngine.Object.FindAnyObjectByType<MechLobby>();
             yield return Tap(Key.Enter);
@@ -282,7 +264,7 @@ namespace Mech.Tests
             yield return Tap(Key.Escape);
             Assert.AreEqual(LobbyPage.Showcase, lobby.Page, "Esc did not go back to the characters");
             yield return Tap(Key.Escape);
-            yield return Until(() => SceneManager.GetActiveScene().name == "MechMenu", 10f, "Esc did not leave the lobby");
+            yield return UntilUnscaled(() => SceneManager.GetActiveScene().name == "MechMenu", 10f, "Esc did not leave the lobby");
         }
 
         [UnityTest]
@@ -307,13 +289,13 @@ namespace Mech.Tests
             Vector3 gantryHeld = intro.gantries[0].position;
 
             // The doors go first, then the lift, and the gantries only let go once the mech is up.
-            yield return Until(() => mech.transform.position.y > -1f, intro.Length, "The lift never came up");
+            yield return UntilUnscaled(() => mech.transform.position.y > -1f, intro.Length, "The lift never came up");
             Assert.Greater(intro.doorRight.position.x - intro.doorLeft.position.x, doorsShut + 2f,
                 "The doors should be well apart before the mech arrives");
             Assert.That(Vector3.Distance(intro.gantries[0].position, gantryHeld), Is.LessThan(0.01f),
                 "The gantries should hold until the mech is up");
 
-            yield return Until(() => intro.IsDone, intro.Length + 2f, "The bay never finished opening");
+            yield return UntilUnscaled(() => intro.IsDone, intro.Length + 2f, "The bay never finished opening");
             Assert.That(mech.transform.position.y, Is.EqualTo(0.07f).Within(0.05f), "The mech should stand on the deck");
             Assert.That(Mathf.Abs(mech.transform.position.x), Is.LessThan(0.01f), "The mech should stand in the middle");
             Assert.Greater(Vector3.Distance(intro.gantries[0].position, gantryHeld), 3f, "The gantries should have pulled away");
@@ -384,7 +366,7 @@ namespace Mech.Tests
             Click(_menu.closedButtons[1]);
             Assert.IsTrue(_menu.notice.gameObject.activeSelf, "A part that is not open should say so");
             Assert.AreEqual("Not open yet", _menu.notice.text);
-            yield return new WaitForSecondsRealtime(_menu.noticeSeconds + 0.3f);
+            yield return UnscaledSeconds(_menu.noticeSeconds + 0.3f);
             Assert.IsFalse(_menu.notice.gameObject.activeSelf, "The notice should go away by itself");
             Assert.AreEqual("MechMenu", SceneManager.GetActiveScene().name);
         }
@@ -408,7 +390,7 @@ namespace Mech.Tests
                 for (int kill = 1; kill <= 2; kill++)
                 {
                     // A mech that has just come back cannot be hurt for a moment.
-                    yield return Until(() => enemy.IsAlive && !enemy.IsInvulnerable, 15f, "The enemy never came back");
+                    yield return UntilUnscaled(() => enemy.IsAlive && !enemy.IsInvulnerable, 15f, "The enemy never came back");
                     enemy.ApplyDamage(new DamageInfo { amount = enemy.maxHealth * 2f, direction = Vector3.forward, source = _player });
                     Assert.AreEqual(kill, MechMissions.Progress(kills));
                 }
@@ -669,6 +651,7 @@ namespace Mech.Tests
         // ---- Pause ----
 
         [UnityTest]
+        [Category("Smoke")]
         public IEnumerator Pause_StopsTheFightAndResumeStartsItAgain()
         {
             yield return LoadBattle();
@@ -709,7 +692,7 @@ namespace Mech.Tests
             yield return null;
             Assert.IsFalse(_input.JumpPressed, "A jump asked for while paused came through afterwards");
             _input.FireHeld = true;
-            yield return Until(() => sound.PlayCount > shots, 2f, "The mech does not fire after resuming");
+            yield return UntilUnscaled(() => sound.PlayCount > shots, 2f, "The mech does not fire after resuming");
             _input.FireHeld = false;
             Assert.IsTrue(weapons.isActiveAndEnabled);
 
@@ -717,7 +700,7 @@ namespace Mech.Tests
             _battleMenu.Pause();
             yield return null;
             Click(_battleMenu.lobbyButton);
-            yield return Until(() => SceneManager.GetActiveScene().name == "MechLobby", 10f,
+            yield return UntilUnscaled(() => SceneManager.GetActiveScene().name == "MechLobby", 10f,
                 "The pause screen did not go back to the lobby");
             yield return null;
             Assert.AreEqual(1f, Time.timeScale, "The lobby stands still");
@@ -727,7 +710,7 @@ namespace Mech.Tests
             _battleMenu.Pause();
             yield return null;
             Click(_battleMenu.menuButton);
-            yield return Until(() => SceneManager.GetActiveScene().name == "MechMenu", 10f,
+            yield return UntilUnscaled(() => SceneManager.GetActiveScene().name == "MechMenu", 10f,
                 "The pause screen did not go back to the main menu");
             Assert.AreEqual(1f, Time.timeScale);
         }
@@ -752,7 +735,7 @@ namespace Mech.Tests
             yield return null;
             Assert.AreEqual(1, _match.BlueScore);
             Assert.IsFalse(_match.IsOver);
-            yield return Until(() => red.IsAlive, 5f, "The red mech never came back");
+            yield return UntilUnscaled(() => red.IsAlive, 5f, "The red mech never came back");
             Destroy(red);
             yield return null;
 
@@ -777,7 +760,7 @@ namespace Mech.Tests
 
             // Play again: the same fight from the start.
             Click(_battleMenu.rematchButton);
-            yield return Until(() => UnityEngine.Object.FindAnyObjectByType<MechMatch>() != null &&
+            yield return UntilUnscaled(() => UnityEngine.Object.FindAnyObjectByType<MechMatch>() != null &&
                                      UnityEngine.Object.FindAnyObjectByType<MechMatch>() != _match, 10f,
                 "Play again did not start the battle over");
             yield return null;
@@ -803,7 +786,7 @@ namespace Mech.Tests
             Assert.AreEqual(1, _match.RedScore);
 
             _match.timeLimit = 1f;
-            yield return Until(() => _match.IsOver, 5f, "The clock ran out and nothing happened");
+            yield return UntilUnscaled(() => _match.IsOver, 5f, "The clock ran out and nothing happened");
             yield return null;
             Assert.AreEqual(MechMatch.Outcome.RedWins, _match.Result);
             Assert.IsTrue(_match.EndedOnTime);
@@ -815,14 +798,14 @@ namespace Mech.Tests
 
             // Enter plays again. Level on time is a draw.
             yield return Tap(Key.Enter);
-            yield return Until(() => UnityEngine.Object.FindAnyObjectByType<MechMatch>() != null &&
+            yield return UntilUnscaled(() => UnityEngine.Object.FindAnyObjectByType<MechMatch>() != null &&
                                      UnityEngine.Object.FindAnyObjectByType<MechMatch>() != _match, 10f,
                 "Enter did not start the battle over");
             yield return null;
             FindBattle();
             _match.redBots[0].GetComponent<MechBotBrain>().enabled = false;
             _match.timeLimit = 0.5f;
-            yield return Until(() => _match.IsOver, 5f, "The clock ran out and nothing happened");
+            yield return UntilUnscaled(() => _match.IsOver, 5f, "The clock ran out and nothing happened");
             Assert.AreEqual(MechMatch.Outcome.Draw, _match.Result);
             Assert.AreEqual("DRAW", _battleMenu.resultTitle.text);
             StringAssert.Contains("level", _battleMenu.resultDetail.text);
@@ -830,7 +813,7 @@ namespace Mech.Tests
             yield return null;
 
             Click(_battleMenu.resultLobbyButton);
-            yield return Until(() => SceneManager.GetActiveScene().name == "MechLobby", 10f,
+            yield return UntilUnscaled(() => SceneManager.GetActiveScene().name == "MechLobby", 10f,
                 "The result screen did not go back to the lobby");
             Assert.AreEqual(1f, Time.timeScale);
         }
@@ -855,11 +838,10 @@ namespace Mech.Tests
             _match.redBots[0].GetComponent<MechBotBrain>().enabled = false;
             _match.timeLimit = 1f;
             _battleMenu.Pause();
-            float until = Time.realtimeSinceStartup + 1.5f;
-            while (Time.realtimeSinceStartup < until) yield return null;
+            yield return UnscaledSeconds(1.5f);
             Assert.IsFalse(_match.IsOver, "The clock ran out behind the pause screen");
             _battleMenu.Resume();
-            yield return Until(() => _match.IsOver, 5f, "The clock never ran out after resuming");
+            yield return UntilUnscaled(() => _match.IsOver, 5f, "The clock never ran out after resuming");
             Assert.AreEqual(MechMatch.Outcome.Draw, _match.Result);
         }
     }

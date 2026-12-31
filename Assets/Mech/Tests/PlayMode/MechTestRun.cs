@@ -16,6 +16,12 @@ namespace Mech.Tests
         public const string SettingsKey = "mech.settings.testrun";
         /// <summary>The key the daily missions are under for the whole run.</summary>
         public const string MissionsKey = "mech.missions.testrun";
+        /// <summary>
+        /// Every frame of the run is this long a slice of game time, however fast or slow the machine draws.
+        /// The game is played at sixty, so the tests see the frames a player sees, the same ones on every run,
+        /// and a machine that draws faster than that gets through the waits faster than the clock on the wall.
+        /// </summary>
+        public const int FrameRate = 60;
 
         [OneTimeSetUp]
         public void BeforeAllTests()
@@ -32,6 +38,10 @@ namespace Mech.Tests
             // The combat numbers are the defaults written in the code, not whatever the rules asset has been
             // tuned to, so tuning it does not break the tests. A test that changes them puts these back.
             MechCombatRules.Use(ScriptableObject.CreateInstance<MechCombatRules>());
+            Time.captureFramerate = FrameRate;
+            // Nothing holds a frame back to wait for the screen.
+            QualitySettings.vSyncCount = 0;
+            Application.targetFrameRate = -1;
         }
 
         [OneTimeTearDown]
@@ -42,6 +52,7 @@ namespace Mech.Tests
             MechMissions.DeleteSaved();
             MechMissions.SaveKey = MechMissions.DefaultSaveKey;
             MechCombatRules.UseAsset();
+            Time.captureFramerate = 0;
         }
     }
 }
