@@ -16,9 +16,22 @@ namespace Mech
         public string skin = "skin.white";
         [Tooltip("One weapon id per slot. An empty string leaves the slot empty. The first slot always holds the " +
                  "character's own weapon, see MechCharacters.Fit.")]
-        public string[] weapons = { "gun.shotgun", "sword.long", "sword.short", "gun.sniper", "gun.bazooka" };
+        public string[] weapons = { "gun.shotgun", "sword.long", "gun.sniper" };
         [Tooltip("Id of the one special item carried.")]
         public string item = "item.stealth";
+
+        /// <summary>
+        /// Gives the weapons the number of slots there are now. A save from when there were five keeps its first
+        /// three; a shorter list gets empty slots at the end.
+        /// </summary>
+        public void FitSlots()
+        {
+            if (weapons != null && weapons.Length == MechWeapons.SlotCount) return;
+            var fitted = new string[MechWeapons.SlotCount];
+            for (int i = 0; i < fitted.Length; i++)
+                fitted[i] = weapons != null && i < weapons.Length ? weapons[i] ?? string.Empty : string.Empty;
+            weapons = fitted;
+        }
 
         public MechLoadoutChoice Clone() => new MechLoadoutChoice
         {
@@ -235,9 +248,9 @@ namespace Mech
             try
             {
                 var choice = JsonUtility.FromJson<MechLoadoutChoice>(json);
-                return choice != null && choice.weapons != null && choice.weapons.Length == MechWeapons.SlotCount
-                    ? choice
-                    : null;
+                if (choice == null || choice.weapons == null) return null;
+                choice.FitSlots();
+                return choice;
             }
             catch (ArgumentException)
             {

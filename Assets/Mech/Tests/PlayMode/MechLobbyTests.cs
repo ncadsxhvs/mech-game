@@ -133,14 +133,14 @@ namespace Mech.Tests
             Assert.AreEqual(SpecialMove.AssaultCharge, _lobby.special.move);
             Assert.AreEqual("ASSAULT CHARGE", _lobby.specialName.text);
             CollectionAssert.AreEqual(
-                new[] { "gun.shotgun", "sword.long", "sword.short", "gun.sniper", "gun.bazooka" }, SlotIds());
+                new[] { "gun.shotgun", "sword.long", "gun.sniper" }, SlotIds());
 
             Assert.AreEqual(9, _lobby.bodyButtons.Length);
             Assert.AreEqual(5, _lobby.skinButtons.Length);
             Assert.AreEqual(3, _lobby.itemButtons.Length);
             Assert.AreEqual("item.stealth", _lobby.Choice.item);
             Assert.AreEqual("item.stealth", _lobby.items.Item.id);
-            CollectionAssert.AreEqual(new[] { "BREAKER SHOTGUN", "LONG SWORD", "SHORT SWORD", "SNIPER", "BAZOOKA" },
+            CollectionAssert.AreEqual(new[] { "BREAKER SHOTGUN", "LONG SWORD", "SNIPER" },
                 _lobby.slotNames.Select(label => label.text).ToArray());
             Assert.AreEqual("VANGUARD  -  SHOOTER", _lobby.detailTitle.text);
             StringAssert.Contains("Armor  200", _lobby.detailBody.text);
@@ -216,7 +216,7 @@ namespace Mech.Tests
             Assert.AreEqual("REAPER  -  MELEE", _lobby.detailTitle.text);
             // The first slot holds the character's own weapon; the pilot's other weapons stay, whatever the type.
             CollectionAssert.AreEqual(
-                new[] { "sword.scythe", "sword.long", "sword.short", "gun.sniper", "gun.bazooka" }, SlotIds());
+                new[] { "sword.scythe", "sword.long", "gun.sniper" }, SlotIds());
             StringAssert.Contains("Own weapon  Reaper's scythe", _lobby.detailBody.text);
             Assert.IsTrue(_lobby.showcase.portraitFrames[3].activeSelf, "The picked character is not framed");
             Assert.IsFalse(_lobby.showcase.portraitFrames[1].activeSelf);
@@ -277,45 +277,55 @@ namespace Mech.Tests
         [UnityTest]
         public IEnumerator SlotArrows_OfferOnlyWeaponsNotCarriedElsewhere()
         {
-            // Slot 4 holds the sniper. Everything else but the rifle, the jammer, the chain blade and the beam
-            // cannon is in another slot, and the characters' own weapons are never offered.
-            Click(_lobby.slotNext[3]);
+            // Slot 3 holds the sniper and slot 2 the blue sword. The arrows go through every other weapon, an
+            // empty slot on the way, and never offer a character's own weapon.
+            Click(_lobby.slotNext[2]);
             yield return null;
-            Assert.AreEqual("gun.jammer", SlotIds()[3]);
-            Assert.AreEqual("JAMMER", _lobby.slotNames[3].text);
-            Assert.AreEqual(3, _lobby.weapons.SelectedIndex, "The mech does not hold the weapon just picked");
-            StringAssert.Contains("JAMMER", _lobby.detailTitle.text);
+            Assert.AreEqual("gun.bazooka", SlotIds()[2]);
+            Assert.AreEqual("BAZOOKA", _lobby.slotNames[2].text);
+            Assert.AreEqual(2, _lobby.weapons.SelectedIndex, "The mech does not hold the weapon just picked");
+            StringAssert.Contains("BAZOOKA", _lobby.detailTitle.text);
 
-            Click(_lobby.slotNext[3]);
+            Click(_lobby.slotNext[2]);
             yield return null;
-            Assert.AreEqual("sword.chain", SlotIds()[3]);
-            Assert.AreEqual("CHAIN BLADE", _lobby.slotNames[3].text);
+            Assert.AreEqual("gun.jammer", SlotIds()[2]);
+            Assert.AreEqual("JAMMER", _lobby.slotNames[2].text);
+
+            Click(_lobby.slotNext[2]);
+            yield return null;
+            Assert.AreEqual("sword.chain", SlotIds()[2]);
+            Assert.AreEqual("CHAIN BLADE", _lobby.slotNames[2].text);
             StringAssert.Contains("hauls its target in", _lobby.detailBody.text);
 
-            Click(_lobby.slotNext[3]);
+            Click(_lobby.slotNext[2]);
             yield return null;
-            Assert.AreEqual("gun.beam", SlotIds()[3]);
-            Assert.AreEqual("BEAM CANNON", _lobby.slotNames[3].text);
+            Assert.AreEqual("gun.beam", SlotIds()[2]);
+            Assert.AreEqual("BEAM CANNON", _lobby.slotNames[2].text);
             StringAssert.Contains("Hits the moment it fires", _lobby.detailBody.text);
             StringAssert.Contains("One shot back every 3 s", _lobby.detailBody.text);
 
-            Click(_lobby.slotNext[3]);
+            Click(_lobby.slotNext[2]);
             yield return null;
-            Assert.AreEqual(string.Empty, SlotIds()[3]);
-            Assert.AreEqual("EMPTY", _lobby.slotNames[3].text);
+            Assert.AreEqual(string.Empty, SlotIds()[2]);
+            Assert.AreEqual("EMPTY", _lobby.slotNames[2].text);
 
-            Click(_lobby.slotNext[3]);
+            Click(_lobby.slotNext[2]);
             yield return null;
-            Assert.AreEqual("gun.rifle", SlotIds()[3]);
+            Assert.AreEqual("gun.rifle", SlotIds()[2]);
 
-            Click(_lobby.slotNext[3]);
+            Click(_lobby.slotNext[2]);
             yield return null;
-            Assert.AreEqual("gun.sniper", SlotIds()[3]);
+            Assert.AreEqual("sword.short", SlotIds()[2], "The blue sword is in slot 2, so the red one comes next");
 
-            Click(_lobby.slotPrevious[3]);
-            Click(_lobby.slotPrevious[3]);
+            Click(_lobby.slotNext[2]);
             yield return null;
-            Assert.AreEqual(string.Empty, SlotIds()[3]);
+            Assert.AreEqual("gun.sniper", SlotIds()[2]);
+
+            Click(_lobby.slotPrevious[2]);
+            Click(_lobby.slotPrevious[2]);
+            Click(_lobby.slotPrevious[2]);
+            yield return null;
+            Assert.AreEqual(string.Empty, SlotIds()[2]);
 
             // Now the sniper is free, so slot 2 can take it.
             for (int i = 0; i < 8 && _lobby.Choice.weapons[1] != "gun.sniper"; i++) Click(_lobby.slotNext[1]);
@@ -343,7 +353,7 @@ namespace Mech.Tests
                 for (int i = 0; i < 12 && _lobby.Choice.weapons[slot].Length > 0; i++)
                     Click(_lobby.slotNext[slot]);
             yield return null;
-            CollectionAssert.AreEqual(new[] { "gun.shotgun", "", "", "", "" }, SlotIds());
+            CollectionAssert.AreEqual(new[] { "gun.shotgun", "", "" }, SlotIds());
             _lobby.CycleSlot(0, 1);
             Assert.AreEqual("gun.shotgun", SlotIds()[0], "The own weapon was swapped out");
             Assert.AreEqual(0, _lobby.weapons.SelectedIndex);
@@ -373,13 +383,17 @@ namespace Mech.Tests
         [UnityTest]
         public IEnumerator ClickingAWeaponName_PutsItInTheMechsHand()
         {
-            Click(_lobby.slotPlates[4]);
+            Click(_lobby.slotNext[2]);             // sniper -> bazooka
+            Click(_lobby.slotPlates[0]);
             yield return null;
-            Assert.AreEqual(4, _lobby.weapons.SelectedIndex);
+            while (_lobby.weapons.IsSwapping) yield return null;
+            Click(_lobby.slotPlates[2]);
+            yield return null;
+            Assert.AreEqual(2, _lobby.weapons.SelectedIndex);
             // The hand fetches it from the back.
             while (_lobby.weapons.IsSwapping) yield return null;
             Assert.IsTrue(_lobby.weapons.Selected.carried.activeInHierarchy, "The bazooka is not in the hand");
-            Assert.AreEqual("SLOT 5  BAZOOKA", _lobby.detailTitle.text);
+            Assert.AreEqual("SLOT 3  BAZOOKA", _lobby.detailTitle.text);
             StringAssert.Contains("Damage  70", _lobby.detailBody.text);
         }
 
@@ -491,7 +505,7 @@ namespace Mech.Tests
         {
             Click(_lobby.skinButtons[3]);          // navy
             Click(_lobby.bodyButtons[2]);          // seraph
-            Click(_lobby.slotNext[3]);             // sniper -> jammer
+            Click(_lobby.slotNext[2]);             // sniper -> bazooka
             Click(_lobby.itemButtons[2]);          // regenerator
             yield return null;
             Click(_lobby.teamsButton);
@@ -514,7 +528,7 @@ namespace Mech.Tests
             Assert.IsTrue(player.GetComponent<MechBody>().Find("body.seraph").root.activeInHierarchy);
             Assert.AreEqual(SpecialMove.Sanctuary, player.GetComponent<MechSpecial>().move, "Seraph's own move");
             CollectionAssert.AreEqual(
-                new[] { "gun.heal", "sword.long", "sword.short", "gun.jammer", "gun.bazooka" },
+                new[] { "gun.heal", "sword.long", "gun.bazooka" },
                 player.GetComponent<MechWeapons>().slots.Select(slot => slot.id ?? string.Empty).ToArray());
 
             // The bot is not touched by the pilot's choice.
@@ -806,7 +820,7 @@ namespace Mech.Tests
         {
             Click(_lobby.bodyButtons[3]);
             Click(_lobby.skinButtons[1]);
-            Click(_lobby.slotNext[4]);             // bazooka -> jammer
+            Click(_lobby.slotNext[2]);             // sniper -> bazooka
             yield return null;
 
             // A fresh start of the game: nothing in memory, only what was saved.
@@ -816,7 +830,7 @@ namespace Mech.Tests
             Assert.AreEqual(MechType.Melee, _lobby.kit.Current);
             Assert.AreEqual("skin.dark", _lobby.skinner.Current);
             Assert.AreEqual(SpecialMove.BladeRush, _lobby.special.move, "Reaper's own move");
-            Assert.AreEqual("gun.jammer", SlotIds()[4]);
+            Assert.AreEqual("gun.bazooka", SlotIds()[2]);
             Assert.AreEqual(_lobby.selectedColor, _lobby.skinButtons[1].image.color);
         }
 
@@ -827,7 +841,7 @@ namespace Mech.Tests
             {
                 body = "body.gone",
                 skin = "skin.gone",
-                weapons = new[] { "gun.gone", "gun.rifle", "gun.rifle", "", "sword.short" },
+                weapons = new[] { "gun.gone", "gun.rifle", "gun.rifle" },
             }));
             yield return LoadLobby();
 
@@ -835,8 +849,24 @@ namespace Mech.Tests
             Assert.AreEqual("skin.white", _lobby.skinner.Current);
             Assert.AreEqual(SpecialMove.AssaultCharge, _lobby.special.move);
             // The standard character's own weapon goes into the empty first slot.
-            CollectionAssert.AreEqual(new[] { "gun.shotgun", "gun.rifle", "", "", "sword.short" }, SlotIds());
+            CollectionAssert.AreEqual(new[] { "gun.shotgun", "gun.rifle", "" }, SlotIds());
             Assert.AreEqual(0, _lobby.weapons.SelectedIndex);
+        }
+
+        [UnityTest]
+        public IEnumerator ASaveFromFiveSlots_KeepsItsFirstThreeWeapons()
+        {
+            PlayerPrefs.SetString(TestSaveKey, JsonUtility.ToJson(new MechLoadoutChoice
+            {
+                body = "body.reaper",
+                skin = "skin.dark",
+                weapons = new[] { "sword.scythe", "sword.chain", "gun.beam", "gun.sniper", "gun.bazooka" },
+            }));
+            yield return LoadLobby();
+
+            Assert.AreEqual("body.reaper", _lobby.Choice.body, "The rest of the save was thrown away");
+            Assert.AreEqual("skin.dark", _lobby.skinner.Current);
+            CollectionAssert.AreEqual(new[] { "sword.scythe", "sword.chain", "gun.beam" }, SlotIds());
         }
 
         // ---- The character page ----
@@ -1053,7 +1083,8 @@ namespace Mech.Tests
         [UnityTest]
         public IEnumerator StatBars_FollowTheWeaponAndGoAwayForWhatHasNoNumbers()
         {
-            Click(_lobby.slotPlates[4]);          // bazooka
+            Click(_lobby.slotNext[2]);             // sniper -> bazooka
+            Click(_lobby.slotPlates[2]);
             yield return null;
             Assert.IsTrue(_lobby.statsGroup.activeInHierarchy);
             Assert.AreEqual("DAMAGE", _lobby.statNames[0].text);

@@ -108,7 +108,7 @@ namespace Mech
                 try
                 {
                     data = JsonUtility.FromJson<MechSettingsData>(json);
-                    if (data != null && data.keyLayout < MechKeys.Layout) data.keys = MechKeys.Upgrade(data.keys);
+                    if (data != null && data.keyLayout < MechKeys.Layout) data.keys = MechKeys.Upgrade(data.keys, data.keyLayout);
                 }
                 catch (ArgumentException)
                 {
@@ -185,8 +185,6 @@ namespace Mech
         Weapon1,
         Weapon2,
         Weapon3,
-        Weapon4,
-        Weapon5,
         /// <summary>Works the thing the mech stands by: unlocks the enemy chest, marks a deposit, calls a crew.</summary>
         Unlock,
         /// <summary>Ends a raid early once the other team is wiped out.</summary>
@@ -200,7 +198,7 @@ namespace Mech
         {
             "Forward", "Backward", "Left", "Right", "Jump / ascend", "Boost dash", "Attack", "Sword swing",
             "Lock on (hold)", "Special move", "Special item",
-            "Weapon 1", "Weapon 2", "Weapon 3", "Weapon 4", "Weapon 5", "Interact", "Vote to end",
+            "Weapon 1", "Weapon 2", "Weapon 3", "Interact", "Vote to end",
         };
 
         static readonly string[] DefaultPaths =
@@ -208,7 +206,7 @@ namespace Mech
             "<Keyboard>/w", "<Keyboard>/s", "<Keyboard>/a", "<Keyboard>/d", "<Keyboard>/space",
             "<Keyboard>/leftShift", "<Mouse>/leftButton", "<Keyboard>/f", "<Mouse>/rightButton",
             "<Keyboard>/r", "<Keyboard>/z",
-            "<Keyboard>/1", "<Keyboard>/2", "<Keyboard>/3", "<Keyboard>/4", "<Keyboard>/5", "<Keyboard>/t",
+            "<Keyboard>/1", "<Keyboard>/2", "<Keyboard>/3", "<Keyboard>/t",
             "<Keyboard>/v",
         };
 
@@ -222,22 +220,41 @@ namespace Mech
         /// <summary>
         /// The order the controls are in now. Saves record it, so a save from an older order can be moved over.
         /// Layout 1 dropped the lock button (Tab) and the key that freed the aim (Q), which came after the
-        /// auto lock button.
+        /// auto lock button. Layout 2 dropped the keys of weapons 4 and 5, when the weapon slots went from five
+        /// to three.
         /// </summary>
-        public const int Layout = 1;
+        public const int Layout = 2;
+
+        // Where weapon 4's key was in layout 1: right after weapon 3's.
+        const int Layout1Weapon4 = (int)MechKey.Weapon3 + 1;
 
         /// <summary>
-        /// The keys of a save written in the order before <see cref="Layout"/> 1, moved over to the order of
-        /// now: the two lock keys are dropped and any control added since is put on its default key.
+        /// The keys of a save written in an older order, moved over to the order of now: the keys of controls
+        /// that are gone are dropped, and any control added since is put on its default key.
         /// </summary>
-        public static string[] Upgrade(string[] saved)
+        public static string[] Upgrade(string[] saved, int layout)
         {
-            const int droppedFrom = (int)MechKey.AutoLock + 1, dropped = 2;
-            if (saved == null || saved.Length < droppedFrom + dropped) return null;
-            var kept = new string[saved.Length - dropped];
-            Array.Copy(saved, kept, droppedFrom);
-            Array.Copy(saved, droppedFrom + dropped, kept, droppedFrom, saved.Length - droppedFrom - dropped);
-            return kept.Length < DefaultPaths.Length ? Extend(kept) : kept;
+            if (saved == null) return null;
+            if (layout < 1)
+            {
+                // The two lock keys came right after the auto lock button.
+                const int droppedFrom = (int)MechKey.AutoLock + 1, dropped = 2;
+                if (saved.Length < droppedFrom + dropped) return null;
+                saved = Drop(saved, droppedFrom, dropped);
+            }
+
+            if (layout < 2) saved = Drop(saved, Layout1Weapon4, 2);
+            return saved.Length < DefaultPaths.Length ? Extend(saved) : saved;
+        }
+
+        static string[] Drop(string[] keys, int from, int count)
+        {
+            if (keys.Length <= from) return keys;
+            count = Math.Min(count, keys.Length - from);
+            var kept = new string[keys.Length - count];
+            Array.Copy(keys, kept, from);
+            Array.Copy(keys, from + count, kept, from, keys.Length - from - count);
+            return kept;
         }
 
         /// <summary>
@@ -327,9 +344,10 @@ namespace Mech
         /// <summary>The controls legend of the battle HUD, with the keys as they are set now.</summary>
         public static string Legend()
         {
-            string weapons = Path(MechKey.Weapon1) == Default(MechKey.Weapon1) && Path(MechKey.Weapon5) == Default(MechKey.Weapon5)
-                ? MechText.T("1 to 5")
-                : $"{Label(MechKey.Weapon1)} {Label(MechKey.Weapon2)} {Label(MechKey.Weapon3)} {Label(MechKey.Weapon4)} {Label(MechKey.Weapon5)}";
+            string weapons = Path(MechKey.Weapon1) == Default(MechKey.Weapon1) && Path(MechKey.Weapon2) == Default(MechKey.Weapon2) &&
+                             Path(MechKey.Weapon3) == Default(MechKey.Weapon3)
+                ? MechText.T("1 to 3")
+                : $"{Label(MechKey.Weapon1)} {Label(MechKey.Weapon2)} {Label(MechKey.Weapon3)}";
             var text = new StringBuilder();
             text.AppendLine(MechText.F("{0} {1} {2} {3} move   Mouse look", Label(MechKey.Forward), Label(MechKey.Left),
                 Label(MechKey.Back), Label(MechKey.Right)));

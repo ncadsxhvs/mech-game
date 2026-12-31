@@ -154,7 +154,8 @@ namespace Mech.Tests
         [UnityTest]
         public IEnumerator Bazooka_AlsoStrikesAMechStandingWithinAMetreOfTheTarget()
         {
-            const int Bazooka = 4;
+            // The bazooka is not in the shooter's three slots: it goes in the third, in place of the sniper.
+            const int Bazooka = 2;
             Damageable a = GameObject.Find("TargetDummy_GroupA").GetComponent<Damageable>();
             Damageable c = GameObject.Find("TargetDummy_GroupC").GetComponent<Damageable>();
 
@@ -173,6 +174,9 @@ namespace Mech.Tests
             Assert.That(a.GapTo(_botHealth), Is.InRange(0.3f, 0.7f), "The bot should stand half a metre from the dummy");
 
             var weapons = _player.GetComponent<MechWeapons>();
+            var loadout = (WeaponSlot[])weapons.slots.Clone();
+            loadout[Bazooka] = _player.GetComponent<MechTypeKit>().FindWeapon("gun.bazooka");
+            weapons.SetLoadout(loadout, weapons.SelectedIndex);
             WeaponSlot bazooka = weapons.slots[Bazooka];
             _playerInput.QueueWeapon(Bazooka);
             yield return null;
@@ -201,7 +205,7 @@ namespace Mech.Tests
             yield return null;
             Assert.That(a.GapTo(_playerHealth), Is.LessThan(1f));
 
-            Projectile rocket = _bot.GetComponent<MechWeapons>().slots[4].projectilePrefab;
+            Projectile rocket = _bot.GetComponent<MechTypeKit>().FindWeapon("gun.bazooka").projectilePrefab;
             Vector3 from = a.AimPoint + new Vector3(0f, 0f, -6f);
             Projectile shot = UnityEngine.Object.Instantiate(rocket, from, Quaternion.identity);
             shot.Launch(_bot, Vector3.forward,
@@ -330,7 +334,7 @@ namespace Mech.Tests
         [UnityTest]
         public IEnumerator Jammer_TakesThrusterGaugeFromTheMechItHitsAndHoldsOffTheRefill()
         {
-            const int Jammer = 3;
+            const int Jammer = 2;
             _brain.enabled = false;
             var botController = _bot.GetComponent<MechController>();
             Assert.AreEqual(MechType.Shooter, _botHealth.type, "The bot starts as a shooter");

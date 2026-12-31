@@ -17,7 +17,7 @@ namespace Mech.Tests
     {
         const string ScenePath = "Assets/Scenes/MechPrototype.unity";
         const int Rifle = 0;
-        const int Sniper = 3;
+        const int Sniper = 2;
 
         GameObject _player;
         MechInput _input;
@@ -140,11 +140,11 @@ namespace Mech.Tests
             yield return null;
             float start = Time.time;
             yield return Until(() => _weapons.SwapProgress > 0.2f, 1f, "The swap never got going");
-            const int Bazooka = 4;
-            _input.QueueWeapon(Bazooka);
+            const int Sword = 1;
+            _input.QueueWeapon(Sword);
             yield return null;
             yield return Until(() => !_weapons.IsSwapping, 1f, "The swap never ended");
-            Assert.AreEqual(Bazooka, _weapons.HeldIndex, "The weapon chosen last should end up in the hand");
+            Assert.AreEqual(Sword, _weapons.HeldIndex, "The weapon chosen last should end up in the hand");
             Assert.That(Time.time - start, Is.LessThan(MechWeapons.SwapSeconds + 0.1f), "The new choice should not start the reach again");
             AssertOnTheBack();
         }

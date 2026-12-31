@@ -76,10 +76,11 @@ Details, numbers and known gaps are in `plan.md`.
 | 2026-12-30 | Reaper's cape | Reaper wears a torn cape from its shoulders to its knees that moves with it: it trails behind a running mech, streams out on a dash, swings round on a turn and settles when the mech stops, without folding over the shoulders or passing through the body. The cape hangs on a grid of joints that a spring simulation swings, with a rim of studs where it is fastened. Reaper keeps its spare weapons out of sight under the cape and its scythe on its back beneath it. Also fixed: the rags at its hips and shoulders stuck out behind instead of hanging down. | `cb13ccb`, PR #28 |
 | 2026-12-30 | Five against five on every map | Neon City, Dune Sea and Frost Rift have five seats a side, like the Ore Basin raid: the teams page shows ten seats on every map, and each of those maps has four allies and five enemies ready. In the city and the desert a team stands in one row 5 m apart; in the canyon all five stand on their base. Online rooms keep every pilot in their seat when the map changes. A teams save from three a side keeps its bots, with the new seats empty. Online builds from before this change cannot join the new ones. | `de1d471` |
 | 2026-12-30 | Faster tests | The full test run takes 2 min instead of 8: every frame is 1/60 s of game time, PlayMode runs without graphics except for the menu, lobby and online screens, rules that need no scene are EditMode tests, every fixture is tagged with its area and a few quick ones with Smoke. `Tools/run-tests.sh` runs rules, smoke, an area or everything. The auto lock hold is now timed on the game clock. | `9c69e26` |
+| 2026-12-31 | Three weapon slots | The weapon bar has three slots instead of five: keys 1 to 3, three rows on the loadout page and three wider boxes on the HUD. The lobby's default is the character's own weapon, the long sword and the sniper. Without the lobby, melee carries rifle, long sword, short sword; shooter rifle, long sword, sniper; support rifle, short sword, jammer. A loadout saved with five slots keeps its first three weapons and everything else; saved keys lose weapons 4 and 5 and keep the rest. Online builds from before this change cannot join the new ones. | not committed yet |
 
 ## Verification
 
-- 252 tests pass (15 EditMode, 237 PlayMode), run with `Tools/run-tests.sh`.
+- 254 tests pass (15 EditMode, 239 PlayMode), run with `Tools/run-tests.sh`.
 - Two macOS players on one machine played an online match against each other, once over Unity Relay and once directly, driven by a script: seats, positions, hits, kills, respawns, score and the trip back to the room agreed in both games.
 - Nobody has played online by hand, and not between two machines or from the Web build. The online raid and the slips before an online fight are tested with the host alone; two games in a raid have not been run.
 - Nobody has play-tested the game or listened to the audio; all gameplay numbers are first estimates.
@@ -162,10 +163,11 @@ Details, numbers and known gaps are in `plan.md`.
 | 2026-12-30 | 死神披风 | 死神披上了一件从肩膀垂到膝盖的破披风,会跟着动作飘动:跑起来拖在身后,冲刺时向后扬起,转身时甩开,停下后慢慢垂回去,不会翻过肩膀,也不会穿过身体。披风挂在一组关节上,由弹簧模拟摆动,固定的地方有一道镶钉的边。死神的备用武器藏在披风下面不显示,镰刀背在披风里面。顺手修了死神腰间和肩下的布条横着朝后伸、没有垂下来的问题。 | `cb13ccb`,PR #28 |
 | 2026-12-30 | 所有地图五对五 | Neon City、Dune Sea 和 Frost Rift 也和 Ore Basin 的资源抢夺一样每队 5 个座位:每张地图的队伍页都显示 10 个座位,这三张地图各备好 4 个友军和 5 个敌方电脑。都市和沙漠里一队排成一横排,间隔 5 米;冰峡谷里 5 台都站在自己的基地上。联网房间换地图时每个人留在原来的座位上。之前存下的 3 对 3 队伍安排保留原来的电脑,新座位是空的。这次改动之前的联网版本不能加入新版本的房间。 | `de1d471` |
 | 2026-12-30 | 测试提速 | 全部测试从 8 分钟缩短到 2 分钟:每一帧固定为 1/60 秒游戏时间;除了主菜单、机库和联网界面,PlayMode 测试不开图形运行;不需要场景的规则改成 EditMode 测试;每组测试标上所属部分,几个快的另标 Smoke。`Tools/run-tests.sh` 可以只跑规则、冒烟、某一部分或者全部。自动锁定的长按计时改用游戏时钟。 | `9c69e26` |
+| 2026-12-31 | 三格武器栏 | 武器栏从 5 格改成 3 格:数字键 1 到 3,装备页三行,HUD 上三个更宽的格子。大厅的默认搭配是角色的专属武器、长剑和狙击枪。不经过大厅时,近战型带步枪、长剑、短剑;射击型带步枪、长剑、狙击枪;支援型带步枪、短剑、干扰枪。5 格时代的存档保留前 3 把武器和其他所有选择;改过的按键去掉武器 4 和 5,其他照旧。这次改动之前的联网版本不能加入新版本的房间。 | 尚未提交 |
 
 ### 验证
 
-- 252 个测试全部通过(15 个 EditMode,237 个 PlayMode),用 `Tools/run-tests.sh` 跑的。
+- 254 个测试全部通过(15 个 EditMode,239 个 PlayMode),用 `Tools/run-tests.sh` 跑的。
 - 在一台电脑上开两个 macOS 包,由脚本操作打了一场联网对战,一次走 Unity Relay,一次直连:座位、位置、命中、击毁、重生、比分和回到房间,两边都一致。
 - 还没有人亲手联网玩过,也没有在两台电脑之间或者用网页版测过。联网资源抢夺和联网前的算卦只测过房主一个人的情况,还没有两个游戏一起打过资源抢夺。
 - 没有人实际试玩过,也没有人听过音效;所有玩法数值都是初始估计。

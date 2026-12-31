@@ -105,8 +105,8 @@ namespace Mech
         public static void Fit(MechLoadoutChoice choice)
         {
             if (choice == null) return;
-            if (choice.weapons == null || choice.weapons.Length != MechWeapons.SlotCount)
-                choice.weapons = new MechLoadoutChoice().weapons;
+            if (choice.weapons == null) choice.weapons = new MechLoadoutChoice().weapons;
+            choice.FitSlots();
             string signature = SignatureOf(choice.body);
             if (signature == null) return;
 

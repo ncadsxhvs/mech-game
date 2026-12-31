@@ -210,7 +210,14 @@ namespace Mech.EditorTools
 
             // Everything on the loadout page sits this much higher than it did when the characters were on it.
             const float Up = 208f;
-            Panel("ChoicesBacking", hangar, topLeft, new Vector2(400f, -479f), new Vector2(720f, 658f), backing);
+            // The backing runs from the top of the choices down past the special items, which follow the last
+            // weapon slot.
+            int slots = MechWeapons.SlotCount;
+            float lastRow = -536f + Up - (slots - 1) * 56f;
+            const float BackingTop = -150f;
+            float backingBottom = lastRow - 256f;
+            Panel("ChoicesBacking", hangar, topLeft, new Vector2(400f, (BackingTop + backingBottom) * 0.5f),
+                new Vector2(720f, BackingTop - backingBottom), backing);
 
             void Section(string name, string text, float y)
             {
@@ -235,7 +242,6 @@ namespace Mech.EditorTools
 
             // Weapons: one row per slot, with its number key, arrows to change the weapon and a name plate.
             Section("WeaponsLabel", "WEAPONS  -  CLICK A NAME TO HOLD IT", -490f + Up);
-            int slots = MechWeapons.SlotCount;
             lobby.slotPrevious = new Button[slots];
             lobby.slotNext = new Button[slots];
             lobby.slotPlates = new Button[slots];
@@ -266,21 +272,21 @@ namespace Mech.EditorTools
             }
 
             // Special move: the character's own, named here. Clicking it shows what it does.
-            Section("SpecialLabel", "SPECIAL MOVE  -  COMES WITH THE CHARACTER", -814f + Up);
-            lobby.specialButton = Choice("Special", hangar, topLeft, new Vector2(404f, -862f + Up), new Vector2(648f, 52f),
+            Section("SpecialLabel", "SPECIAL MOVE  -  COMES WITH THE CHARACTER", lastRow - 54f);
+            lobby.specialButton = Choice("Special", hangar, topLeft, new Vector2(404f, lastRow - 102f), new Vector2(648f, 52f),
                 SpecialMoves.Label(SpecialMoves.Of(lobby.body.startingBody, MechType.Shooter)), 21f,
                 new Color(1f, 0.8f, 0.25f), lobby.idleColor);
             lobby.specialName = lobby.specialButton.GetComponentInChildren<TMP_Text>();
 
             // Special item: only one kind is carried, so picking one puts the other back.
-            Section("ItemLabel", "SPECIAL ITEM  -  CARRY ONE", -918f + Up);
+            Section("ItemLabel", "SPECIAL ITEM  -  CARRY ONE", lastRow - 158f);
             ItemSlot[] items = lobby.items.arsenal;
             lobby.itemButtons = new Button[items.Length];
             float itemWidth = (648f - (items.Length - 1) * 12f) / items.Length;
             for (int i = 0; i < items.Length; i++)
             {
                 lobby.itemButtons[i] = Choice($"Item_{items[i].name}", hangar, topLeft,
-                    new Vector2(80f + itemWidth * 0.5f + i * (itemWidth + 12f), -966f + Up), new Vector2(itemWidth, 52f),
+                    new Vector2(80f + itemWidth * 0.5f + i * (itemWidth + 12f), lastRow - 206f), new Vector2(itemWidth, 52f),
                     items[i].name.ToUpperInvariant(), 19f, items[i].color, lobby.idleColor);
             }
 
