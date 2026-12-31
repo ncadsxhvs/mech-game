@@ -1343,6 +1343,11 @@ namespace Mech.EditorTools
                 torso = MechRigBuilder.Torso(mech.transform, bodyHolders[i], rig),
             }).ToArray();
             worn.startingBody = MechRigBuilder.Bodies[0].id;
+            // Reaper's cape swings as the mech moves, and its spare weapons are kept under it.
+            MechCape cape = MechRigBuilder.Cape(mech, rig, bodyHolders);
+            if (cape != null)
+                foreach (MechBodyEntry entry in worn.bodies)
+                    entry.caped = entry.root == cape.body;
             // The special move comes with the character.
             special.body = worn;
             special.RefreshMove();
