@@ -137,6 +137,8 @@ namespace Mech
         [Tooltip("Box round this body's torso in the mech's space, standing at rest: where the weapons it is not " +
                  "holding hang on its back. Measured from the meshes when the mech is built.")]
         public Bounds torso;
+        [Tooltip("Wears a cape that swings: the weapons it is not holding are kept out of sight under it.")]
+        public bool caped;
     }
 
     /// <summary>

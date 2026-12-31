@@ -74,6 +74,12 @@ namespace Mech.Tests
                 }
 
                 Assert.IsFalse(slot.carried.activeInHierarchy, $"The {slot.id} should not be in the hand");
+                if (_body.Worn.caped)
+                {
+                    // Under a cape that swings, the spare weapons are kept out of sight instead.
+                    Assert.IsFalse(_weapons.Rack.IsOnBack(slot), $"The {slot.id} should be under the cape, not on the back");
+                    continue;
+                }
                 Assert.IsTrue(_weapons.Rack.IsOnBack(slot), $"The {slot.id} should hang on the back");
                 Vector3 at = _player.transform.InverseTransformPoint(_weapons.Rack.CopyOf(slot).position);
                 Assert.That(at.z, Is.LessThan(torso.min.z), $"The {slot.id} should be behind the back");

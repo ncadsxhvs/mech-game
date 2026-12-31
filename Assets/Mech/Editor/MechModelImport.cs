@@ -35,9 +35,9 @@ namespace Mech.EditorTools
             importer.importTangents = ModelImporterTangents.CalculateMikk;
             importer.meshCompression = ModelImporterMeshCompression.Off;
             importer.isReadable = false;
-            // Each vertex follows exactly one joint.
+            // Armour follows exactly one joint; only Reaper's cape is shared out, between up to four.
             importer.skinWeights = ModelImporterSkinWeights.Custom;
-            importer.maxBonesPerVertex = 1;
+            importer.maxBonesPerVertex = 4;
         }
     }
 }
