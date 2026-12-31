@@ -30,10 +30,9 @@ namespace Mech.EditorTools
         static readonly Vector2 BottomCentre = new Vector2(0.5f, 0f);
         static readonly Vector2 BottomRight = new Vector2(1f, 0f);
 
-        static readonly Color Idle = new Color(1f, 1f, 1f, 0.1f);
-        static readonly Color Muted = new Color(1f, 1f, 1f, 0.6f);
-        static readonly Color Gold = new Color(1f, 0.8f, 0.25f);
-        static readonly Color Plate = new Color(0.02f, 0.025f, 0.045f, 0.82f);
+        static readonly Color Muted = MechTheme.Muted;
+        static readonly Color Gold = MechTheme.Gold;
+        static readonly Color Plate = MechTheme.Panel;
         static readonly Color Dark = new Color(0.03f, 0.035f, 0.055f);
 
         /// <summary>What the screen needs of the bay.</summary>
@@ -310,25 +309,25 @@ namespace Mech.EditorTools
             // ---- Top: the game's name, the store and its kin, the credits, settings and quit.
             RectTransform top = Band("TopBar", all, true, 72f, Plate);
             TMP_Text title = Caption("Title", all, TopLeft, new Vector2(230f, -36f), new Vector2(380f, 44f),
-                PlayerSettings_ProductName().ToUpperInvariant(), 34f, TextAlignmentOptions.Left, Color.white);
-            title.fontStyle = FontStyles.Bold;
+                PlayerSettings_ProductName().ToUpperInvariant(), 34f, TextAlignmentOptions.Left, MechTheme.Ink);
+            Titled(title);
 
             string[] store = { "SEASON PASS", "STORE", "SUPPLY" };
             var closed = new Button[store.Length + 1];
             for (int i = 0; i < store.Length; i++)
                 closed[i] = Choice($"Tab_{store[i].Replace(" ", string.Empty)}", top, TopCentre,
-                    new Vector2((i - 1) * 212f, -36f), new Vector2(200f, 48f), store[i], 22f, Color.clear, Idle);
+                    new Vector2((i - 1) * 212f, -36f), new Vector2(200f, 48f), store[i], 22f, Color.clear);
 
-            Image purse = Panel("Credits", top, TopRight, new Vector2(-470f, -36f), new Vector2(220f, 48f), Idle);
+            Image purse = Panel("Credits", top, TopRight, new Vector2(-470f, -36f), new Vector2(220f, 48f), MechTheme.Pane);
             Caption("Name", purse.transform, Centre, new Vector2(-58f, 0f), new Vector2(90f, 30f), "CREDITS", 16f,
                 TextAlignmentOptions.Left, Muted);
             menu.credits = Caption("Amount", purse.transform, Centre, new Vector2(42f, 0f), new Vector2(110f, 34f), "0", 26f,
                 TextAlignmentOptions.Right, Gold);
             menu.credits.fontStyle = FontStyles.Bold;
             menu.settingsButton = Choice("Settings", top, TopRight, new Vector2(-250f, -36f), new Vector2(190f, 48f),
-                "SETTINGS", 20f, Color.clear, Idle);
+                "SETTINGS", 20f, Color.clear);
             menu.quitButton = Choice("Quit", top, TopRight, new Vector2(-88f, -36f), new Vector2(120f, 48f),
-                "QUIT", 20f, Color.clear, Idle);
+                "QUIT", 20f, Color.clear);
 
             menu.notice = Caption("Notice", all, TopCentre, new Vector2(0f, -118f), new Vector2(420f, 44f), "Not open yet", 24f,
                 TextAlignmentOptions.Center, Gold);
@@ -340,11 +339,11 @@ namespace Mech.EditorTools
                 TextAlignmentOptions.Left, Muted);
             menu.mechName = Caption("Name", card.transform, TopLeft, new Vector2(140f, -64f), new Vector2(248f, 46f), "VANGUARD", 36f,
                 TextAlignmentOptions.Left, Color.white);
-            menu.mechName.fontStyle = FontStyles.Bold;
+            Titled(menu.mechName);
             menu.mechType = Caption("Type", card.transform, TopLeft, new Vector2(330f, -64f), new Vector2(140f, 34f), "SHOOTER", 22f,
                 TextAlignmentOptions.Right, Color.white);
             menu.mechType.fontStyle = FontStyles.Bold;
-            Panel("Rule", card.transform, TopLeft, new Vector2(210f, -100f), new Vector2(380f, 2f), new Color(1f, 1f, 1f, 0.12f));
+            Panel("Rule", card.transform, TopLeft, new Vector2(210f, -100f), new Vector2(380f, 2f), MechTheme.Rule);
             Caption("WeaponCaption", card.transform, TopLeft, new Vector2(80f, -124f), new Vector2(120f, 22f), "WEAPON", 15f,
                 TextAlignmentOptions.Left, Muted);
             menu.mechWeapon = Caption("Weapon", card.transform, TopLeft, new Vector2(270f, -124f), new Vector2(260f, 30f), "BEAM RIFLE",
@@ -375,20 +374,19 @@ namespace Mech.EditorTools
                 "New missions in 0 h 0 min", 16f, TextAlignmentOptions.Left, Muted);
 
             menu.playButton = Choice("Play", all, BottomLeft, new Vector2(250f, 168f), new Vector2(420f, 100f), "START GAME", 46f,
-                Color.clear, new Color(0.92f, 0.42f, 0.14f));
+                Color.clear, true);
             Caption("PlayHint", all, BottomLeft, new Vector2(250f, 100f), new Vector2(420f, 24f), "or press Enter", 16f,
                 TextAlignmentOptions.Center, Muted);
 
             // ---- Bottom: the hangar's own pages.
             RectTransform bottom = Band("BottomBar", all, false, 72f, Plate);
-            Image here = Panel("Tab_Hangar", bottom, BottomCentre, new Vector2(-212f, 36f), new Vector2(200f, 48f),
-                new Color(1f, 1f, 1f, 0.92f));
-            Caption("Label", here.transform, Centre, new Vector2(0f, 2f), new Vector2(188f, 40f), "HANGAR", 22f,
-                TextAlignmentOptions.Center, Color.black).fontStyle = FontStyles.Bold;
+            // The page the pilot is on, filled in.
+            Choice("Tab_Hangar", bottom, BottomCentre, new Vector2(-212f, 36f), new Vector2(200f, 48f), "HANGAR", 22f,
+                Color.clear).GetComponent<MechButton>().On = true;
             menu.modifyButton = Choice("Tab_Modify", bottom, BottomCentre, new Vector2(0f, 36f), new Vector2(200f, 48f),
-                "MODIFY", 22f, Color.clear, Idle);
+                "MODIFY", 22f, Color.clear);
             closed[store.Length] = Choice("Tab_Exchange", bottom, BottomCentre, new Vector2(212f, 36f), new Vector2(200f, 48f),
-                "EXCHANGE", 22f, Color.clear, Idle);
+                "EXCHANGE", 22f, Color.clear);
             menu.closedButtons = closed;
 
             menu.version = Caption("Version", bottom, BottomLeft, new Vector2(220f, 36f), new Vector2(360f, 24f), "v0", 16f,

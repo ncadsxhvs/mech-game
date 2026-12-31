@@ -163,12 +163,12 @@ namespace Mech.EditorTools
             var topRight = new Vector2(1f, 1f);
             var centre = new Vector2(0.5f, 0.5f);
             var bottomRight = new Vector2(1f, 0f);
-            var backing = new Color(0.02f, 0.025f, 0.045f, 0.82f);
-            var muted = new Color(1f, 1f, 1f, 0.6f);
+            Color backing = MechTheme.Panel;
+            Color muted = MechTheme.Muted;
 
             lobby.title = Label("Title", root, topLeft, new Vector2(340f, -66f), new Vector2(560f, 70f),
                 "HANGAR", 56f, TextAlignmentOptions.Left);
-            lobby.title.fontStyle = FontStyles.Bold;
+            Titled(lobby.title);
             lobby.subtitle = Label("Subtitle", root, topLeft, new Vector2(400f, -112f), new Vector2(680f, 30f),
                 "Build your mech, then pick the teams.", 20f, TextAlignmentOptions.Left);
             lobby.subtitle.color = muted;
@@ -177,7 +177,7 @@ namespace Mech.EditorTools
             Button ToCharacters(Transform page)
             {
                 Button button = Choice("ToCharacters", page, topRight, new Vector2(-156f, -66f), new Vector2(232f, 52f),
-                    "<  CHARACTERS", 22f, Color.clear, lobby.idleColor);
+                    "<  CHARACTERS", 22f, Color.clear);
                 Label("ToCharactersHint", page, topRight, new Vector2(-356f, -66f), new Vector2(140f, 26f),
                     "or press Esc", 18f, TextAlignmentOptions.Right).color = muted;
                 return button;
@@ -230,7 +230,7 @@ namespace Mech.EditorTools
             {
                 lobby.skinButtons[i] = Choice($"Skin_{skins[i].name}", hangar, topLeft,
                     new Vector2(80f + skinWidth * 0.5f + i * (skinWidth + SkinGap), -434f + Up), new Vector2(skinWidth, 52f),
-                    skins[i].name.ToUpperInvariant(), 17f, skins[i].swatch, lobby.idleColor);
+                    skins[i].name.ToUpperInvariant(), 17f, skins[i].swatch);
             }
 
             // Weapons: one row per slot, with its number key, arrows to change the weapon and a name plate.
@@ -248,11 +248,11 @@ namespace Mech.EditorTools
                 Label($"Slot{i + 1}_Key", hangar, topLeft, new Vector2(104f, y), new Vector2(48f, 48f),
                     (i + 1).ToString(), 26f, TextAlignmentOptions.Center).color = muted;
                 lobby.slotPrevious[i] = Choice($"Slot{i + 1}_Previous", hangar, topLeft, new Vector2(168f, y),
-                    new Vector2(56f, 48f), "<", 28f, Color.clear, lobby.idleColor);
+                    new Vector2(56f, 48f), "<", 28f, Color.clear);
                 lobby.slotPlates[i] = Choice($"Slot{i + 1}_Plate", hangar, topLeft, new Vector2(428f, y),
-                    new Vector2(440f, 48f), "EMPTY", 24f, Color.white, lobby.idleColor);
+                    new Vector2(440f, 48f), "EMPTY", 24f, Color.white);
                 lobby.slotNext[i] = Choice($"Slot{i + 1}_Next", hangar, topLeft, new Vector2(692f, y),
-                    new Vector2(56f, 48f), ">", 28f, Color.clear, lobby.idleColor);
+                    new Vector2(56f, 48f), ">", 28f, Color.clear);
                 lobby.slotNames[i] = lobby.slotPlates[i].GetComponentInChildren<TMP_Text>();
                 lobby.slotColours[i] = lobby.slotPlates[i].transform.Find("Colour").GetComponent<Image>();
                 // The picture of the weapon, at the left end of its plate.
@@ -269,7 +269,7 @@ namespace Mech.EditorTools
             Section("SpecialLabel", "SPECIAL MOVE  -  COMES WITH THE CHARACTER", -814f + Up);
             lobby.specialButton = Choice("Special", hangar, topLeft, new Vector2(404f, -862f + Up), new Vector2(648f, 52f),
                 SpecialMoves.Label(SpecialMoves.Of(lobby.body.startingBody, MechType.Shooter)), 21f,
-                new Color(1f, 0.8f, 0.25f), lobby.idleColor);
+                MechTheme.Gold);
             lobby.specialName = lobby.specialButton.GetComponentInChildren<TMP_Text>();
 
             // Special item: only one kind is carried, so picking one puts the other back.
@@ -281,7 +281,7 @@ namespace Mech.EditorTools
             {
                 lobby.itemButtons[i] = Choice($"Item_{items[i].name}", hangar, topLeft,
                     new Vector2(80f + itemWidth * 0.5f + i * (itemWidth + 12f), -966f + Up), new Vector2(itemWidth, 52f),
-                    items[i].name.ToUpperInvariant(), 19f, items[i].color, lobby.idleColor);
+                    items[i].name.ToUpperInvariant(), 19f, items[i].color);
             }
 
             // Details of whatever was picked last, on the loadout and teams pages.
@@ -290,7 +290,7 @@ namespace Mech.EditorTools
             Panel("DetailsBacking", details, topRight, new Vector2(-260f, -330f), new Vector2(440f, 420f), backing);
             lobby.detailTitle = Label("DetailsTitle", details, topRight, new Vector2(-260f, -156f), new Vector2(400f, 40f),
                 string.Empty, 28f, TextAlignmentOptions.Left);
-            lobby.detailTitle.fontStyle = FontStyles.Bold;
+            Titled(lobby.detailTitle);
             lobby.detailTitle.enableAutoSizing = true;
             lobby.detailTitle.fontSizeMin = 18f;
             lobby.detailTitle.fontSizeMax = 28f;
@@ -375,12 +375,11 @@ namespace Mech.EditorTools
             lobby.triangleCaption.fontSizeMax = 15f;
 
             // The way forward sits in the same place on both pages: on to the teams, then into the battle.
-            var gold = new Color(1f, 0.8f, 0.25f);
+            Color gold = MechTheme.Gold;
             Button Forward(string name, Transform page, string text)
             {
                 Button button = Choice(name, page, bottomRight, new Vector2(-260f, 120f), new Vector2(440f, 96f),
-                    text, 44f, Color.clear, gold);
-                button.GetComponentInChildren<TMP_Text>().color = Color.black;
+                    text, 44f, Color.clear, true);
                 Label(name + "Hint", page, bottomRight, new Vector2(-260f, 52f), new Vector2(440f, 26f),
                     "or press Enter", 18f, TextAlignmentOptions.Center).color = muted;
                 return button;
@@ -404,7 +403,7 @@ namespace Mech.EditorTools
             }
 
             Button Seat(string name, float y, Color strip) => Choice(name, teams, topLeft, new Vector2(404f, y),
-                new Vector2(648f, 56f), "EMPTY  -  CLICK TO ADD A BOT", 22f, strip, lobby.idleColor);
+                new Vector2(648f, 56f), "EMPTY  -  CLICK TO ADD A BOT", 22f, strip);
 
             // Five seats a side, on every map. The lobby lays them out; the pilot sits in the first blue one when
             // alone, and it cannot be clicked.
@@ -430,7 +429,7 @@ namespace Mech.EditorTools
             {
                 lobby.mapButtons[i] = Choice($"Map_{MechMaps.All[i].name}", teams, topLeft,
                     new Vector2(80f + mapWidth * 0.5f + i * (mapWidth + 12f), -722f), new Vector2(mapWidth, 52f),
-                    MechMaps.All[i].name.ToUpperInvariant(), 22f, Color.clear, lobby.idleColor);
+                    MechMaps.All[i].name.ToUpperInvariant(), 22f, Color.clear);
             }
 
             // The picked map from above, in a frame on the right, where the hangar page has its triangle.
@@ -451,7 +450,7 @@ namespace Mech.EditorTools
                 MechMatchLength length = MechMatchLengths.All[i];
                 lobby.lengthButtons[i] = Choice($"Length_{length.name}", teams, topLeft,
                     new Vector2(80f + lengthWidth * 0.5f + i * (lengthWidth + 12f), -826f), new Vector2(lengthWidth, 52f),
-                    $"{length.name.ToUpperInvariant()}  -  {length.scoreLimit}", 22f, Color.clear, lobby.idleColor);
+                    $"{length.name.ToUpperInvariant()}  -  {length.scoreLimit}", 22f, Color.clear);
             }
 
             // A raid runs on its own clock: this line stands where the lengths are.
@@ -463,7 +462,7 @@ namespace Mech.EditorTools
 
             // Back sits top right as on the loadout page, one step back.
             lobby.backButton = Choice("Back", teams, topRight, new Vector2(-156f, -66f), new Vector2(232f, 52f),
-                "<  CHARACTERS", 22f, Color.clear, lobby.idleColor);
+                "<  CHARACTERS", 22f, Color.clear);
             Label("BackHint", teams, topRight, new Vector2(-356f, -66f), new Vector2(140f, 26f),
                 "or press Esc", 18f, TextAlignmentOptions.Right).color = muted;
 
@@ -522,14 +521,12 @@ namespace Mech.EditorTools
             online.outside = outside.gameObject;
             Heading(outside, "Heading", "PLAY WITH FRIENDS");
             online.nameField = Field("Name", outside, topLeft, Next(180f), new Vector2(180f, 52f), "Your name",
-                MechNet.MaxNameLength, lobby.idleColor);
+                MechNet.MaxNameLength);
             online.createButton = Choice("Create", outside, topLeft, Next(170f), new Vector2(170f, 52f), "MAKE ROOM",
-                20f, Color.clear, gold);
-            online.createButton.GetComponentInChildren<TMP_Text>().color = Color.black;
-            online.codeField = Field("Code", outside, topLeft, Next(150f), new Vector2(150f, 52f), "Room code", 12,
-                lobby.idleColor);
+                20f, Color.clear);
+            online.codeField = Field("Code", outside, topLeft, Next(150f), new Vector2(150f, 52f), "Room code", 12);
             online.joinButton = Choice("Join", outside, topLeft, Next(84f), new Vector2(84f, 52f), "JOIN", 20f,
-                Color.clear, lobby.idleColor);
+                Color.clear);
 
             // ---- In a room ----
             var inside = Fill("Inside", bar.transform);
@@ -541,9 +538,9 @@ namespace Mech.EditorTools
             online.code.characterSpacing = 10f;
             online.code.textWrappingMode = TextWrappingModes.NoWrap;
             online.switchButton = Choice("SwitchSide", inside, topLeft, new Vector2(Left + Width - 170f - 12f - 85f, -90f),
-                new Vector2(170f, 52f), "SWITCH SIDE", 20f, Color.clear, lobby.idleColor);
+                new Vector2(170f, 52f), "SWITCH SIDE", 20f, Color.clear);
             online.leaveButton = Choice("Leave", inside, topLeft, new Vector2(Left + Width - 85f, -90f),
-                new Vector2(170f, 52f), "LEAVE ROOM", 20f, Color.clear, lobby.idleColor);
+                new Vector2(170f, 52f), "LEAVE ROOM", 20f, Color.clear);
 
             // ---- Both ----
             online.status = Label("Status", bar.transform, topLeft, new Vector2(Left + Width * 0.5f, -134f),
@@ -604,7 +601,7 @@ namespace Mech.EditorTools
             shade.raycastTarget = true; // nothing behind it can be clicked
 
             Image box = Panel("Box", question, centre, new Vector2(0f, 10f), new Vector2(820f, 400f),
-                new Color(0.05f, 0.06f, 0.09f, 0.94f));
+                MechTheme.Sheet);
             Panel("Edge", box.transform, new Vector2(0.5f, 1f), new Vector2(0f, -3f), new Vector2(820f, 6f), gold);
             // An upper and a lower slip either side, as at a temple.
             Panel("UpperSlip", question, centre, new Vector2(-560f, 10f), new Vector2(150f, 400f), Color.white).sprite = upper;
@@ -612,7 +609,7 @@ namespace Mech.EditorTools
 
             TMP_Text title = Label("Title", box.transform, new Vector2(0.5f, 1f), new Vector2(0f, -66f),
                 new Vector2(760f, 50f), "DRAW A FORTUNE BEFORE THE BATTLE?", 36f, TextAlignmentOptions.Center);
-            title.fontStyle = FontStyles.Bold;
+            Titled(title);
             title.textWrappingMode = TextWrappingModes.NoWrap;
             TMP_Text upperLine = Label("UpperLine", box.transform, new Vector2(0.5f, 1f), new Vector2(0f, -132f),
                 new Vector2(760f, 34f), "Upper slip: base stats +10% for the battle", 24f, TextAlignmentOptions.Center);
@@ -625,12 +622,11 @@ namespace Mech.EditorTools
             odds.color = muted;
 
             teller.drawButton = Choice("Draw", box.transform, new Vector2(0.5f, 0f), new Vector2(-180f, 104f),
-                new Vector2(320f, 80f), "DRAW A SLIP", 30f, Color.clear, gold);
-            teller.drawButton.GetComponentInChildren<TMP_Text>().color = Color.black;
+                new Vector2(320f, 80f), "DRAW A SLIP", 30f, Color.clear, true);
             teller.withoutButton = Choice("Without", box.transform, new Vector2(0.5f, 0f), new Vector2(180f, 104f),
-                new Vector2(320f, 80f), "LAUNCH WITHOUT", 26f, Color.clear, new Color(1f, 1f, 1f, 0.16f));
+                new Vector2(320f, 80f), "LAUNCH WITHOUT", 26f, Color.clear);
             teller.cancelButton = Choice("Cancel", box.transform, new Vector2(0f, 0f), new Vector2(84f, 34f),
-                new Vector2(120f, 40f), "BACK", 18f, Color.clear, Color.clear);
+                new Vector2(120f, 40f), "BACK", 18f, Color.clear);
             teller.cancelButton.GetComponentInChildren<TMP_Text>().color = muted;
             TMP_Text keys = Label("Keys", box.transform, new Vector2(0.5f, 0f), new Vector2(0f, 34f),
                 new Vector2(460f, 26f), "Enter draws  -  Esc goes back", 18f, TextAlignmentOptions.Center);
@@ -670,19 +666,18 @@ namespace Mech.EditorTools
             teller.result = resultRect.gameObject.AddComponent<CanvasGroup>();
             teller.resultTitle = Label("Title", resultRect, new Vector2(0.5f, 1f), new Vector2(0f, -60f),
                 new Vector2(620f, 80f), string.Empty, 64f, TextAlignmentOptions.Left);
-            teller.resultTitle.fontStyle = FontStyles.Bold;
+            Titled(teller.resultTitle);
             teller.resultEffect = Label("Effect", resultRect, new Vector2(0.5f, 1f), new Vector2(0f, -136f),
                 new Vector2(620f, 56f), string.Empty, 42f, TextAlignmentOptions.Left);
             teller.resultEffect.fontStyle = FontStyles.Bold;
             teller.resultDetail = Label("Detail", resultRect, new Vector2(0.5f, 1f), new Vector2(0f, -214f),
                 new Vector2(620f, 80f), string.Empty, 24f, TextAlignmentOptions.TopLeft);
-            teller.resultDetail.color = new Color(1f, 1f, 1f, 0.85f);
+            teller.resultDetail.color = MechTheme.Ink;
             // The texts are set when the slip is drawn, in the pilot's language.
             foreach (TMP_Text text in new[] { teller.resultTitle, teller.resultEffect, teller.resultDetail })
                 UnityEngine.Object.DestroyImmediate(text.GetComponent<MechLabel>());
             teller.launchButton = Choice("Launch", resultRect, new Vector2(0f, 0f), new Vector2(220f, 150f),
-                new Vector2(440f, 96f), "LAUNCH", 44f, Color.clear, gold);
-            teller.launchButton.GetComponentInChildren<TMP_Text>().color = Color.black;
+                new Vector2(440f, 96f), "LAUNCH", 44f, Color.clear, true);
             Label("LaunchHint", resultRect, new Vector2(0f, 0f), new Vector2(220f, 82f), new Vector2(440f, 26f),
                 "or press Enter", 18f, TextAlignmentOptions.Center).color = muted;
 
@@ -718,25 +713,28 @@ namespace Mech.EditorTools
 
         /// <summary>A box to type in, one line, with a grey hint while it is empty.</summary>
         static TMP_InputField Field(string name, Transform parent, Vector2 anchor, Vector2 position, Vector2 size,
-            string hint, int limit, Color boxColor)
+            string hint, int limit)
         {
-            Image box = Panel(name, parent, anchor, position, size, boxColor);
+            // Framed like a button that is not picked, so it reads as something to fill in.
+            Image box = Outline(Panel(name, parent, anchor, position, size, MechTheme.Ink));
             box.raycastTarget = true;
             var centre = new Vector2(0.5f, 0.5f);
+            float edge = MechTheme.Frame * 2f;
+            Panel("Pane", box.transform, centre, Vector2.zero, size - new Vector2(edge, edge), MechTheme.Pane);
             Vector2 inner = size - new Vector2(32f, 8f);
             RectTransform area = Rect("TextArea", box.transform, centre, Vector2.zero, inner);
             area.gameObject.AddComponent<RectMask2D>();
 
             TMP_Text placeholder = Label("Placeholder", area, centre, Vector2.zero, inner, hint, 22f,
                 TextAlignmentOptions.Left);
-            placeholder.color = new Color(1f, 1f, 1f, 0.35f);
+            placeholder.color = MechTheme.Muted;
             placeholder.textWrappingMode = TextWrappingModes.NoWrap;
 
             var text = Rect("Text", area, centre, Vector2.zero, inner).gameObject.AddComponent<TextMeshProUGUI>();
             text.fontSize = 24f;
             text.fontStyle = FontStyles.Bold;
             text.alignment = TextAlignmentOptions.Left;
-            text.color = Color.white;
+            text.color = MechTheme.Ink;
             text.textWrappingMode = TextWrappingModes.NoWrap;
             text.raycastTarget = false;
 
@@ -747,21 +745,14 @@ namespace Mech.EditorTools
             field.characterLimit = limit;
             field.lineType = TMP_InputField.LineType.SingleLine;
             field.targetGraphic = box;
-            field.caretColor = Color.white;
+            field.caretColor = MechTheme.Gold;
             field.customCaretColor = true;
-            field.selectionColor = new Color(0.45f, 0.75f, 1f, 0.5f);
+            field.selectionColor = new Color(MechTheme.Gold.r, MechTheme.Gold.g, MechTheme.Gold.b, 0.4f);
             field.navigation = new Navigation { mode = Navigation.Mode.None };
-            ColorBlock colors = field.colors;
-            colors.highlightedColor = new Color(0.82f, 0.9f, 1f);
-            colors.selectedColor = new Color(0.9f, 0.95f, 1f);
-            field.colors = colors;
+            field.transition = Selectable.Transition.None;
             return field;
         }
 
-        /// <summary>
-        /// A button: a box that takes clicks, a bold label, and a strip along its bottom edge in a colour that
-        /// says what the choice is. A clear strip colour leaves the strip out of sight.
-        /// </summary>
         // ---- The character page ----
 
         const string BackdropFolder = "Assets/Mech/Textures/Showcase";
@@ -998,59 +989,97 @@ namespace Mech.EditorTools
             }
         }
 
-        /// <summary>A button of the character page: a 2 px frame around a pane, its label in bold 15 px.</summary>
-        static MechShowcaseButton SheetButton(string name, Transform parent, Vector2 anchor, Vector2 position, Vector2 size)
+        /// <summary>A button of the character page, in the page's colours: its label in bold 15 px.</summary>
+        static MechButton SheetButton(string name, Transform parent, Vector2 anchor, Vector2 position, Vector2 size)
         {
-            Image frame = Panel(name, parent, anchor, position, size, Color.white);
+            Button button = Choice(name, parent, anchor, position, size, string.Empty, 15f, Color.clear);
+            TMP_Text label = button.GetComponent<MechButton>().label;
+            label.fontSizeMin = 11f;
+            return button.GetComponent<MechButton>();
+        }
+
+        const string FramePath = "Assets/Mech/Textures/UI_Frame.png";
+        static Sprite s_Frame;
+
+        /// <summary>
+        /// A hollow square with a 2 px edge, sliced so it stretches to any size and keeps its edge: the frame of a
+        /// button, drawn round its see-through pane rather than under it. Made once, kept in the project.
+        /// </summary>
+        internal static Sprite FrameSprite()
+        {
+            if (s_Frame != null) return s_Frame;
+            const int Size = 8;
+            const int Edge = (int)MechTheme.Frame;
+            var texture = new Texture2D(Size, Size, TextureFormat.RGBA32, false);
+            for (int y = 0; y < Size; y++)
+            for (int x = 0; x < Size; x++)
+            {
+                bool edge = x < Edge || y < Edge || x >= Size - Edge || y >= Size - Edge;
+                texture.SetPixel(x, y, edge ? Color.white : Color.clear);
+            }
+            System.IO.File.WriteAllBytes(FramePath, texture.EncodeToPNG());
+            Object.DestroyImmediate(texture);
+            AssetDatabase.ImportAsset(FramePath, ImportAssetOptions.ForceSynchronousImport);
+            var importer = (TextureImporter)AssetImporter.GetAtPath(FramePath);
+            importer.textureType = TextureImporterType.Sprite;
+            importer.spriteImportMode = SpriteImportMode.Single;
+            importer.spritePixelsPerUnit = 100f;
+            importer.spriteBorder = new Vector4(Edge, Edge, Edge, Edge);
+            importer.filterMode = FilterMode.Point;
+            importer.mipmapEnabled = false;
+            importer.alphaIsTransparency = true;
+            importer.textureCompression = TextureImporterCompression.Uncompressed;
+            importer.SaveAndReimport();
+            s_Frame = AssetDatabase.LoadAssetAtPath<Sprite>(FramePath);
+            return s_Frame;
+        }
+
+        /// <summary>A frame round its parent's edge: the outline of a button or a text field.</summary>
+        static Image Outline(Image box)
+        {
+            box.sprite = FrameSprite();
+            box.type = Image.Type.Sliced;
+            box.fillCenter = false;
+            return box;
+        }
+
+        /// <summary>
+        /// A button in the game's one look (see <see cref="MechButton"/>): a frame around a dark pane, its label in
+        /// bold. A strip of colour along the bottom tells a weapon, skin or seat apart; main makes it the gold way
+        /// forward.
+        /// </summary>
+        internal static Button Choice(string name, Transform parent, Vector2 anchor, Vector2 position, Vector2 size,
+            string text, float fontSize, Color strip, bool main = false)
+        {
+            Image frame = Outline(Panel(name, parent, anchor, position, size, MechTheme.Ink));
             frame.raycastTarget = true;
             var button = frame.gameObject.AddComponent<Button>();
             button.targetGraphic = frame;
+            // The button paints itself; Unity's tint would fight it.
             button.transition = Selectable.Transition.None;
-            button.navigation = new Navigation { mode = Navigation.Mode.None };
-            Image pane = Panel("Pane", frame.transform, new Vector2(0.5f, 0.5f), Vector2.zero, size - new Vector2(4f, 4f),
-                Color.black);
-            TMP_Text label = Label("Label", frame.transform, new Vector2(0.5f, 0.5f), Vector2.zero, size - new Vector2(12f, 4f),
-                string.Empty, 15f, TextAlignmentOptions.Center);
-            label.fontStyle = FontStyles.Bold;
-            label.textWrappingMode = TextWrappingModes.NoWrap;
-            label.enableAutoSizing = true;
-            label.fontSizeMin = 11f;
-            label.fontSizeMax = 15f;
-            var sheet = frame.gameObject.AddComponent<MechShowcaseButton>();
-            sheet.frame = frame;
-            sheet.pane = pane;
-            sheet.label = label;
-            return sheet;
-        }
-
-        internal static Button Choice(string name, Transform parent, Vector2 anchor, Vector2 position, Vector2 size,
-            string text, float fontSize, Color strip, Color boxColor)
-        {
-            Image box = Panel(name, parent, anchor, position, size, boxColor);
-            box.raycastTarget = true;
-            var button = box.gameObject.AddComponent<Button>();
-            button.targetGraphic = box;
-            // The lobby colours the box itself to show what is picked, the tint only answers the pointer.
-            ColorBlock colors = button.colors;
-            colors.highlightedColor = new Color(0.82f, 0.9f, 1f);
-            colors.pressedColor = new Color(0.65f, 0.75f, 0.9f);
-            colors.selectedColor = Color.white;
-            colors.fadeDuration = 0.06f;
-            button.colors = colors;
             // Keyboard focus would leave a choice looking pressed after a click.
             button.navigation = new Navigation { mode = Navigation.Mode.None };
 
-            TMP_Text label = Label("Label", box.transform, new Vector2(0.5f, 0.5f), new Vector2(0f, 2f),
-                size - new Vector2(12f, 8f), text, fontSize, TextAlignmentOptions.Center);
+            float edge = MechTheme.Frame * 2f;
+            Image pane = Panel("Pane", frame.transform, new Vector2(0.5f, 0.5f), Vector2.zero, size - new Vector2(edge, edge),
+                MechTheme.Pane);
+            TMP_Text label = Label("Label", frame.transform, new Vector2(0.5f, 0.5f), new Vector2(0f, strip.a > 0f ? 2f : 0f),
+                size - new Vector2(16f, 8f), text, fontSize, TextAlignmentOptions.Center);
             label.fontStyle = FontStyles.Bold;
             label.enableAutoSizing = true;
             label.fontSizeMin = 12f;
             label.fontSizeMax = fontSize;
             label.textWrappingMode = TextWrappingModes.NoWrap;
 
-            Image colour = Panel("Colour", box.transform, new Vector2(0.5f, 0f), new Vector2(0f, 4f),
+            Image colour = Panel("Colour", frame.transform, new Vector2(0.5f, 0f), new Vector2(0f, edge + 2f),
                 new Vector2(size.x - 16f, 4f), strip);
             colour.enabled = strip.a > 0f;
+
+            var styled = frame.gameObject.AddComponent<MechButton>();
+            styled.frame = frame;
+            styled.pane = pane;
+            styled.label = label;
+            styled.main = main;
             return button;
         }
     }

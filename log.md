@@ -76,6 +76,7 @@ Details, numbers and known gaps are in `plan.md`.
 | 2026-12-30 | Reaper's cape | Reaper wears a torn cape from its shoulders to its knees that moves with it: it trails behind a running mech, streams out on a dash, swings round on a turn and settles when the mech stops, without folding over the shoulders or passing through the body. The cape hangs on a grid of joints that a spring simulation swings, with a rim of studs where it is fastened. Reaper keeps its spare weapons out of sight under the cape and its scythe on its back beneath it. Also fixed: the rags at its hips and shoulders stuck out behind instead of hanging down. | `cb13ccb`, PR #28 |
 | 2026-12-30 | Five against five on every map | Neon City, Dune Sea and Frost Rift have five seats a side, like the Ore Basin raid: the teams page shows ten seats on every map, and each of those maps has four allies and five enemies ready. In the city and the desert a team stands in one row 5 m apart; in the canyon all five stand on their base. Online rooms keep every pilot in their seat when the map changes. A teams save from three a side keeps its bots, with the new seats empty. Online builds from before this change cannot join the new ones. | `de1d471` |
 | 2026-12-30 | Faster tests | The full test run takes 2 min instead of 8: every frame is 1/60 s of game time, PlayMode runs without graphics except for the menu, lobby and online screens, rules that need no scene are EditMode tests, every fixture is tagged with its area and a few quick ones with Smoke. `Tools/run-tests.sh` runs rules, smoke, an area or everything. The auto lock hold is now timed on the game clock. | `9c69e26` |
+| 2026-12-31 | One look for every screen | The menu, settings, hangar pages, fortune, pause and result screens share one style: every button is a thin frame round a dark pane that fills in under the pointer or when picked, the one way forward on each screen is gold, panels are the same dark glass, and titles are set in the character page's heavy serif. The character page keeps its backdrops and colours. Also fixed: the tests wrote "TYPED" over the pilot's saved name. | `b698fa6`, PR #32 |
 
 ## Verification
 
@@ -162,6 +163,7 @@ Details, numbers and known gaps are in `plan.md`.
 | 2026-12-30 | 死神披风 | 死神披上了一件从肩膀垂到膝盖的破披风,会跟着动作飘动:跑起来拖在身后,冲刺时向后扬起,转身时甩开,停下后慢慢垂回去,不会翻过肩膀,也不会穿过身体。披风挂在一组关节上,由弹簧模拟摆动,固定的地方有一道镶钉的边。死神的备用武器藏在披风下面不显示,镰刀背在披风里面。顺手修了死神腰间和肩下的布条横着朝后伸、没有垂下来的问题。 | `cb13ccb`,PR #28 |
 | 2026-12-30 | 所有地图五对五 | Neon City、Dune Sea 和 Frost Rift 也和 Ore Basin 的资源抢夺一样每队 5 个座位:每张地图的队伍页都显示 10 个座位,这三张地图各备好 4 个友军和 5 个敌方电脑。都市和沙漠里一队排成一横排,间隔 5 米;冰峡谷里 5 台都站在自己的基地上。联网房间换地图时每个人留在原来的座位上。之前存下的 3 对 3 队伍安排保留原来的电脑,新座位是空的。这次改动之前的联网版本不能加入新版本的房间。 | `de1d471` |
 | 2026-12-30 | 测试提速 | 全部测试从 8 分钟缩短到 2 分钟:每一帧固定为 1/60 秒游戏时间;除了主菜单、机库和联网界面,PlayMode 测试不开图形运行;不需要场景的规则改成 EditMode 测试;每组测试标上所属部分,几个快的另标 Smoke。`Tools/run-tests.sh` 可以只跑规则、冒烟、某一部分或者全部。自动锁定的长按计时改用游戏时钟。 | `9c69e26` |
+| 2026-12-31 | 统一界面风格 | 主界面、设置、大厅各页、算卦、暂停和结算用同一套风格:按钮都是深色底加细框,鼠标移上去或选中时填满;每个界面往下一步的主按钮是金色;面板是同一种深色玻璃;标题都用角色页那种粗衬线字体。角色页的背景和配色不变。顺手修了测试把玩家保存的驾驶员名字改成 "TYPED" 的问题。 | `b698fa6`,PR #32 |
 
 ### 验证
 

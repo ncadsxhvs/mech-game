@@ -21,10 +21,9 @@ namespace Mech.EditorTools
 
         static readonly Vector2 Centre = new Vector2(0.5f, 0.5f);
         static readonly Vector2 TopLeft = new Vector2(0f, 1f);
-        static readonly Color Idle = new Color(1f, 1f, 1f, 0.12f);
-        static readonly Color Muted = new Color(1f, 1f, 1f, 0.6f);
-        static readonly Color Gold = new Color(1f, 0.8f, 0.25f);
-        static readonly Color Backing = new Color(0.02f, 0.025f, 0.045f, 0.96f);
+        static readonly Color Muted = MechTheme.Muted;
+        static readonly Color Gold = MechTheme.Gold;
+        static readonly Color Backing = MechTheme.Sheet;
 
         // ---- Pieces ----
 
@@ -76,13 +75,11 @@ namespace Mech.EditorTools
             return rect;
         }
 
-        /// <summary>The button that goes forward: gold, with black lettering.</summary>
+        /// <summary>The button that goes forward: filled in gold.</summary>
         static Button Forward(string name, Transform parent, Vector2 anchor, Vector2 position, Vector2 size, string text,
             float fontSize)
         {
-            Button button = Choice(name, parent, anchor, position, size, text, fontSize, Color.clear, Gold);
-            button.GetComponentInChildren<TMP_Text>().color = Color.black;
-            return button;
+            return Choice(name, parent, anchor, position, size, text, fontSize, Color.clear, true);
         }
 
         static Slider SliderControl(string name, Transform parent, Vector2 anchor, Vector2 position, Vector2 size,
@@ -108,10 +105,10 @@ namespace Mech.EditorTools
             }
 
             // The slider stretches the fill over its parent, so the parent is the thin strip.
-            RectTransform fillArea = Strip("Track", rect, new Color(1f, 1f, 1f, 0.2f));
+            RectTransform fillArea = Strip("Track", rect, MechTheme.Rule);
             RectTransform fill = Fill("Fill", fillArea);
             var fillImage = fill.gameObject.AddComponent<Image>();
-            fillImage.color = new Color(1f, 1f, 1f, 0.9f);
+            fillImage.color = MechTheme.Ink;
             fillImage.raycastTarget = false;
 
             RectTransform handleArea = Fill("HandleArea", rect);
@@ -121,7 +118,7 @@ namespace Mech.EditorTools
             handle.SetParent(handleArea, false);
             handle.sizeDelta = new Vector2(16f, 0f);
             var handleImage = handle.gameObject.AddComponent<Image>();
-            handleImage.color = Color.white;
+            handleImage.color = MechTheme.Gold;
 
             var slider = rect.gameObject.AddComponent<Slider>();
             slider.fillRect = fill;
@@ -149,13 +146,13 @@ namespace Mech.EditorTools
 
             TMP_Text title = Label("Title", panel, TopLeft, new Vector2(260f, -58f), new Vector2(400f, 56f), "SETTINGS",
                 40f, TextAlignmentOptions.Left);
-            title.fontStyle = FontStyles.Bold;
+            Titled(title);
 
             // Named in both languages, so it can be found by someone who cannot read the one in force.
             Label("LanguageName", panel, TopLeft, new Vector2(664f, -58f), new Vector2(300f, 34f), "LANGUAGE  语言",
                 20f, TextAlignmentOptions.Right).color = Muted;
             settings.languageButton = Choice("Language", panel, TopLeft, new Vector2(940f, -58f),
-                new Vector2(200f, 48f), MechText.OwnName(MechText.English), 22f, Color.clear, Idle);
+                new Vector2(200f, 48f), MechText.OwnName(MechText.English), 22f, Color.clear);
 
             string[] tabs = { "GRAPHICS", "AUDIO", "CONTROLS" };
             settings.tabButtons = new Button[tabs.Length];
@@ -163,10 +160,10 @@ namespace Mech.EditorTools
             for (int i = 0; i < tabs.Length; i++)
             {
                 settings.tabButtons[i] = Choice($"Tab_{tabs[i]}", panel, TopLeft, new Vector2(180f + i * 252f, -132f),
-                    new Vector2(240f, 52f), tabs[i], 22f, Color.clear, Idle);
+                    new Vector2(240f, 52f), tabs[i], 22f, Color.clear);
             }
 
-            Panel("TabLine", panel, TopLeft, new Vector2(550f, -170f), new Vector2(980f, 2f), new Color(1f, 1f, 1f, 0.15f));
+            Panel("TabLine", panel, TopLeft, new Vector2(550f, -170f), new Vector2(980f, 2f), MechTheme.Rule);
             for (int i = 0; i < tabs.Length; i++) settings.tabPages[i] = Fill($"Page_{tabs[i]}", panel).gameObject;
             Transform graphics = settings.tabPages[0].transform;
             Transform audio = settings.tabPages[1].transform;
@@ -184,17 +181,17 @@ namespace Mech.EditorTools
             void Stepper(Transform row, float y, out Button previous, out Button next, out TMP_Text value)
             {
                 previous = Choice("Previous", row, TopLeft, new Vector2(584f, y), new Vector2(48f, 48f), "<", 26f,
-                    Color.clear, Idle);
+                    Color.clear);
                 value = Label("Value", row, TopLeft, new Vector2(800f, y), new Vector2(360f, 40f), "-", 22f,
                     TextAlignmentOptions.Center);
                 value.fontStyle = FontStyles.Bold;
                 value.textWrappingMode = TextWrappingModes.NoWrap;
                 next = Choice("Next", row, TopLeft, new Vector2(1016f, y), new Vector2(48f, 48f), ">", 26f,
-                    Color.clear, Idle);
+                    Color.clear);
             }
 
             Button Toggle(Transform row, float y) => Choice("Toggle", row, TopLeft, new Vector2(800f, y),
-                new Vector2(480f, 48f), "ON", 22f, Color.clear, Idle);
+                new Vector2(480f, 48f), "ON", 22f, Color.clear);
 
             Slider Slide(Transform row, float y, float min, float max, out TMP_Text value)
             {
@@ -248,17 +245,16 @@ namespace Mech.EditorTools
                     new Vector2(240f, 34f), MechKeys.Name(key), 20f, TextAlignmentOptions.Left);
                 name.textWrappingMode = TextWrappingModes.NoWrap;
                 settings.keyButtons[i] = Choice($"Key_{key}", controls, TopLeft, new Vector2(x + 360f, y),
-                    new Vector2(220f, 36f), MechKeys.Label(MechKeys.Default(key)).ToUpperInvariant(), 18f, Color.clear,
-                    Idle);
+                    new Vector2(220f, 36f), MechKeys.Label(MechKeys.Default(key)).ToUpperInvariant(), 18f, Color.clear);
             }
 
             settings.resetKeysButton = Choice("ResetKeys", controls, TopLeft, new Vector2(910f, -806f),
-                new Vector2(260f, 52f), "RESET KEYS", 20f, Color.clear, Idle);
+                new Vector2(260f, 52f), "RESET KEYS", 20f, Color.clear);
             Label("PadNote", controls, TopLeft, new Vector2(630f, -806f), new Vector2(260f, 26f),
                 "Gamepad buttons are fixed.", 18f, TextAlignmentOptions.Right).color = Muted;
 
             settings.closeButton = Choice("Close", panel, TopLeft, new Vector2(180f, -806f), new Vector2(240f, 52f),
-                "<  BACK", 22f, Color.clear, Idle);
+                "<  BACK", 22f, Color.clear);
             Label("CloseHint", panel, TopLeft, new Vector2(380f, -806f), new Vector2(140f, 26f), "or press Esc", 18f,
                 TextAlignmentOptions.Left).color = Muted;
 
@@ -298,7 +294,7 @@ namespace Mech.EditorTools
                 var size = new Vector2(400f, 64f);
                 return forward
                     ? Forward(name, panel, Centre, new Vector2(0f, y), size, text, 28f)
-                    : Choice(name, panel, Centre, new Vector2(0f, y), size, text, 24f, Color.clear, Idle);
+                    : Choice(name, panel, Centre, new Vector2(0f, y), size, text, 24f, Color.clear);
             }
 
             RectTransform pause = Dim("Pause", root, 0.6f);
@@ -307,7 +303,7 @@ namespace Mech.EditorTools
             Transform pausePanel = Panel("Panel", pause, Centre, new Vector2(-240f, 0f), new Vector2(520f, 560f), Backing).transform;
             TMP_Text pauseTitle = Label("Title", pausePanel, Centre, new Vector2(0f, 204f), new Vector2(460f, 64f),
                 "PAUSED", 48f, TextAlignmentOptions.Center);
-            pauseTitle.fontStyle = FontStyles.Bold;
+            Titled(pauseTitle);
             menu.resumeButton = Stacked("Resume", pausePanel, 96f, "RESUME", true);
             menu.settingsButton = Stacked("Settings", pausePanel, 16f, "SETTINGS", false);
             menu.lobbyButton = Stacked("Lobby", pausePanel, -64f, "BACK TO THE LOBBY", false);
@@ -319,10 +315,10 @@ namespace Mech.EditorTools
             Transform controlsPanel = Panel("ControlsPanel", pause, Centre, new Vector2(270f, 0f), new Vector2(460f, 560f), Backing).transform;
             TMP_Text controlsTitle = Label("Title", controlsPanel, Centre, new Vector2(0f, 220f), new Vector2(400f, 44f),
                 "CONTROLS", 30f, TextAlignmentOptions.Left);
-            controlsTitle.fontStyle = FontStyles.Bold;
+            Titled(controlsTitle);
             menu.pauseControls = Label("Controls", controlsPanel, Centre, new Vector2(0f, -34f), new Vector2(400f, 440f),
                 MechKeys.Legend(), 19f, TextAlignmentOptions.TopLeft);
-            menu.pauseControls.color = new Color(1f, 1f, 1f, 0.8f);
+            menu.pauseControls.color = MechTheme.Ink;
             menu.pauseControls.textWrappingMode = TextWrappingModes.NoWrap;
             menu.pauseControls.overflowMode = TextOverflowModes.Ellipsis;
             menu.pauseControls.lineSpacing = 18f;
@@ -332,7 +328,7 @@ namespace Mech.EditorTools
             Transform resultPanel = Panel("Panel", result, Centre, Vector2.zero, new Vector2(760f, 620f), Backing).transform;
             menu.resultTitle = Label("Title", resultPanel, Centre, new Vector2(0f, 220f), new Vector2(700f, 104f),
                 "VICTORY", 88f, TextAlignmentOptions.Center);
-            menu.resultTitle.fontStyle = FontStyles.Bold;
+            Titled(menu.resultTitle);
             menu.resultTitle.textWrappingMode = TextWrappingModes.NoWrap;
             menu.resultScore = Label("Score", resultPanel, Centre, new Vector2(0f, 122f), new Vector2(700f, 70f),
                 "0  -  0", 56f, TextAlignmentOptions.Center);
