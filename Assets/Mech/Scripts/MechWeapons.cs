@@ -426,7 +426,8 @@ namespace Mech
             if (_rig == null) _rig = GetComponentInChildren<MechRigAnimator>(true);
             if (_body == null) _body = GetComponent<MechBody>();
             MechBodyEntry worn = _body != null ? _body.Worn : null;
-            if (_rig == null || _rig.chest == null || worn == null || worn.torso.size == Vector3.zero)
+            // A cape that swings would pass through weapons on the back, so a caped body keeps them under it.
+            if (_rig == null || _rig.chest == null || worn == null || worn.torso.size == Vector3.zero || worn.caped)
             {
                 Rack.Clear();
                 return;
