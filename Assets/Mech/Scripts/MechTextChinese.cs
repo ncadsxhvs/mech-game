@@ -91,7 +91,7 @@ namespace Mech
             ["Mouse 5"] = "鼠标 5",
 
             // ---- HUD ----
-            ["1 to 5"] = "1 到 5",
+            ["1 to 3"] = "1 到 3",
             ["{0} {1} {2} {3} move   Mouse look"] = "{0} {1} {2} {3} 移动   鼠标转视角",
             ["{0} jump, hold in the air to ascend"] = "{0} 跳跃，空中按住上升",
             ["{0} + direction boost dash"] = "{0} + 方向 推进冲刺",

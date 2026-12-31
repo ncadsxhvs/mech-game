@@ -78,7 +78,7 @@ namespace Mech
         public bool VotePressed { get; private set; }
 
         /// <summary>Number keys that pick a weapon slot directly.</summary>
-        public const int WeaponSlotKeys = 5;
+        public const int WeaponSlotKeys = MechWeapons.SlotCount;
 
         InputAction _move, _lookMouse, _lookStick, _jump, _boost, _fire, _melee, _special;
         InputAction _autoLock;

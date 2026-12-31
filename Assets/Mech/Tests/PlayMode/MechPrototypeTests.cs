@@ -62,7 +62,19 @@ namespace Mech.Tests
             _input.JumpHeld = _input.BoostHeld = _input.FireHeld = _input.AutoLockHeld = false;
         }
 
-        const int Rifle = 0, LongSword = 1, ShortSword = 2, Sniper = 3, Bazooka = 4;
+        // The shooter's three slots. The bazooka and the red sword are only in the arsenal: a test puts one in
+        // the third slot with Carry.
+        const int Rifle = 0, LongSword = 1, Sniper = 2;
+
+        /// <summary>Puts a weapon of the arsenal in a slot, in place of what the slot held.</summary>
+        WeaponSlot Carry(string id, int slot)
+        {
+            var slots = (WeaponSlot[])_weapons.slots.Clone();
+            slots[slot] = _player.GetComponent<MechTypeKit>().FindWeapon(id);
+            Assert.IsNotNull(slots[slot], $"{id} is not in the arsenal");
+            _weapons.SetLoadout(slots, _weapons.SelectedIndex);
+            return slots[slot];
+        }
 
         /// <summary>Presses a weapon key and waits for the mech to act on it.</summary>
         /// <summary>Changes weapons and waits for the hand to bring the new one round from the back.</summary>
@@ -341,7 +353,8 @@ namespace Mech.Tests
             Damageable a = Dummy("TargetDummy_GroupA"), b = Dummy("TargetDummy_GroupB"), c = Dummy("TargetDummy_GroupC");
             yield return LockTheMiddleOfTheGroup(b);
 
-            WeaponSlot bazooka = _weapons.slots[Bazooka];
+            const int Bazooka = Sniper;
+            WeaponSlot bazooka = Carry("gun.bazooka", Bazooka);
             yield return SelectWeapon(Bazooka);
             Assert.IsTrue(bazooka.carried.activeInHierarchy, "The bazooka should be in the hand");
             float aStartedAt = a.transform.position.x;
@@ -911,8 +924,7 @@ namespace Mech.Tests
             _input.FireHeld = true;
             yield return Until(() => _weapons.IsSwinging, 0.5f, "The attack button should swing the selected sword");
             Assert.IsTrue(_weapons.slots[LongSword].swingBlade.activeInHierarchy);
-            Assert.IsFalse(_weapons.slots[ShortSword].swingBlade.activeInHierarchy);
-            yield return SelectWeapon(ShortSword);
+            yield return SelectWeapon(Rifle);
             Assert.AreEqual(LongSword, _weapons.SelectedIndex, "Weapons cannot be switched in the middle of a swing");
             yield return Until(() => !_weapons.IsSwinging, 2f, "The swing never finished");
             yield return new WaitForSeconds(0.6f);
@@ -921,21 +933,15 @@ namespace Mech.Tests
                 "A sword must not use the rifle's ammunition");
             _input.FireHeld = false;
 
-            yield return SelectWeapon(ShortSword);
-            Assert.AreEqual(ShortSword, _weapons.SelectedIndex);
-            // Take the bazooka out of the loadout to see how an empty slot behaves.
-            _weapons.slots[Bazooka] = new WeaponSlot { name = "Empty" };
-            yield return SelectWeapon(Bazooka);
-            Assert.AreEqual(ShortSword, _weapons.SelectedIndex, "An empty slot cannot be selected");
+            // Take the sniper out of the loadout to see how an empty slot behaves.
+            _weapons.slots[Sniper] = new WeaponSlot { name = "Empty" };
+            yield return SelectWeapon(Sniper);
+            Assert.AreEqual(LongSword, _weapons.SelectedIndex, "An empty slot cannot be selected");
 
             _input.QueueWeaponCycle(1);
             yield return null;
             yield return null;
-            Assert.AreEqual(Sniper, _weapons.SelectedIndex, "Cycling should move to the next weapon");
-            _input.QueueWeaponCycle(1);
-            yield return null;
-            yield return null;
-            Assert.AreEqual(Rifle, _weapons.SelectedIndex, "Cycling should skip the empty slot");
+            Assert.AreEqual(Rifle, _weapons.SelectedIndex, "Cycling should skip the empty slot and come round");
 
             _input.FireHeld = true;
             yield return Until(() => _weapons.slots[Rifle].Ammo < _weapons.slots[Rifle].magazineSize, 1f,
@@ -946,7 +952,8 @@ namespace Mech.Tests
         [UnityTest]
         public IEnumerator RedSword_ReachesAQuarterAsFarAsTheBlueSword()
         {
-            WeaponSlot blue = _weapons.slots[LongSword], red = _weapons.slots[ShortSword];
+            const int ShortSword = Sniper;
+            WeaponSlot blue = _weapons.slots[LongSword], red = Carry("sword.short", ShortSword);
             Assert.That(red.reach, Is.EqualTo(blue.reach * 0.25f).Within(0.001f));
 
             Damageable centre = Dummy("TargetDummy_Center");
@@ -1498,9 +1505,9 @@ namespace Mech.Tests
             // Away from the spawn point and damaged, with a gun drawn.
             _controller.Teleport(spawn + new Vector3(3f, 0f, 6f), Quaternion.identity);
             health.ApplyDamage(new DamageInfo { amount = 50f, direction = Vector3.forward });
-            yield return SelectWeapon(Bazooka);
-            GameObject bazooka = _weapons.slots[Bazooka].carried;
-            Assert.IsTrue(bazooka.activeInHierarchy);
+            yield return SelectWeapon(Sniper);
+            GameObject sniper = _weapons.slots[Sniper].carried;
+            Assert.IsTrue(sniper.activeInHierarchy);
 
             yield return ChooseType(MeleeKey);
             Assert.AreEqual(MechType.Melee, health.type);
@@ -1509,13 +1516,13 @@ namespace Mech.Tests
             Assert.AreEqual(8f, _controller.walkSpeed);
             Assert.AreEqual(LongSword, _weapons.SelectedIndex, "The melee type starts with its sword drawn");
             Assert.That(_weapons.comboDamage[0], Is.GreaterThan(18f));
-            Assert.IsTrue(_weapons.slots[Sniper].IsEmpty && _weapons.slots[Bazooka].IsEmpty);
-            Assert.IsFalse(_weapons.Select(Bazooka), "The melee type has no bazooka to select");
-            Assert.IsFalse(bazooka.activeInHierarchy, "The bazooka should be gone from the hand");
+            Assert.AreEqual("sword.short", _weapons.slots[Sniper].id, "The melee type carries the red sword in place of the sniper");
+            Assert.IsFalse(sniper.activeInHierarchy, "The sniper should be gone from the hand");
             Assert.IsFalse(shooterMark.activeInHierarchy);
             Assert.IsTrue(kit.Profile.mark.activeInHierarchy, "The melee type's own parts should be on the mech");
             Assert.AreEqual("MELEE", hud.typeText.text);
-            Assert.IsFalse(hud.weaponSlotColours[Bazooka].enabled, "The HUD should show the bazooka slot as empty");
+            Assert.AreEqual(_weapons.slots[Sniper].color, hud.weaponSlotColours[Sniper].color,
+                "The HUD should show the red sword in the third slot");
 
             yield return ChooseType(SupportKey);
             Assert.AreEqual(MechType.Support, health.type);
@@ -1523,11 +1530,11 @@ namespace Mech.Tests
             Assert.AreEqual(130f, _controller.boostCapacity);
             Assert.AreEqual(130f, _controller.Boost);
             Assert.AreEqual(Rifle, _weapons.SelectedIndex);
-            Assert.IsTrue(_weapons.slots[LongSword].IsEmpty);
+            Assert.AreEqual("sword.short", _weapons.slots[LongSword].id, "Support carries the red sword second");
             WeaponSlot jammer = _weapons.slots[Sniper];
             Assert.AreEqual("Jammer", jammer.name);
             Assert.AreEqual("SUPPORT", hud.typeText.text);
-            Assert.IsFalse(hud.weaponSlotColours[LongSword].enabled);
+            Assert.IsTrue(hud.weaponSlotColours[LongSword].enabled);
             Assert.AreEqual(jammer.color, hud.weaponSlotColours[Sniper].color);
 
             yield return SelectWeapon(Sniper);

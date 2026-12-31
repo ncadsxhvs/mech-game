@@ -21,15 +21,20 @@ namespace Mech.Tests
             var choice = new MechLoadoutChoice
             {
                 body = "body.seraph",
-                weapons = new[] { "gun.rifle", "sword.scythe", "", "gun.sniper", "gun.missiles" },
+                weapons = new[] { "gun.rifle", "sword.scythe", "gun.missiles" },
             };
             MechCharacters.Fit(choice);
             // The rifle moves out of the first slot into the first empty one, and the other characters' weapons go.
-            CollectionAssert.AreEqual(new[] { "gun.heal", "gun.rifle", "", "gun.sniper", "" }, choice.weapons);
+            CollectionAssert.AreEqual(new[] { "gun.heal", "gun.rifle", "" }, choice.weapons);
 
             choice.body = "body.reaper";
             MechCharacters.Fit(choice);
-            CollectionAssert.AreEqual(new[] { "sword.scythe", "gun.rifle", "", "gun.sniper", "" }, choice.weapons);
+            CollectionAssert.AreEqual(new[] { "sword.scythe", "gun.rifle", "" }, choice.weapons);
+
+            // A loadout from when there were five slots keeps its first three.
+            choice.weapons = new[] { "sword.scythe", "sword.chain", "gun.beam", "gun.sniper", "gun.bazooka" };
+            MechCharacters.Fit(choice);
+            CollectionAssert.AreEqual(new[] { "sword.scythe", "sword.chain", "gun.beam" }, choice.weapons);
         }
 
         [Test]

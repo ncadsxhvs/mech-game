@@ -18,7 +18,7 @@ namespace Mech.Tests
     {
         const string ScenePath = "Assets/Scenes/MechPrototype.unity";
         const int Rifle = 0;
-        const int Beam = 3;
+        const int Beam = 2;
 
         GameObject _player;
         MechInput _input;

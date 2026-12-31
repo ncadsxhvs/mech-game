@@ -177,7 +177,7 @@ namespace Mech
     /// </summary>
     public sealed class MechWeapons : MonoBehaviour
     {
-        public const int SlotCount = 5;
+        public const int SlotCount = 3;
 
         [Header("References")]
         public MechInput input;
@@ -188,7 +188,7 @@ namespace Mech
         public MechCamera cameraRig;
 
         [Header("Loadout")]
-        [Tooltip("Slot 1 to 5. Slots of kind None are empty and cannot be selected.")]
+        [Tooltip("Slot 1 to 3. Slots of kind None are empty and cannot be selected.")]
         public WeaponSlot[] slots = new WeaponSlot[SlotCount];
         public int startingSlot;
 

@@ -59,7 +59,7 @@ Tick what you tried and add a note if anything felt off.
 - [ ] The sniper and the bazooka, and their splash on nearby targets
 - [ ] Sword combos, and the chain blade
 - [ ] Holding the right mouse button to lock on, and letting go to drop the lock
-- [ ] Changing weapons with 1 to 5 (the hand takes the new one from the back)
+- [ ] Changing weapons with 1 to 3 (the hand takes the new one from the back)
 - [ ] Getting staggered by a melee hit, and knocking someone down
 - [ ] Special move (R, once the SP gauge is full)
 - [ ] Special items (Z): stealth, flashbang, regenerator
@@ -124,7 +124,7 @@ Screenshot or video:
 | Jump, hold in the air to rise | Space | A / Cross |
 | Boost dash (with a direction) | Left Shift | Left trigger |
 | Attack with the weapon in hand | Left mouse button | Right trigger |
-| Change weapon | 1 to 5 | D-pad left / right |
+| Change weapon | 1 to 3 | D-pad left / right |
 | Swing the sword (sword in hand) | F | X / Square |
 | Lock on (hold 0.3 s, let go to drop) | Right mouse button | Left bumper |
 | Show the controls (hold) | H | - |
@@ -193,7 +193,7 @@ Screenshot or video:
 - [ ] 狙击枪和火箭筒,以及它们对旁边目标的波及
 - [ ] 剑的连击,以及锁链刃
 - [ ] 按住鼠标右键锁定,松开解除锁定
-- [ ] 用 1 到 5 换武器(手会从背后取下新武器)
+- [ ] 用 1 到 3 换武器(手会从背后取下新武器)
 - [ ] 被近战打到硬直,以及把对手打倒地
 - [ ] 必杀技(SP 槽满后按 R)
 - [ ] 特殊道具(Z):隐身、闪光弹、修复器
@@ -258,7 +258,7 @@ Screenshot or video:
 | 跳跃,空中按住上升 | 空格 | A / 叉 |
 | 推进冲刺(需要方向) | 左 Shift | 左扳机 |
 | 用当前武器攻击 | 鼠标左键 | 右扳机 |
-| 切换武器 | 数字键 1 到 5 | 十字键左 / 右 |
+| 切换武器 | 数字键 1 到 3 | 十字键左 / 右 |
 | 挥剑(选中剑时) | F | X / 方块 |
 | 锁定(按住 0.3 秒后锁定,松开解除) | 鼠标右键 | 左肩键 |
 | 显示操作说明(按住) | H | - |

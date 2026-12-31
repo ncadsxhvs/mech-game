@@ -845,8 +845,8 @@ namespace Mech
                     : items.arsenal.Length > 0 ? items.arsenal[0].id
                     : fallback.item;
 
-            if (choice.weapons == null || choice.weapons.Length != MechWeapons.SlotCount)
-                choice.weapons = fallback.weapons;
+            if (choice.weapons == null) choice.weapons = fallback.weapons;
+            choice.FitSlots();
             bool armed = false;
             for (int i = 0; i < choice.weapons.Length; i++)
             {

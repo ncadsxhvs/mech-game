@@ -350,7 +350,9 @@ namespace Mech.Tests
                     Assert.AreEqual("<Mouse>/rightButton", keys[(int)MechKey.AutoLock]);
                     Assert.AreEqual("<Keyboard>/r", keys[(int)MechKey.Special], $"{length} keys: special move");
                     Assert.AreEqual("<Keyboard>/g", keys[(int)MechKey.Item], $"{length} keys: the pilot's own key");
-                    Assert.AreEqual("<Keyboard>/5", keys[(int)MechKey.Weapon5]);
+                    Assert.AreEqual("<Keyboard>/3", keys[(int)MechKey.Weapon3]);
+                    CollectionAssert.DoesNotContain(keys, "<Keyboard>/4", "Weapon 4's key is gone with its slot");
+                    CollectionAssert.DoesNotContain(keys, "<Keyboard>/5", "Weapon 5's key is gone with its slot");
                     Assert.AreEqual("<Keyboard>/t", keys[(int)MechKey.Unlock]);
                     Assert.AreEqual("<Keyboard>/v", keys[(int)MechKey.Vote]);
                     CollectionAssert.DoesNotContain(keys, "<Keyboard>/tab");
@@ -360,6 +362,42 @@ namespace Mech.Tests
                     MechSettings.Reload();
                     Assert.AreEqual("<Keyboard>/g", MechSettings.Data.keys[(int)MechKey.Item], "A new save was moved over again");
                 }
+            }
+            finally
+            {
+                MechSettings.DeleteSaved();
+                MechSettings.SaveKey = before;
+            }
+        }
+
+        [Test]
+        public void Keys_SavedWithFiveWeaponKeysLoseTheLastTwoAndKeepTheRest()
+        {
+            const string key = "mech.settings.tests.layout1";
+            // A save from when there were five weapon slots: the pilot had weapon 3 on E and the interact key
+            // on Y.
+            string[] old =
+            {
+                "<Keyboard>/w", "<Keyboard>/s", "<Keyboard>/a", "<Keyboard>/d", "<Keyboard>/space",
+                "<Keyboard>/leftShift", "<Mouse>/leftButton", "<Keyboard>/f", "<Mouse>/rightButton",
+                "<Keyboard>/r", "<Keyboard>/z",
+                "<Keyboard>/1", "<Keyboard>/2", "<Keyboard>/e", "<Keyboard>/4", "<Keyboard>/5", "<Keyboard>/y",
+                "<Keyboard>/v",
+            };
+            string before = MechSettings.SaveKey;
+            try
+            {
+                MechSettings.SaveKey = key;
+                PlayerPrefs.SetString(key, JsonUtility.ToJson(new MechSettingsData { keys = old, keyLayout = 1 }));
+                MechSettings.Reload();
+
+                string[] keys = MechSettings.Data.keys;
+                Assert.AreEqual(MechKeys.Count, keys.Length);
+                Assert.AreEqual("<Keyboard>/e", keys[(int)MechKey.Weapon3], "The pilot's own key for weapon 3");
+                Assert.AreEqual("<Keyboard>/y", keys[(int)MechKey.Unlock], "The pilot's own interact key");
+                Assert.AreEqual("<Keyboard>/v", keys[(int)MechKey.Vote]);
+                CollectionAssert.DoesNotContain(keys, "<Keyboard>/4");
+                CollectionAssert.DoesNotContain(keys, "<Keyboard>/5");
             }
             finally
             {

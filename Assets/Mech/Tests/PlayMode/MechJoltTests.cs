@@ -93,7 +93,16 @@ namespace Mech.Tests
         {
             var weapons = _bot.GetComponent<MechWeapons>();
             int slot = Array.FindIndex(weapons.slots, s => s != null && s.id == weaponId);
-            Assert.That(slot, Is.GreaterThanOrEqualTo(0), $"The bot carries no {weaponId}");
+            if (slot < 0)
+            {
+                // Not one of the bot's three: it goes in the last slot.
+                WeaponSlot weapon = _bot.GetComponent<MechTypeKit>().FindWeapon(weaponId);
+                Assert.IsNotNull(weapon, $"{weaponId} is not in the arsenal");
+                var loadout = (WeaponSlot[])weapons.slots.Clone();
+                slot = loadout.Length - 1;
+                loadout[slot] = weapon;
+                weapons.SetLoadout(loadout, weapons.SelectedIndex);
+            }
 
             Vector3 front = _player.transform.position + _player.transform.forward * 15f + Vector3.up * 0.05f;
             _bot.GetComponent<MechController>().Teleport(front, Quaternion.LookRotation(-_player.transform.forward));

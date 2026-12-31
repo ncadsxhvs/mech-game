@@ -957,7 +957,6 @@ namespace Mech.EditorTools
             // Weapons. The red sword reaches a quarter as far as the blue one, both in the swing itself and in
             // the dash to a locked target.
             const float LongReach = 4f;
-            WeaponSlot Empty() => new WeaponSlot { name = "Empty" };
 
             // The bot is a fair opponent rather than an aimbot: weaker tracking, some spread, lighter shots.
             // It only ever shoots the rifle, so that is the gun that is toned down.
@@ -1095,7 +1094,7 @@ namespace Mech.EditorTools
                 recoilShake = 0.12f,
             };
 
-            // The three types. Melee is tough and fast and lives by its swords. The shooter carries every gun.
+            // The three types. Melee is tough and fast and lives by its swords. The shooter carries the sniper.
             // Support is the lightest, with the biggest thruster gauge and the jammer.
             Transform chest = rig.chest;
             var profiles = new[]
@@ -1109,14 +1108,14 @@ namespace Mech.EditorTools
                     comboDamage = new[] { 24f, 24f, 42f },
                     // The melee type chases its target for longer than the others.
                     meleeDashSeconds = 2f,
-                    slots = new[] { Rifle(6f), longSword, shortSword, Empty(), Empty() },
+                    slots = new[] { Rifle(6f), longSword, shortSword },
                     startingSlot = 1,
                     mark = chest.Find("TypeMark_Melee").gameObject,
                 },
                 new MechTypeProfile
                 {
                     type = MechType.Shooter,
-                    slots = new[] { Rifle(8f), longSword, shortSword, sniper, bazooka },
+                    slots = new[] { Rifle(8f), longSword, sniper },
                     mark = chest.Find("TypeMark_Shooter").gameObject,
                 },
                 new MechTypeProfile
@@ -1127,7 +1126,7 @@ namespace Mech.EditorTools
                     boostRegenPerSecond = 55f,
                     comboDamage = new[] { 14f, 14f, 26f },
                     meleeDashSeconds = 1f,
-                    slots = new[] { Rifle(8f), Empty(), shortSword, jammer, Empty() },
+                    slots = new[] { Rifle(8f), shortSword, jammer },
                     mark = chest.Find("TypeMark_Support").gameObject,
                 },
             };
@@ -1968,14 +1967,16 @@ namespace Mech.EditorTools
             hud.ammoText.fontSizeMin = 20f;
             hud.ammoText.fontSizeMax = 40f;
 
-            // Weapon slots 1 to 5 in a row as wide as the ammo bar, each with its key and the weapon's colour.
+            // Weapon slots 1 to 3 in a row along the ammo bar, each with its key and the weapon's colour.
             WeaponSlot[] slots = hud.weapons.slots;
             hud.weaponSlotBoxes = new Image[slots.Length];
             hud.weaponSlotNumbers = new TMP_Text[slots.Length];
             hud.weaponSlotColours = new Image[slots.Length];
             hud.weaponSlotIcons = new Image[slots.Length];
-            const float BoxWidth = 52f;
+            // The row is as wide as the ammo bar whatever the number of slots.
+            const float RowWidth = 280f;
             const float BoxGap = 5f;
+            float BoxWidth = (RowWidth - BoxGap * (slots.Length - 1)) / slots.Length;
             for (int i = 0; i < slots.Length; i++)
             {
                 float x = -320f + BoxWidth * 0.5f + i * (BoxWidth + BoxGap);
@@ -1984,10 +1985,10 @@ namespace Mech.EditorTools
                 hud.weaponSlotBoxes[i] = box;
                 // The picture of the weapon fills the box, and its key sits in the corner.
                 // On a dark plate of its own, so a pale weapon shows in the bright box of the selected slot.
-                Panel("IconPlate", box.transform, centre, new Vector2(0f, 3f), new Vector2(46f, 26f),
+                Panel("IconPlate", box.transform, centre, new Vector2(0f, 3f), new Vector2(BoxWidth - 6f, 26f),
                     new Color(0.04f, 0.06f, 0.1f, 0.85f));
                 hud.weaponSlotIcons[i] = Panel("Icon", box.transform, centre, new Vector2(2f, 2f),
-                    new Vector2(40f, 20f), Color.white);
+                    new Vector2(BoxWidth - 12f, 20f), Color.white);
                 hud.weaponSlotIcons[i].sprite = slots[i].icon;
                 hud.weaponSlotIcons[i].preserveAspect = true;
                 hud.weaponSlotIcons[i].enabled = slots[i].icon != null;
@@ -2005,7 +2006,6 @@ namespace Mech.EditorTools
             hud.items = player.GetComponent<MechItems>();
             hud.playerBlind = player.GetComponent<MechBlind>();
             ItemSlot item = hud.items.Find(hud.items.startingItem);
-            const float RowWidth = 5f * BoxWidth + 4f * BoxGap;
             var left = new Vector2(0f, 0.5f);
             var right = new Vector2(1f, 0.5f);
             hud.itemBox = Panel("ItemSlot", root, bottomRight, new Vector2(-320f + RowWidth * 0.5f, 221f),

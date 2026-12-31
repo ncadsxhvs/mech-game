@@ -77,10 +77,11 @@ Details, numbers and known gaps are in `plan.md`.
 | 2026-12-30 | Five against five on every map | Neon City, Dune Sea and Frost Rift have five seats a side, like the Ore Basin raid: the teams page shows ten seats on every map, and each of those maps has four allies and five enemies ready. In the city and the desert a team stands in one row 5 m apart; in the canyon all five stand on their base. Online rooms keep every pilot in their seat when the map changes. A teams save from three a side keeps its bots, with the new seats empty. Online builds from before this change cannot join the new ones. | `de1d471` |
 | 2026-12-30 | Faster tests | The full test run takes 2 min instead of 8: every frame is 1/60 s of game time, PlayMode runs without graphics except for the menu, lobby and online screens, rules that need no scene are EditMode tests, every fixture is tagged with its area and a few quick ones with Smoke. `Tools/run-tests.sh` runs rules, smoke, an area or everything. The auto lock hold is now timed on the game clock. | `9c69e26` |
 | 2026-12-31 | One look for every screen | The menu, settings, hangar pages, fortune, pause and result screens share one style: every button is a thin frame round a dark pane that fills in under the pointer or when picked, the one way forward on each screen is gold, panels are the same dark glass, and titles are set in the character page's heavy serif. The character page keeps its backdrops and colours. Also fixed: the tests wrote "TYPED" over the pilot's saved name. | `b698fa6`, PR #32 |
+| 2026-12-31 | Three weapon slots | The weapon bar has three slots instead of five: keys 1 to 3, three rows on the loadout page and three wider boxes on the HUD. The lobby's default is the character's own weapon, the long sword and the sniper. Without the lobby, melee carries rifle, long sword, short sword; shooter rifle, long sword, sniper; support rifle, short sword, jammer. A loadout saved with five slots keeps its first three weapons and everything else; saved keys lose weapons 4 and 5 and keep the rest. Online builds from before this change cannot join the new ones. | `a32a4ff` |
 
 ## Verification
 
-- 252 tests pass (15 EditMode, 237 PlayMode), run with `Tools/run-tests.sh`.
+- 254 tests pass (15 EditMode, 239 PlayMode), run with `Tools/run-tests.sh`.
 - Two macOS players on one machine played an online match against each other, once over Unity Relay and once directly, driven by a script: seats, positions, hits, kills, respawns, score and the trip back to the room agreed in both games.
 - Nobody has played online by hand, and not between two machines or from the Web build. The online raid and the slips before an online fight are tested with the host alone; two games in a raid have not been run.
 - Nobody has play-tested the game or listened to the audio; all gameplay numbers are first estimates.
@@ -164,10 +165,11 @@ Details, numbers and known gaps are in `plan.md`.
 | 2026-12-30 | 所有地图五对五 | Neon City、Dune Sea 和 Frost Rift 也和 Ore Basin 的资源抢夺一样每队 5 个座位:每张地图的队伍页都显示 10 个座位,这三张地图各备好 4 个友军和 5 个敌方电脑。都市和沙漠里一队排成一横排,间隔 5 米;冰峡谷里 5 台都站在自己的基地上。联网房间换地图时每个人留在原来的座位上。之前存下的 3 对 3 队伍安排保留原来的电脑,新座位是空的。这次改动之前的联网版本不能加入新版本的房间。 | `de1d471` |
 | 2026-12-30 | 测试提速 | 全部测试从 8 分钟缩短到 2 分钟:每一帧固定为 1/60 秒游戏时间;除了主菜单、机库和联网界面,PlayMode 测试不开图形运行;不需要场景的规则改成 EditMode 测试;每组测试标上所属部分,几个快的另标 Smoke。`Tools/run-tests.sh` 可以只跑规则、冒烟、某一部分或者全部。自动锁定的长按计时改用游戏时钟。 | `9c69e26` |
 | 2026-12-31 | 统一界面风格 | 主界面、设置、大厅各页、算卦、暂停和结算用同一套风格:按钮都是深色底加细框,鼠标移上去或选中时填满;每个界面往下一步的主按钮是金色;面板是同一种深色玻璃;标题都用角色页那种粗衬线字体。角色页的背景和配色不变。顺手修了测试把玩家保存的驾驶员名字改成 "TYPED" 的问题。 | `b698fa6`,PR #32 |
+| 2026-12-31 | 三格武器栏 | 武器栏从 5 格改成 3 格:数字键 1 到 3,装备页三行,HUD 上三个更宽的格子。大厅的默认搭配是角色的专属武器、长剑和狙击枪。不经过大厅时,近战型带步枪、长剑、短剑;射击型带步枪、长剑、狙击枪;支援型带步枪、短剑、干扰枪。5 格时代的存档保留前 3 把武器和其他所有选择;改过的按键去掉武器 4 和 5,其他照旧。这次改动之前的联网版本不能加入新版本的房间。 | `a32a4ff` |
 
 ### 验证
 
-- 252 个测试全部通过(15 个 EditMode,237 个 PlayMode),用 `Tools/run-tests.sh` 跑的。
+- 254 个测试全部通过(15 个 EditMode,239 个 PlayMode),用 `Tools/run-tests.sh` 跑的。
 - 在一台电脑上开两个 macOS 包,由脚本操作打了一场联网对战,一次走 Unity Relay,一次直连:座位、位置、命中、击毁、重生、比分和回到房间,两边都一致。
 - 还没有人亲手联网玩过,也没有在两台电脑之间或者用网页版测过。联网资源抢夺和联网前的算卦只测过房主一个人的情况,还没有两个游戏一起打过资源抢夺。
 - 没有人实际试玩过,也没有人听过音效;所有玩法数值都是初始估计。

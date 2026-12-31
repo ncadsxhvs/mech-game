@@ -250,9 +250,9 @@ namespace Mech.Tests
             // Every weapon, by stepping one slot all the way round, and an empty slot on the way.
             for (int step = 0; step < 8; step++)
             {
-                Click(lobby.slotNext[3]);
+                Click(lobby.slotNext[2]);
                 yield return null;
-                AssertScreenIsChinese($"Hangar, slot 4 step {step}");
+                AssertScreenIsChinese($"Hangar, slot 3 step {step}");
             }
 
             Click(lobby.teamsButton);
