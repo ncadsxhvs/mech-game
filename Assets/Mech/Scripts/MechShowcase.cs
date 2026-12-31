@@ -89,11 +89,11 @@ namespace Mech
         public Image[] palette = Array.Empty<Image>();
 
         [Header("Buttons")]
-        public MechShowcaseButton strikeButton;
-        public MechShowcaseButton plainButton;
-        public MechShowcaseButton loadoutButton;
-        public MechShowcaseButton teamsButton;
-        public MechShowcaseButton menuButton;
+        public MechButton strikeButton;
+        public MechButton plainButton;
+        public MechButton loadoutButton;
+        public MechButton teamsButton;
+        public MechButton menuButton;
 
         [Header("Characters along the bottom")]
         public RawImage[] portraitBackdrops = Array.Empty<RawImage>();
@@ -286,7 +286,7 @@ namespace Mech
             SetLabel(teamsButton, "TEAMS  >");
         }
 
-        static void SetLabel(MechShowcaseButton button, string english)
+        static void SetLabel(MechButton button, string english)
         {
             if (button != null && button.label != null) button.label.text = MechText.T(english);
         }
@@ -312,7 +312,7 @@ namespace Mech
                 if (frame != null)
                     foreach (Image side in frame.GetComponentsInChildren<Image>(true))
                         side.color = look.accent;
-            foreach (MechShowcaseButton button in new[] { strikeButton, plainButton, loadoutButton, teamsButton, menuButton })
+            foreach (MechButton button in new[] { strikeButton, plainButton, loadoutButton, teamsButton, menuButton })
                 if (button != null) button.Colour(look.ink, look.background, pane);
 
             Color[] colours = PaletteOf(choice.skin);

@@ -52,12 +52,6 @@ namespace Mech
         [Tooltip("Steps to the next language. It names the language in force, in that language.")]
         public Button languageButton;
 
-        public Color idleColor = new Color(1f, 1f, 1f, 0.12f);
-        public Color selectedColor = new Color(1f, 1f, 1f, 0.92f);
-        public Color idleTextColor = Color.white;
-        public Color selectedTextColor = Color.black;
-        [Tooltip("A key button while it waits for the new key.")]
-        public Color waitingColor = new Color(1f, 0.8f, 0.25f);
 
         /// <summary>What a key button says while it waits.</summary>
         public const string WaitingText = "PRESS A KEY";
@@ -307,8 +301,8 @@ namespace Mech
                 bool waiting = Waiting == key;
                 var label = keyButtons[i].GetComponentInChildren<TMP_Text>();
                 label.text = waiting ? MechText.T(WaitingText) : MechKeys.Label(key).ToUpperInvariant();
-                label.color = waiting ? selectedTextColor : idleTextColor;
-                keyButtons[i].image.color = waiting ? waitingColor : idleColor;
+                // Lit gold while it waits for the new key.
+                if (keyButtons[i].TryGetComponent(out MechButton styled)) styled.Lit = waiting;
             }
         }
 
@@ -329,11 +323,6 @@ namespace Mech
             Mark(button, on);
         }
 
-        void Mark(Button button, bool selected)
-        {
-            button.image.color = selected ? selectedColor : idleColor;
-            var label = button.GetComponentInChildren<TMP_Text>();
-            if (label != null) label.color = selected ? selectedTextColor : idleTextColor;
-        }
+        static void Mark(Button button, bool selected) => MechButton.Mark(button, selected);
     }
 }

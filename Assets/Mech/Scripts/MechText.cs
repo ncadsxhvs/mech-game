@@ -93,10 +93,27 @@ namespace Mech
                 if (s_Display == null) return null;
                 s_Display.name = DisplayAssetName;
                 s_Display.hideFlags = HideFlags.DontSave;
+                // The serif asks for a much taller line than the game's lettering. Given the game's line, a title
+                // takes the same room whatever face it is set in.
+                FitToLettering(s_Display);
                 s_Display.fallbackFontAssetTable = new List<TMP_FontAsset>();
                 if (ChineseFont != null) s_Display.fallbackFontAssetTable.Add(ChineseFont);
                 return s_Display;
             }
+        }
+
+        /// <summary>Gives a face the line of the game's lettering, scaled to its own size.</summary>
+        static void FitToLettering(TMP_FontAsset face)
+        {
+            TMP_FontAsset lettering = TMP_Settings.defaultFontAsset;
+            if (face == null || lettering == null || lettering.faceInfo.pointSize <= 0f) return;
+            FaceInfo own = face.faceInfo;
+            FaceInfo theirs = lettering.faceInfo;
+            float scale = own.pointSize / theirs.pointSize;
+            own.ascentLine = theirs.ascentLine * scale;
+            own.descentLine = theirs.descentLine * scale;
+            own.lineHeight = theirs.lineHeight * scale;
+            face.faceInfo = own;
         }
 
         /// <summary>The Chinese font standing behind the game's lettering, once it is in place.</summary>
@@ -126,17 +143,7 @@ namespace Mech
 
             // The Chinese font asks for a much taller line than the game's lettering. Its characters fit the
             // game's line, so it is given that line, and a label takes the same room in either language.
-            TMP_FontAsset lettering = TMP_Settings.defaultFontAsset;
-            if (lettering != null && lettering.faceInfo.pointSize > 0f)
-            {
-                FaceInfo own = ChineseFont.faceInfo;
-                FaceInfo theirs = lettering.faceInfo;
-                float scale = own.pointSize / theirs.pointSize;
-                own.ascentLine = theirs.ascentLine * scale;
-                own.descentLine = theirs.descentLine * scale;
-                own.lineHeight = theirs.lineHeight * scale;
-                ChineseFont.faceInfo = own;
-            }
+            FitToLettering(ChineseFont);
 
             ChineseFont.name = AssetName;
             ChineseFont.hideFlags = HideFlags.DontSave;

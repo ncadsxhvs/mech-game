@@ -27,7 +27,7 @@ namespace Mech.Tests
         public void CommandLine_NamesThePilotForThisRunOnly()
         {
             string[] oldArgs = MechCommandLine.Args;
-            string oldSaved = PlayerPrefs.GetString(MechNet.NameKey, string.Empty);
+            MechNet.NameKey = MechNet.DefaultNameKey + ".tests";
             try
             {
                 PlayerPrefs.SetString(MechNet.NameKey, "SAVED NAME");
@@ -53,7 +53,8 @@ namespace Mech.Tests
             {
                 MechCommandLine.Args = oldArgs;
                 MechNet.ReadNameFromCommandLine();
-                PlayerPrefs.SetString(MechNet.NameKey, oldSaved);
+                PlayerPrefs.DeleteKey(MechNet.NameKey);
+                MechNet.NameKey = MechNet.DefaultNameKey;
             }
         }
 
