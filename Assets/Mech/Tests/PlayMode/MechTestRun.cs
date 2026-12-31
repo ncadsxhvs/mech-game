@@ -22,6 +22,12 @@ namespace Mech.Tests
         /// and a machine that draws faster than that gets through the waits faster than the clock on the wall.
         /// </summary>
         public const int FrameRate = 60;
+        /// <summary>
+        /// The size of the screen the tests see. Without it a batchmode run has no game view and draws at
+        /// 640x480, or at whatever the layout left open happens to be, and the tests that measure where things
+        /// stand on screen would pass or fail by that.
+        /// </summary>
+        public const int ScreenWidth = 1920, ScreenHeight = 1080;
 
         [OneTimeSetUp]
         public void BeforeAllTests()
@@ -42,6 +48,11 @@ namespace Mech.Tests
             // Nothing holds a frame back to wait for the screen.
             QualitySettings.vSyncCount = 0;
             Application.targetFrameRate = -1;
+#if UNITY_EDITOR
+            // Without graphics, as in the faster half of a batchmode run, there is no screen to size.
+            if (SystemInfo.graphicsDeviceType != UnityEngine.Rendering.GraphicsDeviceType.Null)
+                UnityEditor.PlayModeWindow.SetCustomRenderingResolution(ScreenWidth, ScreenHeight, "Mech tests");
+#endif
         }
 
         [OneTimeTearDown]

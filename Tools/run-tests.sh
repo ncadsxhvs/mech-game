@@ -18,6 +18,8 @@ UNITY_VERSION="$(sed -n 's/^m_EditorVersion: //p' "$PROJECT/ProjectSettings/Proj
 UNITY="${UNITY:-/Applications/Unity/Hub/Editor/$UNITY_VERSION/Unity.app/Contents/MacOS/Unity}"
 COPY="${GUNDAM_TEST_COPY:-$HOME/Library/Caches/gundam-test-copy/$(basename "$PROJECT")}"
 OUT="${GUNDAM_TEST_OUT:-$PROJECT/Logs/tests}"
+# A pass that takes longer than this has hung: Unity is stopped and the pass fails.
+LIMIT="${GUNDAM_TEST_LIMIT:-900}"
 
 tier="all"
 filter=""
@@ -50,9 +52,20 @@ run() {
   local results="$OUT/$name.xml" log="$OUT/$name.log" started=$SECONDS
   rm -f "$results"
   echo "== $name ($platform)"
-  set +e
   "$UNITY" -batchmode -projectPath "$where" -runTests -testPlatform "$platform" \
-    -testResults "$results" -logFile "$log" "$@"
+    -testResults "$results" -logFile "$log" "$@" &
+  local unity=$!
+  while kill -0 "$unity" 2>/dev/null; do
+    if [ $((SECONDS - started)) -ge "$LIMIT" ]; then
+      echo "Stopped after $LIMIT s: the run hung. The end of $log says where." >&2
+      kill "$unity" 2>/dev/null; sleep 5; kill -9 "$unity" 2>/dev/null || true
+      wait "$unity" 2>/dev/null || true
+      return 1
+    fi
+    sleep 1
+  done
+  set +e
+  wait "$unity"
   local code=$?
   set -e
   if [ ! -f "$results" ]; then

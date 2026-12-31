@@ -36,18 +36,15 @@ namespace Mech
     /// A room: two teams of seats, the pilots and bots in them, and the fight that is set up. Offline the
     /// teams page shows a room with the pilot alone in it, made from <see cref="MechTeams"/>. Online the host's
     /// game owns the room and sends it to everybody whenever it changes.
-    /// Seats 0 to 4 are team A and 5 to 9 team B. A raid uses all five seats of a team and fills every one
-    /// without a pilot with a bot; the other maps use the first three. In the fight every pilot sees their
-    /// own team as the blue one.
+    /// Seats 0 to 4 are team A and 5 to 9 team B, on every map. A raid fills every seat without a pilot with a
+    /// bot. In the fight every pilot sees their own team as the blue one.
     /// </summary>
     [Serializable]
     public sealed class MechRoom
     {
-        /// <summary>Seats a team has on a raid, the most of any map.</summary>
-        public const int SeatsPerTeam = 5;
+        /// <summary>Seats a team has: five, on every map.</summary>
+        public const int SeatsPerTeam = MechTeams.SeatsPerTeam;
         public const int SeatCount = SeatsPerTeam * 2;
-        /// <summary>Seats a team has on every map but a raid.</summary>
-        public const int BattleSeats = MechTeams.SeatsPerTeam;
 
         public MechRoomSeat[] seats = NewSeats();
         public string map = "map.city";
@@ -75,8 +72,9 @@ namespace Mech
         public static MechRoom From(MechTeams teams, string name, MechLoadoutChoice loadout, long client = 0)
         {
             var room = new MechRoom();
-            if (teams != null && teams.IsValid)
+            if (teams != null)
             {
+                teams = teams.Clone();
                 for (int i = 0; i < teams.blueBots.Length; i++) room.seats[1 + i].bot = teams.blueBots[i];
                 for (int i = 0; i < teams.redBots.Length; i++) room.seats[SeatsPerTeam + i].bot = teams.redBots[i];
                 room.map = MechMaps.Find(teams.map).id;
@@ -108,15 +106,12 @@ namespace Mech
 
         public bool Raid => MechMaps.Find(map).raid;
 
-        /// <summary>Seats each team uses on the map picked: five on a raid, three otherwise.</summary>
-        public int TeamSize => Raid ? SeatsPerTeam : BattleSeats;
-
         public static int TeamOf(int seat) => seat / SeatsPerTeam;
         public static int SlotOf(int seat) => seat % SeatsPerTeam;
         public static int SeatOf(int team, int slot) => team * SeatsPerTeam + slot;
 
         /// <summary>The seat is one of those the map uses.</summary>
-        public bool IsOpen(int seat) => seat >= 0 && seat < SeatCount && SlotOf(seat) < TeamSize;
+        public bool IsOpen(int seat) => seat >= 0 && seat < SeatCount;
 
         public MechSeatKind Kind(int seat)
         {
@@ -183,7 +178,7 @@ namespace Mech
         public int FreeSeatOn(int team)
         {
             int withBot = -1;
-            for (int slot = 0; slot < TeamSize; slot++)
+            for (int slot = 0; slot < SeatsPerTeam; slot++)
             {
                 int seat = SeatOf(team, slot);
                 if (seats[seat].taken) continue;
@@ -230,30 +225,10 @@ namespace Mech
             return true;
         }
 
-        /// <summary>
-        /// Changes the map. Refused when its teams have too few seats for the pilots in the room. Pilots in a
-        /// seat the new map does not use move to one it does.
-        /// </summary>
+        /// <summary>Changes the map. Every map has five seats a side, so the pilots keep their seats.</summary>
         public bool SetMap(string id)
         {
-            string old = map;
             map = MechMaps.Find(id).id;
-            if (Pilots(0) > TeamSize || Pilots(1) > TeamSize)
-            {
-                map = old;
-                return false;
-            }
-
-            for (int seat = 0; seat < SeatCount; seat++)
-            {
-                if (!seats[seat].taken || IsOpen(seat)) continue;
-                MechRoomSeat pilot = seats[seat];
-                seats[seat] = pilot.Emptied();
-                int to = FreeSeatOn(TeamOf(seat));
-                pilot.bot = seats[to].bot;
-                seats[to] = pilot;
-            }
-
             return true;
         }
 

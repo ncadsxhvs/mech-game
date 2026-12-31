@@ -72,6 +72,69 @@ BONES = {
     "Foot_R": ("Knee_R", (0.15, 0.09, 0.0)),
 }
 
+# ---- Reaper's cape hangs from a grid of joints the game swings: columns across the back, each a chain from the
+# ---- shoulders down. The top joint of each column hangs from the chest. Every body has them; only Reaper's cape
+# ---- is skinned to them.
+
+CAPE_COLUMNS = 5
+CAPE_ROWS = 4
+CAPE_TOP = 1.22
+CAPE_STEP = 0.2
+
+
+def cape_point(u, v):
+    """A point of the cape at rest: u runs across it from the mech's left (0) to its right (1), v down it in
+    joints, from 0 at the shoulders. It hangs a little behind the back, flares toward the hem and wraps forward
+    round the shoulders at the top."""
+    side = 2.0 * u - 1.0
+    x = side * (0.44 + 0.035 * v)
+    y = CAPE_TOP - CAPE_STEP * v
+    z = -0.25 - 0.012 * v + 0.1 * side * side * max(0.0, 1.0 - v / 1.4)
+    return (x, y, z)
+
+
+def cape_bone(column, row):
+    return f"Cape_{column}_{row}"
+
+
+for _c in range(CAPE_COLUMNS):
+    for _r in range(CAPE_ROWS):
+        BONES[cape_bone(_c, _r)] = ("Chest" if _r == 0 else cape_bone(_c, _r - 1),
+                                    cape_point(_c / (CAPE_COLUMNS - 1), _r))
+
+
+def cape_weights(u, v):
+    """How a point of the cape follows the joints: across, between the two nearest columns; down, blended
+    between the joint whose length it lies on and the next one about the middle of each length. Above the first
+    joint it follows the chest. At most four joints, which is what the game skins with."""
+    across = min(max(u, 0.0), 1.0) * (CAPE_COLUMNS - 1)
+    c0 = min(int(across), CAPE_COLUMNS - 2)
+    fc = across - c0
+    row = min(int(max(v, 0.0)), CAPE_ROWS - 1)
+    f = max(v, 0.0) - row
+    rows = []
+    if f < 0.5:
+        rows.append((row - 1, 0.5 - f))
+        rows.append((row, 0.5 + f))
+    elif row < CAPE_ROWS - 1:
+        rows.append((row, 1.5 - f))
+        rows.append((row + 1, f - 0.5))
+    else:
+        rows.append((row, 1.0))
+    weights = {}
+    for r, w in rows:
+        if w <= 0.0:
+            continue
+        if r < 0:
+            weights["Chest"] = weights.get("Chest", 0.0) + w
+            continue
+        for c, wc in ((c0, 1.0 - fc), (c0 + 1, fc)):
+            if wc > 0.0:
+                name = cape_bone(c, r)
+                weights[name] = weights.get(name, 0.0) + w * wc
+    return weights
+
+
 
 def to_blender(v):
     """Game space (Y up, Z forward, left-handed) to Blender space (Z up, right-handed).
@@ -98,7 +161,7 @@ class Model:
     def shrink(self):
         self._grow = None
 
-    def _add(self, obj, bone, mat, bm, rot, centre):
+    def _add(self, obj, bone, mat, bm, rot, centre, weights=None):
         """Turns, places and converts the solid in bm, fixes its normals and stores it."""
         turn = Euler([math.radians(a) for a in rot], "ZXY").to_matrix() if rot else Matrix.Identity(3)
         centre = Vector(centre)
@@ -118,7 +181,8 @@ class Model:
         bm.verts.index_update()
         verts = [v.co.copy() for v in bm.verts]
         faces = [[v.index for v in f.verts] for f in bm.faces]
-        self.parts.setdefault(f"{obj}_{mat}", []).append((verts, faces, bone))
+        # A part follows one bone, or, given weights, each of its vertices follows the bones it names.
+        self.parts.setdefault(f"{obj}_{mat}", []).append((verts, faces, weights if weights else bone))
         bm.free()
 
     @staticmethod
@@ -215,6 +279,41 @@ class Model:
             if w1 > 1e-6:
                 outline.append(at(a1, radius - w1))
             self.prism(obj, bone, mat, centre, outline, thickness, plane="xy", bevel=0.004, seg=1, rot=rot)
+
+    def cloth(self, obj, bone, mat, outer, inner, weights=None):
+        """A sheet of cloth with a thickness: two grids of points, the outer and the inner face, joined round
+        their edges into one closed solid. Each grid is a list of rows, each row a list of points. weights, a
+        grid of the same shape, says which bones each point follows; without it the sheet is stiff on bone."""
+        bm = bmesh.new()
+        rows, cols = len(outer), len(outer[0])
+        o = [[bm.verts.new(p) for p in row] for row in outer]
+        n = [[bm.verts.new(p) for p in row] for row in inner]
+        for i in range(rows - 1):
+            for j in range(cols - 1):
+                bm.faces.new((o[i][j], o[i][j + 1], o[i + 1][j + 1], o[i + 1][j]))
+                bm.faces.new((n[i][j], n[i + 1][j], n[i + 1][j + 1], n[i][j + 1]))
+        for j in range(cols - 1):
+            for i in (0, rows - 1):
+                bm.faces.new((o[i][j], n[i][j], n[i][j + 1], o[i][j + 1]))
+        for i in range(rows - 1):
+            for j in (0, cols - 1):
+                bm.faces.new((o[i][j], o[i + 1][j], n[i + 1][j], n[i][j]))
+        flat = None
+        if weights:
+            # The vertices were made row by row, the outer face first, and keep that order.
+            flat = [w for row in weights for w in row] * 2
+        self._add(obj, bone, mat, bm, None, (0.0, 0.0, 0.0), flat)
+
+    def rod(self, obj, bone, mat, a, b, radius, segments=10):
+        """A round rod from one point to another."""
+        a, b = Vector(a), Vector(b)
+        bm = bmesh.new()
+        bmesh.ops.create_cone(bm, cap_ends=True, cap_tris=False, segments=segments, radius1=radius,
+                              radius2=radius, depth=(b - a).length)
+        turn = Vector((0.0, 0.0, 1.0)).rotation_difference((b - a).normalized()).to_matrix()
+        for v in bm.verts:
+            v.co = turn @ v.co
+        self._add(obj, bone, mat, bm, None, (a + b) / 2)
 
     def ball(self, obj, bone, mat, centre, radius, squash=(1.0, 1.0, 1.0)):
         bm = bmesh.new()
@@ -611,15 +710,60 @@ def build_seraph(m, P):
         foot_part(m, B, s, f"Foot_{side}")
 
 
+def cape(m, C, K):
+    """Reaper's cape. The cloth, filed under K, hangs from the shoulders to the knees on the cape joints, which
+    the game swings as the mech moves; its hem is torn into teeth with two deep rips. A rim set with studs runs
+    along the shoulders where the cloth is fastened, with a clasp at each end; those are on the chest, under C."""
+    cols, rows = 33, 17
+
+    def hem(u, j):
+        tooth = 0.28 if j % 2 else 0.0
+        tear = sum(1.1 * max(0.0, 1.0 - abs(u - c) / 0.05) for c in (0.3, 0.68))
+        return 4.0 - tooth - tear + 0.12 * math.sin(u * 23.0)
+
+    outer, inner, weights = [], [], []
+    for i in range(rows):
+        t = i / (rows - 1)
+        row_out, row_in, row_w = [], [], []
+        for j in range(cols):
+            u = j / (cols - 1)
+            v = hem(u, j) * t
+            x, y, z = cape_point(u, v)
+            row_out.append((x, y, z))
+            row_in.append((x, y, z + 0.022))
+            row_w.append(cape_weights(u, v))
+        outer.append(row_out)
+        inner.append(row_in)
+        weights.append(row_w)
+    m.cloth(K, "Chest", "Trim", outer, inner, weights)
+
+    # The rim along the shoulders, studs on it, and a round clasp at each end.
+    line = []
+    for k in range(9):
+        x, y, z = cape_point(k / 8, 0.0)
+        line.append((x, y + 0.01, z - 0.016))
+    for k in range(8):
+        m.rod(C, "Chest", "Frame", line[k], line[k + 1], 0.019)
+        if k % 2 == 1:
+            m.box(C, "Chest", "Accent", line[k], (0.042, 0.032, 0.042), bevel=0.006)
+    for end in (line[0], line[-1]):
+        m.cyl(C, "Chest", "Frame", end, 0.05, 0.03, axis="z", segments=16)
+        m.ball(C, "Chest", "Accent", (end[0], end[1], end[2] - 0.018), 0.026, squash=(1.0, 1.0, 0.6))
+
+
 def build_reaper(m, P):
-    """Death itself: a skull in a hood, bare ribs and bones under a ragged cloak, a scythe across the back."""
+    """Death itself: a skull in a hood, bare ribs and bones under a ragged cloak and a torn cape that swings as it
+    moves, a scythe across the back."""
     B = P + "Body"
 
     def rag(bone, at, width, length, plane, rot, point=0.0):
-        """A strip of cloth that ends in a ragged point. point slides the point along the hem."""
-        m.prism(P + "Cloak", bone, "Trim", at,
-                [(-width / 2, 0.0), (width / 2, 0.0), (width / 2, -length + 0.13), (width * point, -length),
-                 (-width / 2, -length + 0.07)], 0.022, plane=plane, bevel=0.006, rot=rot)
+        """A strip of cloth that hangs down and ends in a ragged point. point slides the point along the hem."""
+        outline = [(-width / 2, 0.0), (width / 2, 0.0), (width / 2, -length + 0.13), (width * point, -length),
+                   (-width / 2, -length + 0.07)]
+        # Across the strip, then down it. Side on, in Y and Z, the first of the pair is the height, so swap them.
+        if plane == "yz":
+            outline = [(down, across) for across, down in outline]
+        m.prism(P + "Cloak", bone, "Trim", at, outline, 0.022, plane=plane, bevel=0.006, rot=rot)
 
     # ---- Hips: a bare pelvis under a belt, with rags hanging from it that leave the legs free.
     m.box(B, "Hips", "Frame", (0, 0.655, 0), (0.3, 0.17, 0.2), bevel=0.03)
@@ -649,15 +793,14 @@ def build_reaper(m, P):
         m.cyl(B, "Chest", "Frame", (0.3 * s, 1.12, 0), 0.075, 0.14)
     m.cyl(B, "Chest", "Armor", (0, 1.255, 0), 0.05, 0.06, axis="y")
 
-    # ---- Cloak: a mantle over the shoulders and four ragged lengths down the back.
+    # ---- Cloak: a mantle over the shoulders, and over it a cape that hangs to the knees and swings as the
+    # ---- mech moves, with a rim of studs where it is fastened.
     m.box(P + "Cloak", "Chest", "Trim", (0, 1.215, -0.03), (0.58, 0.07, 0.36), bevel=0.025, top=(0.75, 0.8))
-    for i, (length, point) in enumerate(((0.72, 0.3), (0.98, -0.25), (0.82, 0.2), (1.02, -0.3))):
-        k = i - 1.5
-        rag("Chest", (0.16 * k, 1.21, -0.19 + 0.012 * k * k), 0.19, length, "xy", (7, -7 * k, 0), point)
+    cape(m, P + "Cloak", P + "Cape")
 
-    # ---- Scythe, slung across the back: a long shaft and a blade that arcs over the shoulder.
+    # ---- Scythe, slung across the back under the cape: a long shaft and a blade that arcs over the shoulder.
     S = P + "Scythe"
-    centre, lean = (0.0, 1.0, -0.45), (0, 0, 22)
+    centre, lean = (0.0, 1.0, -0.3), (0, 0, 22)
     m.cyl(S, "Chest", "Frame", centre, 0.02, 1.75, axis="y", segments=12, rot=lean)
     m.cyl(S, "Chest", "Armor", centre, 0.03, 0.1, axis="y", segments=12, rot=lean)
     m.blade_arc(S, "Chest", "Accent", centre, (0.1, 0.25), 0.6, 102, 4, 0.18, 0.02, rot=lean)
@@ -1523,12 +1666,11 @@ def make_armature():
 
 def make_object(name, pieces, materials, rig, collection):
     bm = bmesh.new()
-    weights = bm.verts.layers.int.new("bone")
-    bones = list(BONES)
+    # Which bones each vertex follows, in the order the vertices are made.
+    owner = []
     for verts, faces, bone in pieces:
         made = [bm.verts.new(v) for v in verts]
-        for v in made:
-            v[weights] = bones.index(bone)
+        owner.extend(bone if isinstance(bone, list) else [{bone: 1.0}] * len(made))
         for face in faces:
             bm.faces.new([made[i] for i in face]).smooth = True
     bm.normal_update()
@@ -1548,20 +1690,19 @@ def make_object(name, pieces, materials, rig, collection):
 
     mesh = bpy.data.meshes.new(name)
     bm.verts.index_update()
-    owner = [v[weights] for v in bm.verts]
     bm.to_mesh(mesh)
     bm.free()
     mesh.materials.append(materials[name.rsplit("_", 1)[1]])
 
     obj = bpy.data.objects.new(name, mesh)
     collection.objects.link(obj)
-    # Hard surface: every vertex belongs wholly to one bone, so plates never bend.
+    # Hard surface: every vertex belongs wholly to one bone, so plates never bend. Only cloth is shared out.
     groups = {}
-    for index, bone_index in enumerate(owner):
-        bone = bones[bone_index]
-        if bone not in groups:
-            groups[bone] = obj.vertex_groups.new(name=bone)
-        groups[bone].add([index], 1.0, "REPLACE")
+    for index, weights in enumerate(owner):
+        for bone, weight in weights.items():
+            if bone not in groups:
+                groups[bone] = obj.vertex_groups.new(name=bone)
+            groups[bone].add([index], weight, "REPLACE")
 
     # Shade by the big flat faces, so the narrow bevels catch the light without bending the panels.
     weighted = obj.modifiers.new("WeightedNormal", "WEIGHTED_NORMAL")

@@ -322,7 +322,7 @@ namespace Mech.Tests
         public IEnumerator Chinese_LeavesNoEnglishInABattle()
         {
             SetLanguage(MechText.Chinese);
-            MechSession.Teams = new MechTeams { length = "match.quick", blueBots = new[] { true, false } };
+            MechSession.Teams = new MechTeams { length = "match.quick", blueBots = new[] { true, false, false, false } };
             yield return Open(BattlePath);
             var player = GameObject.Find("PlayerMech");
             var input = player.GetComponent<MechInput>();

@@ -133,18 +133,18 @@ namespace Mech
     }
 
     /// <summary>
-    /// Who fights and where: three seats a side. The pilot always has the first blue seat, every other seat is either
-    /// empty or flown by a bot.
+    /// Who fights and where: five seats a side on every map. The pilot always has the first blue seat, every other
+    /// seat is either empty or flown by a bot.
     /// </summary>
     [Serializable]
     public sealed class MechTeams
     {
-        public const int SeatsPerTeam = 3;
+        public const int SeatsPerTeam = 5;
 
-        [Tooltip("The two blue seats beside the pilot. True puts a bot in the seat.")]
-        public bool[] blueBots = { false, false };
-        [Tooltip("The three red seats. True puts a bot in the seat.")]
-        public bool[] redBots = { true, false, false };
+        [Tooltip("The four blue seats beside the pilot. True puts a bot in the seat.")]
+        public bool[] blueBots = { false, false, false, false };
+        [Tooltip("The five red seats. True puts a bot in the seat.")]
+        public bool[] redBots = { true, false, false, false, false };
         [Tooltip("Id of the map the fight is on.")]
         public string map = "map.city";
         [Tooltip("Id of the match length.")]
@@ -154,17 +154,24 @@ namespace Mech
         public int BlueCount => 1 + Count(blueBots);
         public int RedCount => Count(redBots);
 
-        /// <summary>Both lists have the length the seats call for. A save from another version may not.</summary>
-        public bool IsValid => blueBots != null && blueBots.Length == SeatsPerTeam - 1 &&
-                               redBots != null && redBots.Length == SeatsPerTeam;
-
+        /// <summary>
+        /// A copy whose lists have the length the seats call for. Seats a shorter list leaves out, as in a save
+        /// from when there were three a side, stand empty; the bots it has keep their seats.
+        /// </summary>
         public MechTeams Clone() => new MechTeams
         {
-            blueBots = (bool[])blueBots.Clone(),
-            redBots = (bool[])redBots.Clone(),
+            blueBots = Fitted(blueBots, SeatsPerTeam - 1),
+            redBots = Fitted(redBots, SeatsPerTeam),
             map = map,
             length = length,
         };
+
+        static bool[] Fitted(bool[] seats, int length)
+        {
+            var fitted = new bool[length];
+            if (seats != null) Array.Copy(seats, fitted, Mathf.Min(seats.Length, length));
+            return fitted;
+        }
 
         static int Count(bool[] seats)
         {
@@ -251,8 +258,7 @@ namespace Mech
             if (string.IsNullOrEmpty(json)) return null;
             try
             {
-                var teams = JsonUtility.FromJson<MechTeams>(json);
-                return teams != null && teams.IsValid ? teams : null;
+                return JsonUtility.FromJson<MechTeams>(json)?.Clone();
             }
             catch (ArgumentException)
             {

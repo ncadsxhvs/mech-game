@@ -161,7 +161,8 @@ namespace Mech
         /// <summary>Puts a bot in every seat the teams ask for and takes the others out of the fight.</summary>
         public void Apply(MechTeams teams)
         {
-            if (teams == null || !teams.IsValid) return;
+            if (teams == null) return;
+            teams = teams.Clone();
             if (!everySeatFilled)
             {
                 Seat(blueBots, teams.blueBots);

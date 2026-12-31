@@ -192,7 +192,7 @@ namespace Mech.Tests
         [UnityTest]
         public IEnumerator Roster_ListsTheAlliesInTheFightAndDimsADestroyedOne()
         {
-            yield return LoadBattle(new MechTeams { blueBots = new[] { false, true } });
+            yield return LoadBattle(new MechTeams { blueBots = new[] { false, true, false, false } });
             var roster = Hud<MechRoster>();
             var legend = Hud<MechLegend>();
             legend.Forced = false;
@@ -449,7 +449,7 @@ namespace Mech.Tests
         [UnityTest]
         public IEnumerator Radar_PutsEveryUnitWhereItIsSeenFromTheCamera()
         {
-            yield return LoadBattle(new MechTeams { blueBots = new[] { true, false } });
+            yield return LoadBattle(new MechTeams { blueBots = new[] { true, false, false, false } });
             var radar = Hud<MechRadar>();
             Transform view = Camera.main.transform;
             Damageable enemy = _match.redBots[0], ally = _match.blueBots[0];

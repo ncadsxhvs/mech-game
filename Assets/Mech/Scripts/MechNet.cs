@@ -23,7 +23,7 @@ namespace Mech
     public sealed class MechNet : MonoBehaviour
     {
         /// <summary>Games of another version are turned away, since they would not agree on anything.</summary>
-        public static string Protocol => "aimless-mech-net-2/" + Application.version;
+        public static string Protocol => "aimless-mech-net-3/" + Application.version;
 
         public const string NameKey = "mech.pilotName";
         public const int MaxNameLength = 16;

@@ -236,17 +236,17 @@ namespace Mech.EditorTools
             float blueYaw = rift ? MechRiftBuilder.BlueYaw : 0f, redYaw = rift ? MechRiftBuilder.RedYaw : 180f;
             Vector3 redAt = rift ? MechRiftBuilder.RedSpawn + lift : new Vector3(0f, 0.05f, 34f);
             Vector3[] redBesides = rift
-                ? new[] { new Vector3(-3f, 0.05f, 66f), new Vector3(-3f, 0.05f, 74f) }
-                : new[] { new Vector3(-5f, 0.05f, 31f), new Vector3(5f, 0.05f, 31f) };
+                ? new[] { new Vector3(-3f, 0.05f, 66f), new Vector3(-3f, 0.05f, 74f), new Vector3(-7f, 0.05f, 66f), new Vector3(-7f, 0.05f, 74f) }
+                : new[] { new Vector3(-5f, 0.05f, 31f), new Vector3(5f, 0.05f, 31f), new Vector3(-10f, 0.05f, 31f), new Vector3(10f, 0.05f, 31f) };
             Vector3[] blueBesides = rift
-                ? new[] { new Vector3(3f, 0.05f, -74f), new Vector3(3f, 0.05f, -66f) }
-                : new[] { new Vector3(-5f, 0.05f, -28f), new Vector3(5f, 0.05f, -28f) };
+                ? new[] { new Vector3(3f, 0.05f, -74f), new Vector3(3f, 0.05f, -66f), new Vector3(7f, 0.05f, -74f), new Vector3(7f, 0.05f, -66f) }
+                : new[] { new Vector3(-5f, 0.05f, -28f), new Vector3(5f, 0.05f, -28f), new Vector3(-10f, 0.05f, -28f), new Vector3(10f, 0.05f, -28f) };
 
             GameObject player = PlaceMech(playerPrefab, playerAt, blueYaw);
             MechCamera cameraRig = BuildCamera(player);
             MechAtmosphere.Attach(cameraRig.GetComponent<Camera>(), look);
             WirePlayer(player, cameraRig);
-            // The team fight, three seats a side. The pilot has the first blue seat. Every other seat is a bot
+            // The team fight, five seats a side. The pilot has the first blue seat. Every other seat is a bot
             // that stands ready in the scene: only the first red one is in the fight unless the lobby asks for
             // more. Each bot has its own type, looks and dice, so no two fight alike.
             MechMatch match = new GameObject("Match").AddComponent<MechMatch>();
@@ -257,11 +257,15 @@ namespace Mech.EditorTools
                 PlaceBot(botPrefab, "BotMech", redAt, redYaw, "skin.dark", "body.vanguard", 12345, true),
                 PlaceBot(botPrefab, "BotMech_2", redBesides[0], redYaw, "skin.crimson", "body.reaper", 2222, false),
                 PlaceBot(botPrefab, "BotMech_3", redBesides[1], redYaw, "skin.dark", "body.seraph", 3333, false),
+                PlaceBot(botPrefab, "BotMech_4", redBesides[2], redYaw, "skin.crimson", "body.nocturne", 6666, false),
+                PlaceBot(botPrefab, "BotMech_5", redBesides[3], redYaw, "skin.dark", "body.ironclad", 7777, false),
             };
             match.blueBots = new[]
             {
                 PlaceBot(allyPrefab, "AllyMech_1", blueBesides[0], blueYaw, "skin.navy", "body.reaper", 4444, false),
                 PlaceBot(allyPrefab, "AllyMech_2", blueBesides[1], blueYaw, "skin.navy", "body.seraph", 5555, false),
+                PlaceBot(allyPrefab, "AllyMech_3", blueBesides[2], blueYaw, "skin.navy", "body.nocturne", 8888, false),
+                PlaceBot(allyPrefab, "AllyMech_4", blueBesides[3], blueYaw, "skin.navy", "body.oracle", 9999, false),
             };
             if (rift) BuildRiftDummies(materials);
             else BuildDummies(materials, arena == Arena.Desert);
@@ -1339,6 +1343,11 @@ namespace Mech.EditorTools
                 torso = MechRigBuilder.Torso(mech.transform, bodyHolders[i], rig),
             }).ToArray();
             worn.startingBody = MechRigBuilder.Bodies[0].id;
+            // Reaper's cape swings as the mech moves, and its spare weapons are kept under it.
+            MechCape cape = MechRigBuilder.Cape(mech, rig, bodyHolders);
+            if (cape != null)
+                foreach (MechBodyEntry entry in worn.bodies)
+                    entry.caped = entry.root == cape.body;
             // The special move comes with the character.
             special.body = worn;
             special.RefreshMove();

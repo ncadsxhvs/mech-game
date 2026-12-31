@@ -97,7 +97,7 @@ To end the beta or to shut out a leaked password, change the password or switch 
 
 ## Playing online
 
-The game has private rooms on every map: up to three against three, or five against five on the Ore Basin resource raid.
+The game has private rooms on every map: up to five against five on every map.
 The Web build on Unity Play joins the same rooms as a desktop build.
 Online play goes through the same teams page as a game against bots.
 
@@ -205,6 +205,10 @@ How the tests are laid out:
   The first pass runs without graphics, which is several times faster.
   The second runs the fixtures marked `[Category("Graphics")]` with graphics, because the menus, lobby and online screens draw into render textures.
   Give a new fixture that tag if it fails without graphics.
+- With graphics the tests see a 1920x1080 screen, whatever the machine.
+  This adds one "Mech tests" entry to the Game view's size list.
+- A pass that runs longer than 15 minutes is taken to have hung and is stopped (`GUNDAM_TEST_LIMIT` changes this).
+- The tutorial package that came with the project template stays out of batchmode runs (`MechBatchmodeQuiet`): its startup could hang a test run.
 
 ## Troubleshooting
 

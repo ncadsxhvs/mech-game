@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -111,7 +112,8 @@ namespace Mech.EditorTools
             var box = new Bounds();
             foreach (SkinnedMeshRenderer part in body.GetComponentsInChildren<SkinnedMeshRenderer>(true))
             {
-                if (part.sharedMesh == null) continue;
+                // A cape hangs over what is on the back, not under it.
+                if (part.sharedMesh == null || IsCape(part)) continue;
                 Matrix4x4 toMech = mech.worldToLocalMatrix * part.transform.localToWorldMatrix;
                 foreach (Vector3 vertex in part.sharedMesh.vertices)
                 {
@@ -125,6 +127,80 @@ namespace Mech.EditorTools
 
             if (!any) throw new System.InvalidOperationException($"The body \"{body.name}\" has no torso.");
             return box;
+        }
+
+        /// <summary>Cloth that swings: skinned to the cape joints, not to the body's own.</summary>
+        static bool IsCape(SkinnedMeshRenderer part)
+        {
+            // Every mesh lists the whole skeleton; what counts is which joints its vertices follow.
+            if (part.sharedMesh == null) return false;
+            Transform[] bones = part.bones;
+            foreach (BoneWeight1 weight in part.sharedMesh.GetAllBoneWeights())
+                if (weight.weight > 0f && weight.boneIndex < bones.Length && bones[weight.boneIndex] != null &&
+                    bones[weight.boneIndex].name.StartsWith("Cape_"))
+                    return true;
+            return false;
+        }
+
+        /// <summary>
+        /// Puts a swinging cape on the mech for the body that has one, Reaper: on the joints its cloth is skinned
+        /// to, kept out of the body, the limbs and what the body carries on its back. Nothing for a model without
+        /// cape joints.
+        /// </summary>
+        public static MechCape Cape(GameObject mech, MechRigAnimator rig, GameObject[] bodies)
+        {
+            const int columns = 5, rows = 4;
+            var joints = new Transform[columns * rows];
+            for (int c = 0; c < columns; c++)
+            for (int r = 0; r < rows; r++)
+            {
+                joints[c * rows + r] = FindDeep(rig.rig, $"Cape_{c}_{r}");
+                if (joints[c * rows + r] == null) return null;
+            }
+
+            GameObject wearer = bodies.FirstOrDefault(body =>
+                body.GetComponentsInChildren<SkinnedMeshRenderer>(true).Any(IsCape));
+            if (wearer == null) return null;
+
+            var cape = mech.AddComponent<MechCape>();
+            cape.body = wearer;
+            cape.chest = rig.chest;
+            cape.joints = joints;
+            cape.columns = columns;
+            cape.rows = rows;
+
+            Transform Bone(string name) =>
+                FindDeep(rig.rig, name) ?? throw new MissingReferenceException($"The mech model has no joint \"{name}\".");
+            var capsules = new List<(Transform from, Transform to, float radius)>
+            {
+                (rig.hips, rig.head, 0.21f),
+            };
+            foreach (string side in new[] { "L", "R" })
+            {
+                capsules.Add((Bone($"Leg_{side}"), Bone($"Knee_{side}"), 0.09f));
+                capsules.Add((Bone($"Knee_{side}"), Bone($"Foot_{side}"), 0.085f));
+                capsules.Add((Bone($"Arm_{side}"), Bone($"Elbow_{side}"), 0.09f));
+                capsules.Add((Bone($"Elbow_{side}"), Bone($"Hand_{side}"), 0.085f));
+            }
+            cape.capsuleFrom = capsules.Select(capsule => capsule.from).ToArray();
+            cape.capsuleTo = capsules.Select(capsule => capsule.to).ToArray();
+            cape.capsuleRadius = capsules.Select(capsule => capsule.radius).ToArray();
+
+            // What the body itself carries on its back goes under the cape too.
+            Transform stowed = wearer.transform.Cast<Transform>().FirstOrDefault(child => child.name.StartsWith("Stowed_"));
+            if (stowed != null)
+            {
+                cape.underneath = stowed.gameObject;
+                float depth = float.PositiveInfinity;
+                foreach (SkinnedMeshRenderer part in stowed.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+                {
+                    Matrix4x4 toChest = rig.chest.worldToLocalMatrix * part.transform.localToWorldMatrix;
+                    foreach (Vector3 vertex in part.sharedMesh.vertices)
+                        depth = Mathf.Min(depth, toChest.MultiplyPoint3x4(vertex).z);
+                }
+                cape.underneathDepth = depth;
+            }
+            return cape;
         }
 
         /// <summary>
