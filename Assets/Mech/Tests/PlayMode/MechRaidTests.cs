@@ -467,15 +467,16 @@ namespace Mech.Tests
         {
             var room = MechRoom.From(new MechTeams { map = "map.basin" }, "P", new MechLoadoutChoice());
             Assert.IsTrue(room.Raid);
-            Assert.AreEqual(5, room.TeamSize);
             Assert.AreEqual(5, room.Strength(0), "The pilot and four bots");
             Assert.AreEqual(5, room.Strength(1));
             Assert.IsFalse(room.ToggleBot(1), "A raid's bots cannot be taken out");
 
-            // Back on a battle map the fourth and fifth seats close.
+            // A battle map keeps all five seats a side, and lets the pilot take its bots out.
             Assert.IsTrue(room.SetMap("map.city"));
-            Assert.AreEqual(3, room.TeamSize);
-            Assert.AreEqual(MechSeatKind.Empty, room.Kind(3));
+            Assert.IsTrue(room.IsOpen(4) && room.IsOpen(9));
+            Assert.AreEqual(MechSeatKind.Empty, room.Kind(4), "Off a raid only the bots asked for fight");
+            Assert.IsTrue(room.ToggleBot(4));
+            Assert.AreEqual(MechSeatKind.Bot, room.Kind(4));
         }
     }
 }

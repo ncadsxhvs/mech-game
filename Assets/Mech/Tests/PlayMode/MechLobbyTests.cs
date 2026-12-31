@@ -588,9 +588,9 @@ namespace Mech.Tests
             Assert.IsTrue(_lobby.title.gameObject.activeSelf);
             Assert.AreEqual("TEAMS", _lobby.title.text);
             Assert.AreEqual(MechRoom.SeatCount, _lobby.seats.Length);
-            Assert.AreEqual(3, _lobby.seats.Count(seat => seat.gameObject.activeSelf && MechRoom.TeamOf(Array.IndexOf(_lobby.seats, seat)) == 0),
-                "Three blue seats away from a raid");
-            Assert.AreEqual(3, _lobby.seats.Count(seat => seat.gameObject.activeSelf && MechRoom.TeamOf(Array.IndexOf(_lobby.seats, seat)) == 1));
+            Assert.AreEqual(5, _lobby.seats.Count(seat => seat.gameObject.activeSelf && MechRoom.TeamOf(Array.IndexOf(_lobby.seats, seat)) == 0),
+                "Five blue seats on every map");
+            Assert.AreEqual(5, _lobby.seats.Count(seat => seat.gameObject.activeSelf && MechRoom.TeamOf(Array.IndexOf(_lobby.seats, seat)) == 1));
             Assert.AreEqual("YOU  -  MELEE", _lobby.seats[0].GetComponentInChildren<TMP_Text>().text);
             Assert.IsFalse(_lobby.seats[0].interactable, "The pilot's own seat cannot be clicked");
             // One bot to fight, unless the pilot asks for more.
@@ -600,30 +600,24 @@ namespace Mech.Tests
             Assert.AreEqual(_lobby.idleColor, _lobby.seats[1].image.color);
             AssertEverythingFits();
 
-            Click(_lobby.seats[1]);
-            Click(_lobby.seats[2]);
-            Click(_lobby.seats[6]);
-            Click(_lobby.seats[7]);
+            foreach (int seat in new[] { 1, 2, 3, 4, 6, 7, 8, 9 }) Click(_lobby.seats[seat]);
             yield return null;
-            Assert.AreEqual("3 VS 3", _lobby.detailTitle.text);
-            StringAssert.Contains("you and 2 bots", _lobby.detailBody.text);
-            StringAssert.Contains("Red: 3 bots", _lobby.detailBody.text);
+            Assert.AreEqual("5 VS 5", _lobby.detailTitle.text);
+            StringAssert.Contains("you and 4 bots", _lobby.detailBody.text);
+            StringAssert.Contains("Red: 5 bots", _lobby.detailBody.text);
             Assert.AreEqual(_lobby.selectedColor, _lobby.seats[2].image.color);
             StringAssert.StartsWith("BOT", _lobby.seats[2].GetComponentInChildren<TMP_Text>().text);
             AssertEverythingFits();
 
             // A second click takes the bot out again. The red team can be left empty altogether.
-            Click(_lobby.seats[1]);
-            Click(_lobby.seats[5]);
-            Click(_lobby.seats[6]);
-            Click(_lobby.seats[7]);
+            foreach (int seat in new[] { 1, 3, 4, 5, 6, 7, 8, 9 }) Click(_lobby.seats[seat]);
             yield return null;
             Assert.AreEqual("2 VS 0", _lobby.detailTitle.text);
             StringAssert.StartsWith("EMPTY", _lobby.seats[1].GetComponentInChildren<TMP_Text>().text);
             Assert.AreEqual(_lobby.idleColor, _lobby.seats[5].image.color);
             AssertEverythingFits();
-            CollectionAssert.AreEqual(new[] { false, true }, _lobby.Teams.blueBots);
-            CollectionAssert.AreEqual(new[] { false, false, false }, _lobby.Teams.redBots);
+            CollectionAssert.AreEqual(new[] { false, true, false, false }, _lobby.Teams.blueBots);
+            CollectionAssert.AreEqual(new[] { false, false, false, false, false }, _lobby.Teams.redBots);
 
             // The teams were reached from the loadout, so back goes one step, to the loadout, and from there to
             // the character page; the mech is still what was picked.
@@ -644,8 +638,21 @@ namespace Mech.Tests
             MechSession.Choice = null;
             MechSession.Teams = null;
             yield return LoadLobby();
-            CollectionAssert.AreEqual(new[] { false, true }, _lobby.Teams.blueBots);
-            CollectionAssert.AreEqual(new[] { false, false, false }, _lobby.Teams.redBots);
+            CollectionAssert.AreEqual(new[] { false, true, false, false }, _lobby.Teams.blueBots);
+            CollectionAssert.AreEqual(new[] { false, false, false, false, false }, _lobby.Teams.redBots);
+        }
+
+        [Test]
+        public void ASaveFromThreeASide_KeepsItsBots_AndOpensTheNewSeatsEmpty()
+        {
+            PlayerPrefs.SetString(MechSession.SaveKey + ".teams",
+                "{\"blueBots\":[true,false],\"redBots\":[true,false,true],\"map\":\"map.desert\",\"length\":\"match.long\"}");
+            MechTeams teams = MechSession.LoadSavedTeams();
+            Assert.IsNotNull(teams, "An older save was thrown away");
+            CollectionAssert.AreEqual(new[] { true, false, false, false }, teams.blueBots);
+            CollectionAssert.AreEqual(new[] { true, false, true, false, false }, teams.redBots);
+            Assert.AreEqual("map.desert", teams.map);
+            Assert.AreEqual("match.long", teams.length);
         }
 
         [UnityTest]
@@ -756,14 +763,11 @@ namespace Mech.Tests
         }
 
         [UnityTest]
-        public IEnumerator Launch_WithEverySeatTaken_IsThreeAgainstThree()
+        public IEnumerator Launch_WithEverySeatTaken_IsFiveAgainstFive()
         {
             Click(_lobby.teamsButton);
             yield return null;
-            Click(_lobby.seats[1]);
-            Click(_lobby.seats[2]);
-            Click(_lobby.seats[6]);
-            Click(_lobby.seats[7]);
+            foreach (int seat in new[] { 1, 2, 3, 4, 6, 7, 8, 9 }) Click(_lobby.seats[seat]);
             yield return null;
             yield return LaunchWithoutSlip();
 
@@ -778,8 +782,8 @@ namespace Mech.Tests
 
             var match = UnityEngine.Object.FindAnyObjectByType<MechMatch>();
             Assert.IsNotNull(match, "The battle has no match");
-            Assert.AreEqual(3, match.BlueCount);
-            Assert.AreEqual(3, match.RedCount);
+            Assert.AreEqual(5, match.BlueCount);
+            Assert.AreEqual(5, match.RedCount);
             foreach (Damageable bot in match.blueBots)
             {
                 Assert.IsTrue(bot.isActiveAndEnabled, $"{bot.name} is not in the fight");
@@ -806,7 +810,7 @@ namespace Mech.Tests
             var teamHud = UnityEngine.Object.FindAnyObjectByType<TeamHud>();
             Assert.IsNotNull(teamHud);
             yield return null;
-            Assert.AreEqual("3 VS 3", teamHud.sizes.text);
+            Assert.AreEqual("5 VS 5", teamHud.sizes.text);
         }
 
         [UnityTest]

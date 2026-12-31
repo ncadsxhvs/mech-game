@@ -115,7 +115,7 @@ namespace Mech
 
         [Header("Teams")]
         [Tooltip("Every seat, in the order of MechRoom: the five of the blue team (team A), then the red team's. " +
-                 "The pilot sits in the first one, offline. A raid uses all five a side, other maps three.")]
+                 "The pilot sits in the first one, offline. Every map uses all five a side.")]
         public Button[] seats = Array.Empty<Button>();
         public TMP_Text blueHeading;
         public TMP_Text redHeading;
@@ -404,7 +404,7 @@ namespace Mech
                     ? "An online room. Friends join with its code; the host sets up the fight."
                     : ShownRoom.Raid
                     ? "Five against five, every seat filled. Pick the map, then launch."
-                    : "Up to three against three. Fill the seats with bots, then launch.");
+                    : "Up to five against five. Fill the seats with bots, then launch.");
         }
 
         // ---- The teams ----
@@ -476,28 +476,23 @@ namespace Mech
             RefreshTeams();
         }
 
-        // Where the seats stand: three a side, or five smaller ones on a raid.
-        const float SeatTop = -230f, SeatStep = 64f, SeatHeight = 56f, SeatFont = 22f;
-        const float RaidSeatTop = -216f, RaidSeatStep = 41f, RaidSeatHeight = 38f, RaidSeatFont = 18f;
+        // Where the seats stand: five a side, on every map.
+        const float SeatTop = -216f, SeatStep = 41f, SeatHeight = 38f, SeatFont = 18f;
         const float TeamGap = 246f;
 
-        void PlaceSeats(int teamSize)
+        void PlaceSeats()
         {
-            bool raid = teamSize > MechRoom.BattleSeats;
             for (int seat = 0; seat < seats.Length; seat++)
             {
                 if (seats[seat] == null) continue;
                 var rect = (RectTransform)seats[seat].transform;
-                int slot = MechRoom.SlotOf(seat);
-                float y = (raid ? RaidSeatTop - slot * RaidSeatStep : SeatTop - slot * SeatStep) -
-                          MechRoom.TeamOf(seat) * TeamGap;
-                float height = raid ? RaidSeatHeight : SeatHeight;
+                float y = SeatTop - MechRoom.SlotOf(seat) * SeatStep - MechRoom.TeamOf(seat) * TeamGap;
                 rect.anchoredPosition = new Vector2(rect.anchoredPosition.x, y);
-                rect.sizeDelta = new Vector2(rect.sizeDelta.x, height);
+                rect.sizeDelta = new Vector2(rect.sizeDelta.x, SeatHeight);
                 TMP_Text label = seats[seat].GetComponentInChildren<TMP_Text>(true);
                 if (label == null) continue;
-                label.rectTransform.sizeDelta = new Vector2(label.rectTransform.sizeDelta.x, height - 8f);
-                label.fontSizeMax = raid ? RaidSeatFont : SeatFont;
+                label.rectTransform.sizeDelta = new Vector2(label.rectTransform.sizeDelta.x, SeatHeight - 8f);
+                label.fontSizeMax = SeatFont;
             }
         }
 
@@ -580,7 +575,7 @@ namespace Mech
                     ? MechRoom.TeamOf(mine) == 1 ? "TEAM B  -  YOUR SIDE" : "TEAM B"
                     : "RED TEAM  -  THE ENEMY");
 
-            PlaceSeats(room.TeamSize);
+            PlaceSeats();
             for (int seat = 0; seat < seats.Length && seat < MechRoom.SeatCount; seat++)
             {
                 Button button = seats[seat];

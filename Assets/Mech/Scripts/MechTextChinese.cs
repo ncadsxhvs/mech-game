@@ -12,7 +12,7 @@ namespace Mech
         static readonly Dictionary<string, string> ChineseWords = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
             // ---- Main menu ----
-            ["Team mech combat, up to three against three."] = "机甲团队对战，最多三对三。",
+            ["Team mech combat, up to five against five."] = "机甲团队对战，最多五对五。",
             ["START GAME"] = "开始游戏",
             ["or press Enter"] = "或按 Enter",
             ["SETTINGS"] = "设置",
@@ -186,7 +186,7 @@ namespace Mech
             ["HANGAR"] = "机库",
             ["TEAMS"] = "队伍",
             ["Build your mech, then pick the teams."] = "先搭配机体，再安排队伍。",
-            ["Up to three against three. Fill the seats with bots, then launch."] = "最多三对三。用电脑补满座位，然后出击。",
+            ["Up to five against five. Fill the seats with bots, then launch."] = "最多五对五。用电脑补满座位，然后出击。",
             ["<  MAIN MENU"] = "<  主菜单",
             ["CHARACTER"] = "角色",
             ["{0}  -  {1}"] = "{0}  -  {1}",

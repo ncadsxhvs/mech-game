@@ -81,8 +81,8 @@ namespace Mech.Tests
         {
             yield return LoadBattle(null);
 
-            Assert.AreEqual(2, _match.blueBots.Length, "Three blue seats: the pilot and two bots");
-            Assert.AreEqual(3, _match.redBots.Length, "Three red seats");
+            Assert.AreEqual(4, _match.blueBots.Length, "Five blue seats: the pilot and four bots");
+            Assert.AreEqual(5, _match.redBots.Length, "Five red seats");
             Assert.AreSame(_playerHealth, _match.player);
             Assert.AreEqual(1, _match.BlueCount);
             Assert.AreEqual(1, _match.RedCount);
@@ -121,7 +121,7 @@ namespace Mech.Tests
 
             // The bots of a team are not copies of each other.
             Assert.AreEqual(3, _match.redBots.Select(bot => bot.GetComponent<MechTypeKit>().startingType).Distinct().Count());
-            Assert.AreEqual(5, _match.blueBots.Concat(_match.redBots)
+            Assert.AreEqual(9, _match.blueBots.Concat(_match.redBots)
                 .Select(bot => bot.GetComponent<MechBotBrain>().seed).Distinct().Count(), "Two bots roll the same dice");
             Assert.AreEqual(MechType.Melee, _match.redBots[1].GetComponent<MechTypeKit>().Current);
             Assert.AreEqual("skin.crimson", _match.redBots[1].GetComponent<MechSkinner>().Current);

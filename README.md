@@ -97,7 +97,7 @@ To end the beta or to shut out a leaked password, change the password or switch 
 
 ## Playing online
 
-The game has private rooms on every map: up to three against three, or five against five on the Ore Basin resource raid.
+The game has private rooms on every map: up to five against five on every map.
 The Web build on Unity Play joins the same rooms as a desktop build.
 Online play goes through the same teams page as a game against bots.
 

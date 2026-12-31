@@ -74,10 +74,11 @@ Details, numbers and known gaps are in `plan.md`.
 | 2026-12-30 | Clearer navigation | A game goes one step at a time: START GAME on the main screen (was PLAY, which jumped straight to the teams), the character page, an optional Loadout, TEAMS >, then LAUNCH. Every back button goes one step back: from the teams to the page they were reached from (`< CHARACTERS` or `< LOADOUT`; it used to jump to the main menu when the pilot came from PLAY), from the loadout to the characters, from the characters to the main menu. The teams page's back button moved from bottom left to top right, where the loadout's is. Esc and Enter do the same. In a room the character page has no way to the main menu; TEAMS > leads back to the room. | `87ba37f` |
 | 2026-12-30 | Gun raise | Guns hang at the side, barrel down, until they fire. The sniper, bazooka and beam cannon raise the arm for 0.2 s before the shot leaves when fired from the hang; with the arm still up from a shot (0.6 s) they fire on the click. Light guns fire from the hip with no raise. A stagger, swap, swing or reload during the raise calls the shot off. Bots and online players raise the same way. Which weapons, the raise time and how long the arm stays up are in the combat config (`raiseWeapons`, `raiseSeconds`, `aimHoldSeconds`). | `ebb5fe1` |
 | 2026-12-30 | Reaper's cape | Reaper wears a torn cape from its shoulders to its knees that moves with it: it trails behind a running mech, streams out on a dash, swings round on a turn and settles when the mech stops, without folding over the shoulders or passing through the body. The cape hangs on a grid of joints that a spring simulation swings, with a rim of studs where it is fastened. Reaper keeps its spare weapons out of sight under the cape and its scythe on its back beneath it. Also fixed: the rags at its hips and shoulders stuck out behind instead of hanging down. | `cb13ccb`, PR #28 |
+| 2026-12-30 | Five against five on every map | Neon City, Dune Sea and Frost Rift have five seats a side, like the Ore Basin raid: the teams page shows ten seats on every map, and each of those maps has four allies and five enemies ready. In the city and the desert a team stands in one row 5 m apart; in the canyon all five stand on their base. Online rooms keep every pilot in their seat when the map changes. A teams save from three a side keeps its bots, with the new seats empty. Online builds from before this change cannot join the new ones. | `de1d471` |
 
 ## Verification
 
-- 251 PlayMode tests pass, run from the command line on a copy of the project.
+- 252 PlayMode tests pass, run from the command line on a copy of the project.
 - Two macOS players on one machine played an online match against each other, once over Unity Relay and once directly, driven by a script: seats, positions, hits, kills, respawns, score and the trip back to the room agreed in both games.
 - Nobody has played online by hand, and not between two machines or from the Web build. The online raid and the slips before an online fight are tested with the host alone; two games in a raid have not been run.
 - Nobody has play-tested the game or listened to the audio; all gameplay numbers are first estimates.
@@ -158,10 +159,11 @@ Details, numbers and known gaps are in `plan.md`.
 | 2026-12-30 | 导航更直观 | 一局游戏一步一步走:主界面的"开始游戏"(英文从 PLAY 改成 START GAME;以前直接跳到队伍页),到角色页,需要时点"装备",再点"队伍 >",最后出击。每个返回按钮都只退一步:队伍页回到进来之前的那一页("< 角色"或"< 装备";以前从主界面进来时会直接跳回主菜单),装备页回到角色页,角色页回到主菜单。队伍页的返回按钮从左下移到右上,和装备页一样。Esc 和 Enter 一样。在房间里角色页没有回主菜单的按钮,"队伍 >"回到房间。 | `87ba37f` |
 | 2026-12-30 | 抬枪 | 枪平时垂在身侧,枪口朝下。狙击枪、火箭筒和光束炮从垂手状态开火时先抬手 0.2 秒,抬到位才射出;手臂还举着(开枪后 0.6 秒内)时按下立刻射出。轻武器不抬手,从腰间直接开火。抬手期间被硬直、换武器、挥剑或开始装填,这一枪取消。电脑和联网的其他玩家一样要抬手。哪些武器、抬多久、手臂举多久都在战斗配置里(`raiseWeapons`、`raiseSeconds`、`aimHoldSeconds`)。 | `ebb5fe1` |
 | 2026-12-30 | 死神披风 | 死神披上了一件从肩膀垂到膝盖的破披风,会跟着动作飘动:跑起来拖在身后,冲刺时向后扬起,转身时甩开,停下后慢慢垂回去,不会翻过肩膀,也不会穿过身体。披风挂在一组关节上,由弹簧模拟摆动,固定的地方有一道镶钉的边。死神的备用武器藏在披风下面不显示,镰刀背在披风里面。顺手修了死神腰间和肩下的布条横着朝后伸、没有垂下来的问题。 | `cb13ccb`,PR #28 |
+| 2026-12-30 | 所有地图五对五 | Neon City、Dune Sea 和 Frost Rift 也和 Ore Basin 的资源抢夺一样每队 5 个座位:每张地图的队伍页都显示 10 个座位,这三张地图各备好 4 个友军和 5 个敌方电脑。都市和沙漠里一队排成一横排,间隔 5 米;冰峡谷里 5 台都站在自己的基地上。联网房间换地图时每个人留在原来的座位上。之前存下的 3 对 3 队伍安排保留原来的电脑,新座位是空的。这次改动之前的联网版本不能加入新版本的房间。 | `de1d471` |
 
 ### 验证
 
-- 251 个 PlayMode 测试全部通过,是在项目的副本里用命令行跑的。
+- 252 个 PlayMode 测试全部通过,是在项目的副本里用命令行跑的。
 - 在一台电脑上开两个 macOS 包,由脚本操作打了一场联网对战,一次走 Unity Relay,一次直连:座位、位置、命中、击毁、重生、比分和回到房间,两边都一致。
 - 还没有人亲手联网玩过,也没有在两台电脑之间或者用网页版测过。联网资源抢夺和联网前的算卦只测过房主一个人的情况,还没有两个游戏一起打过资源抢夺。
 - 没有人实际试玩过,也没有人听过音效;所有玩法数值都是初始估计。
