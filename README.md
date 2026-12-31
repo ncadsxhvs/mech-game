@@ -177,6 +177,39 @@ Check the current numbers on Unity's pricing page before inviting more players.
 
 The link stays the same.
 
+## Running the tests
+
+`Tools/run-tests.sh` runs the tests in batchmode and prints what failed and the slowest tests.
+It works while the editor has the project open: it then copies the project to `~/Library/Caches/gundam-test-copy`, sending only what changed since the last copy, and runs the tests there.
+
+| Command | What runs | About |
+| --- | --- | --- |
+| `Tools/run-tests.sh rules` | The EditMode rule tests, no scene | 10 s |
+| `Tools/run-tests.sh smoke` | The rules, then one quick PlayMode check of each part of the game | 30 s |
+| `Tools/run-tests.sh Combat` | The rules, then one area: `Combat`, `Maps`, `Menus` or `Online` | 30-60 s |
+| `Tools/run-tests.sh -f Stagger` | The rules, then the PlayMode tests whose name matches | varies |
+| `Tools/run-tests.sh` | Everything | 2 min |
+
+Results and logs go to `Logs/tests`.
+
+How the tests are laid out:
+
+- `Assets/Mech/Tests/EditMode` holds rules that need no scene, such as room seating, loadout fitting and the type triangle.
+  Put a new test here whenever it does not need a scene.
+- `Assets/Mech/Tests/PlayMode` holds everything that plays the game.
+  Every fixture carries the `[Category]` of its area, and a few quick tests also carry `Smoke`.
+- `MechTestKit` has the shared helpers: `LoadScene`, `Until`, `UntilUnscaled`, `UnscaledSeconds` and `StillTheBots`.
+- For the whole run every frame is 1/60 of a second of game time (`Time.captureFramerate`), so a wait such as `WaitForSeconds(0.5f)` takes 30 frames on every machine and passes faster than real time.
+  Only `UntilUnscaled` and `UnscaledSeconds` wait in real time, so keep those for waits across the pause or result screens.
+- PlayMode runs in two passes.
+  The first pass runs without graphics, which is several times faster.
+  The second runs the fixtures marked `[Category("Graphics")]` with graphics, because the menus, lobby and online screens draw into render textures.
+  Give a new fixture that tag if it fails without graphics.
+- With graphics the tests see a 1920x1080 screen, whatever the machine.
+  This adds one "Mech tests" entry to the Game view's size list.
+- A pass that runs longer than 15 minutes is taken to have hung and is stopped (`GUNDAM_TEST_LIMIT` changes this).
+- The tutorial package that came with the project template stays out of batchmode runs (`MechBatchmodeQuiet`): its startup could hang a test run.
+
 ## Troubleshooting
 
 - **The menu has no Mech entry**: the editor scripts did not compile, look at the Console window for errors.

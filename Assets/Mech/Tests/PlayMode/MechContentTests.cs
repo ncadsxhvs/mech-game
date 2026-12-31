@@ -5,9 +5,8 @@ using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
-#if UNITY_EDITOR
-using UnityEditor.SceneManagement;
-#endif
+
+using static Mech.Tests.MechTestKit;
 
 namespace Mech.Tests
 {
@@ -15,6 +14,7 @@ namespace Mech.Tests
     /// The content around the fight: the desert map, the modelled weapons and type gear, the combat sounds and
     /// the music.
     /// </summary>
+    [Category("Maps")]
     public sealed class MechContentTests
     {
         const string CityPath = "Assets/Scenes/MechPrototype.unity";
@@ -36,11 +36,7 @@ namespace Mech.Tests
 
         IEnumerator Load(string path)
         {
-#if UNITY_EDITOR
-            yield return EditorSceneManager.LoadSceneAsyncInPlayMode(path, new LoadSceneParameters(LoadSceneMode.Single));
-#else
-            yield return SceneManager.LoadSceneAsync(System.IO.Path.GetFileNameWithoutExtension(path), LoadSceneMode.Single);
-#endif
+            yield return LoadScene(path);
             _player = GameObject.Find("PlayerMech");
             _bot = GameObject.Find("BotMech");
             Assert.IsNotNull(_player, "The scene has no PlayerMech");
@@ -56,19 +52,10 @@ namespace Mech.Tests
             yield return Until(() => _controller.IsGrounded, 3f, "The player's mech never landed");
         }
 
-        static IEnumerator Until(Func<bool> condition, float timeout, string failure)
-        {
-            float deadline = Time.time + timeout;
-            while (!condition())
-            {
-                if (Time.time > deadline) Assert.Fail(failure);
-                yield return null;
-            }
-        }
-
         // ---- Desert ----
 
         [UnityTest]
+        [Category("Smoke")]
         public IEnumerator Desert_HasSandUnderEveryStepAndEveryMechStartsInTheOpen()
         {
             yield return Load(DesertPath);

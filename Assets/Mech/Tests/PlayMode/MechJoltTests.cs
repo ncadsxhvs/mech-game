@@ -2,11 +2,9 @@ using System;
 using System.Collections;
 using NUnit.Framework;
 using UnityEngine;
-using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
-#if UNITY_EDITOR
-using UnityEditor.SceneManagement;
-#endif
+
+using static Mech.Tests.MechTestKit;
 
 namespace Mech.Tests
 {
@@ -14,6 +12,7 @@ namespace Mech.Tests
     /// A sniper round or a bazooka shell that strikes the player's mech jolts the screen for 0.1 seconds, and
     /// nothing else shakes it meanwhile. Other hits keep their ordinary, softer shake.
     /// </summary>
+    [Category("Combat")]
     public sealed class MechJoltTests
     {
         const string ScenePath = "Assets/Scenes/MechPrototype.unity";
@@ -25,33 +24,19 @@ namespace Mech.Tests
         [UnitySetUp]
         public IEnumerator SetUp()
         {
-#if UNITY_EDITOR
-            yield return EditorSceneManager.LoadSceneAsyncInPlayMode(ScenePath, new LoadSceneParameters(LoadSceneMode.Single));
-#else
-            yield return SceneManager.LoadSceneAsync("MechPrototype", LoadSceneMode.Single);
-#endif
+            yield return LoadScene(ScenePath);
             _player = GameObject.Find("PlayerMech");
             _bot = GameObject.Find("BotMech");
             _player.GetComponent<MechInput>().readFromDevices = false;
             _health = _player.GetComponent<Damageable>();
             _view = Camera.main.GetComponent<MechCamera>();
-            foreach (MechBotBrain brain in UnityEngine.Object.FindObjectsByType<MechBotBrain>()) brain.enabled = false;
+            StillTheBots();
             yield return Until(() => _player.GetComponent<MechController>().IsGrounded, 3f,
                 "The player's mech never landed");
         }
 
         [TearDown]
         public void PutTheRulesBack() => MechCombatRules.Use(ScriptableObject.CreateInstance<MechCombatRules>());
-
-        static IEnumerator Until(Func<bool> condition, float timeout, string failure)
-        {
-            float deadline = Time.time + timeout;
-            while (!condition())
-            {
-                if (Time.time > deadline) Assert.Fail(failure);
-                yield return null;
-            }
-        }
 
         [UnityTest]
         public IEnumerator ASniperRound_JoltsThePlayersScreenForATenthOfASecond()

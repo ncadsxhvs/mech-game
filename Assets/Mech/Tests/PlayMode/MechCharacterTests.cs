@@ -3,11 +3,9 @@ using System.Collections;
 using System.Linq;
 using NUnit.Framework;
 using UnityEngine;
-using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
-#if UNITY_EDITOR
-using UnityEditor.SceneManagement;
-#endif
+
+using static Mech.Tests.MechTestKit;
 
 namespace Mech.Tests
 {
@@ -16,6 +14,7 @@ namespace Mech.Tests
     /// Nocturne's missile pod, Seraph's heal gun, Reaper's scythe, Ironclad's hammer, Oracle's shield
     /// projector, and the staffs of the mages Magus and Warlock, which call up minions.
     /// </summary>
+    [Category("Combat")]
     public sealed class MechCharacterTests
     {
         const string ScenePath = "Assets/Scenes/MechPrototype.unity";
@@ -31,12 +30,7 @@ namespace Mech.Tests
         [UnitySetUp]
         public IEnumerator SetUp()
         {
-#if UNITY_EDITOR
-            yield return EditorSceneManager.LoadSceneAsyncInPlayMode(ScenePath,
-                new LoadSceneParameters(LoadSceneMode.Single));
-#else
-            yield return SceneManager.LoadSceneAsync("MechPrototype", LoadSceneMode.Single);
-#endif
+            yield return LoadScene(ScenePath);
             _player = GameObject.Find("PlayerMech");
             _bot = GameObject.Find("BotMech");
             _input = _player.GetComponent<MechInput>();
@@ -53,16 +47,6 @@ namespace Mech.Tests
             _bot.GetComponent<MechBotBrain>().enabled = false;
             _bot.GetComponent<MechInput>().FireHeld = false;
             yield return Until(() => _controller.IsGrounded, 3f, "The player's mech never landed");
-        }
-
-        static IEnumerator Until(Func<bool> condition, float timeout, string failure)
-        {
-            float deadline = Time.time + timeout;
-            while (!condition())
-            {
-                if (Time.time > deadline) Assert.Fail(failure);
-                yield return null;
-            }
         }
 
         /// <summary>Puts a character's own weapon in the first slot and draws it.</summary>
@@ -107,23 +91,6 @@ namespace Mech.Tests
             }
             foreach (MechBodyEntry body in bodies)
                 Assert.IsNotEmpty(MechCharacters.PlayStyleOf(body.id), $"{body.name} has no way of fighting");
-        }
-
-        [Test]
-        public void Fit_PutsTheOwnWeaponFirstAndNoOneElses()
-        {
-            var choice = new MechLoadoutChoice
-            {
-                body = "body.seraph",
-                weapons = new[] { "gun.rifle", "sword.scythe", "", "gun.sniper", "gun.missiles" },
-            };
-            MechCharacters.Fit(choice);
-            // The rifle moves out of the first slot into the first empty one, and the other characters' weapons go.
-            CollectionAssert.AreEqual(new[] { "gun.heal", "gun.rifle", "", "gun.sniper", "" }, choice.weapons);
-
-            choice.body = "body.reaper";
-            MechCharacters.Fit(choice);
-            CollectionAssert.AreEqual(new[] { "sword.scythe", "gun.rifle", "", "gun.sniper", "" }, choice.weapons);
         }
 
         [UnityTest]

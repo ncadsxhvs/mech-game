@@ -9,9 +9,8 @@ using UnityEngine.EventSystems;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using UnityEngine.UI;
-#if UNITY_EDITOR
-using UnityEditor.SceneManagement;
-#endif
+
+using static Mech.Tests.MechTestKit;
 
 namespace Mech.Tests
 {
@@ -19,6 +18,8 @@ namespace Mech.Tests
     /// The lobby from the pilot's side: what is on screen, what picking does to the mech on show, and what
     /// arrives in the battle after launching.
     /// </summary>
+    [Category("Menus")]
+    [Category("Graphics")]
     public sealed class MechLobbyTests
     {
         const string LobbyPath = "Assets/Scenes/MechLobby.unity";
@@ -49,26 +50,11 @@ namespace Mech.Tests
 
         IEnumerator LoadLobby()
         {
-#if UNITY_EDITOR
-            yield return EditorSceneManager.LoadSceneAsyncInPlayMode(LobbyPath,
-                new LoadSceneParameters(LoadSceneMode.Single));
-#else
-            yield return SceneManager.LoadSceneAsync("MechLobby", LoadSceneMode.Single);
-#endif
+            yield return LoadScene(LobbyPath);
             _lobby = UnityEngine.Object.FindAnyObjectByType<MechLobby>();
             Assert.IsNotNull(_lobby, "The lobby scene has no MechLobby");
             yield return null;
             yield return null;
-        }
-
-        static IEnumerator Until(Func<bool> condition, float timeout, string message)
-        {
-            float end = Time.time + timeout;
-            while (!condition())
-            {
-                if (Time.time > end) Assert.Fail(message);
-                yield return null;
-            }
         }
 
         int _pageTurnFrame = -1;
@@ -484,7 +470,8 @@ namespace Mech.Tests
 
             // On the loadout page the camera moves so that it stands between the choices and the details.
             Click(_lobby.showcase.loadoutButton.Button);
-            yield return new WaitForSeconds(_lobby.showcase.focusSeconds + 0.2f);
+            // The camera moves on the clock that runs on behind a pause, so the wait is on that clock too.
+            yield return UnscaledSeconds(_lobby.showcase.focusSeconds + 0.2f);
             Canvas.ForceUpdateCanvases();
             var corners = new Vector3[4];
             ((RectTransform)_lobby.transform.Find("Hangar/ChoicesBacking")).GetWorldCorners(corners);
@@ -499,6 +486,7 @@ namespace Mech.Tests
         }
 
         [UnityTest]
+        [Category("Smoke")]
         public IEnumerator Launch_BringsThePickedMechIntoTheBattle()
         {
             Click(_lobby.skinButtons[3]);          // navy

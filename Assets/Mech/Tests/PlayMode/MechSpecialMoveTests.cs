@@ -3,11 +3,9 @@ using System.Collections;
 using System.Linq;
 using NUnit.Framework;
 using UnityEngine;
-using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
-#if UNITY_EDITOR
-using UnityEditor.SceneManagement;
-#endif
+
+using static Mech.Tests.MechTestKit;
 
 namespace Mech.Tests
 {
@@ -16,6 +14,7 @@ namespace Mech.Tests
     /// moves the characters that came after the first three got: Vanguard's charge, Seraph's sanctuary,
     /// Ironclad's slam, Oracle's dome, Magus's storm and Dirge's knell.
     /// </summary>
+    [Category("Combat")]
     public sealed class MechSpecialMoveTests
     {
         const string ScenePath = "Assets/Scenes/MechPrototype.unity";
@@ -33,11 +32,7 @@ namespace Mech.Tests
         [UnitySetUp]
         public IEnumerator SetUp()
         {
-#if UNITY_EDITOR
-            yield return EditorSceneManager.LoadSceneAsyncInPlayMode(ScenePath, new LoadSceneParameters(LoadSceneMode.Single));
-#else
-            yield return SceneManager.LoadSceneAsync("MechPrototype", LoadSceneMode.Single);
-#endif
+            yield return LoadScene(ScenePath);
             _player = GameObject.Find("PlayerMech");
             _input = _player.GetComponent<MechInput>();
             _input.readFromDevices = false;
@@ -47,18 +42,8 @@ namespace Mech.Tests
             _special = _player.GetComponent<MechSpecial>();
             _body = _player.GetComponent<MechBody>();
             _match = UnityEngine.Object.FindAnyObjectByType<MechMatch>();
-            foreach (MechBotBrain brain in UnityEngine.Object.FindObjectsByType<MechBotBrain>()) brain.enabled = false;
+            StillTheBots();
             yield return null;
-        }
-
-        static IEnumerator Until(Func<bool> condition, float timeout, string failure)
-        {
-            float deadline = Time.time + timeout;
-            while (!condition())
-            {
-                if (Time.time > deadline) Assert.Fail(failure);
-                yield return null;
-            }
         }
 
         static Damageable Dummy(string name) => GameObject.Find(name).GetComponent<Damageable>();

@@ -7,12 +7,10 @@ using NUnit.Framework;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
-using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using UnityEngine.UI;
-#if UNITY_EDITOR
-using UnityEditor.SceneManagement;
-#endif
+
+using static Mech.Tests.MechTestKit;
 
 namespace Mech.Tests
 {
@@ -20,6 +18,8 @@ namespace Mech.Tests
     /// The language of the game: it is switched in the settings, kept between runs, and in Chinese no screen
     /// is left with English on it, with a character the font cannot draw, or with lettering that spills.
     /// </summary>
+    [Category("Menus")]
+    [Category("Graphics")]
     public sealed class MechLanguageTests
     {
         const string MenuPath = "Assets/Scenes/MechMenu.unity";
@@ -58,25 +58,11 @@ namespace Mech.Tests
 
         // ---- Helpers ----
 
-        static IEnumerator LoadScene(string path)
+        static IEnumerator Open(string path)
         {
-#if UNITY_EDITOR
-            yield return EditorSceneManager.LoadSceneAsyncInPlayMode(path, new LoadSceneParameters(LoadSceneMode.Single));
-#else
-            yield return SceneManager.LoadSceneAsync(System.IO.Path.GetFileNameWithoutExtension(path), LoadSceneMode.Single);
-#endif
+            yield return LoadScene(path);
             yield return null;
             yield return null;
-        }
-
-        static IEnumerator Until(Func<bool> condition, float timeout, string message)
-        {
-            float end = Time.realtimeSinceStartup + timeout;
-            while (!condition())
-            {
-                if (Time.realtimeSinceStartup > end) Assert.Fail(message);
-                yield return null;
-            }
         }
 
         /// <summary>Clicks where a button is on screen, through whatever is on top there.</summary>
@@ -163,10 +149,11 @@ namespace Mech.Tests
         // ---- Tests ----
 
         [UnityTest]
+        [Category("Smoke")]
         public IEnumerator Language_IsSwitchedInTheSettingsAndKept()
         {
             Assert.AreEqual(MechText.English, MechText.Language, "The game starts in English");
-            yield return LoadScene(MenuPath);
+            yield return Open(MenuPath);
             var menu = UnityEngine.Object.FindAnyObjectByType<MechMenu>();
             Assert.AreEqual("START GAME", Text(menu.playButton));
 
@@ -213,7 +200,7 @@ namespace Mech.Tests
         public IEnumerator Chinese_LeavesNoEnglishInTheMenuAndSettings()
         {
             SetLanguage(MechText.Chinese);
-            yield return LoadScene(MenuPath);
+            yield return Open(MenuPath);
             var menu = UnityEngine.Object.FindAnyObjectByType<MechMenu>();
             AssertScreenIsChinese("Main menu");
 
@@ -231,34 +218,11 @@ namespace Mech.Tests
             AssertScreenIsChinese("Settings, waiting for a key");
         }
 
-        /// <summary>
-        /// The Chinese words are looked up whatever the case of the English, so two entries whose English differs
-        /// only in case are one: the later quietly takes the place of the earlier. That once turned the "Back"
-        /// key (move backward) into the "BACK" button's word.
-        /// </summary>
-        [Test]
-        public void ChineseWords_HaveNoTwoEntriesThatDifferOnlyInCase()
-        {
-            string source = System.IO.File.ReadAllText(
-                System.IO.Path.Combine(Application.dataPath, "Mech/Scripts/MechTextChinese.cs"));
-            var seen = new Dictionary<string, (string english, string chinese)>(StringComparer.OrdinalIgnoreCase);
-            foreach (Match entry in Regex.Matches(source, @"\[""((?:[^""\\]|\\.)*)""\]\s*=\s*""((?:[^""\\]|\\.)*)"""))
-            {
-                string english = entry.Groups[1].Value, chinese = entry.Groups[2].Value;
-                if (seen.TryGetValue(english, out var earlier))
-                    Assert.AreEqual(earlier.chinese, chinese,
-                        $"\"{earlier.english}\" and \"{english}\" are one entry, so one of their words is lost");
-                seen[english] = (english, chinese);
-            }
-
-            Assert.Greater(seen.Count, 300, "The Chinese words were not read");
-        }
-
         [UnityTest]
         public IEnumerator Chinese_LeavesNoEnglishInTheLobby()
         {
             SetLanguage(MechText.Chinese);
-            yield return LoadScene(LobbyPath);
+            yield return Open(LobbyPath);
             var lobby = UnityEngine.Object.FindAnyObjectByType<MechLobby>();
             AssertScreenIsChinese("Hangar");
 
@@ -318,7 +282,7 @@ namespace Mech.Tests
             string oldName = PlayerPrefs.GetString(MechNet.NameKey, string.Empty);
             MechNet.PilotName = "飞鹰";
             MechSession.StartAtTeams = true;
-            yield return LoadScene(LobbyPath);
+            yield return Open(LobbyPath);
             yield return null;
             var lobby = UnityEngine.Object.FindAnyObjectByType<MechLobby>();
             Assert.IsTrue(lobby.ShowingTeams);
@@ -326,7 +290,7 @@ namespace Mech.Tests
             AssertScreenIsChinese("Teams, out of a room");
 
             MechNet.HostDirect(7842, lobby.Choice.Clone());
-            yield return Until(() => MechNet.InRoom, 10f, "The room was not made");
+            yield return UntilUnscaled(() => MechNet.InRoom, 10f, "The room was not made");
             yield return null;
             try
             {
@@ -359,14 +323,14 @@ namespace Mech.Tests
         {
             SetLanguage(MechText.Chinese);
             MechSession.Teams = new MechTeams { length = "match.quick", blueBots = new[] { true, false, false, false } };
-            yield return LoadScene(BattlePath);
+            yield return Open(BattlePath);
             var player = GameObject.Find("PlayerMech");
             var input = player.GetComponent<MechInput>();
             input.readFromDevices = false;
             var match = UnityEngine.Object.FindAnyObjectByType<MechMatch>();
             var menu = UnityEngine.Object.FindAnyObjectByType<MechBattleMenu>();
             var hud = UnityEngine.Object.FindAnyObjectByType<MechHud>();
-            foreach (MechBotBrain brain in UnityEngine.Object.FindObjectsByType<MechBotBrain>()) brain.enabled = false;
+            StillTheBots();
             yield return null;
             AssertScreenIsChinese("Battle");
             Assert.AreEqual("装甲", hud.transform.Find("ArmourLabel").GetComponent<TMP_Text>().text);
@@ -418,7 +382,7 @@ namespace Mech.Tests
             yield return null;
             yield return null;
             AssertScreenIsChinese("Battle, destroyed");
-            yield return Until(() => own.IsAlive, 6f, "The player never came back");
+            yield return UntilUnscaled(() => own.IsAlive, 6f, "The player never came back");
 
             match.scoreLimit = 1;
             Damageable red = match.redBots[0];

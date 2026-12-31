@@ -4,11 +4,9 @@ using System.Collections.Generic;
 using NUnit.Framework;
 using TMPro;
 using UnityEngine;
-using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
-#if UNITY_EDITOR
-using UnityEditor.SceneManagement;
-#endif
+
+using static Mech.Tests.MechTestKit;
 
 namespace Mech.Tests
 {
@@ -17,6 +15,7 @@ namespace Mech.Tests
     /// back is always fatal, a shot is heavy near the middle of the body and plain near its edge, and a blade
     /// lands either way at even odds. A fatal hit's number looks like nothing else.
     /// </summary>
+    [Category("Combat")]
     public sealed class MechDamageGradeTests
     {
         const string ScenePath = "Assets/Scenes/MechPrototype.unity";
@@ -35,12 +34,7 @@ namespace Mech.Tests
         {
             DamageGrades.Fixed = false;
             _oldRoll = DamageGrades.Roll;
-#if UNITY_EDITOR
-            yield return EditorSceneManager.LoadSceneAsyncInPlayMode(ScenePath,
-                new LoadSceneParameters(LoadSceneMode.Single));
-#else
-            yield return SceneManager.LoadSceneAsync("MechPrototype", LoadSceneMode.Single);
-#endif
+            yield return LoadScene(ScenePath);
             _player = GameObject.Find("PlayerMech");
             _bot = GameObject.Find("BotMech");
             Assert.IsNotNull(_player, "The prototype scene has no PlayerMech");
@@ -67,16 +61,6 @@ namespace Mech.Tests
             DamageGrades.Fixed = true;
             DamageGrades.Roll = _oldRoll;
             MechText.Forced = null;
-        }
-
-        static IEnumerator Until(Func<bool> condition, float timeout, string failure)
-        {
-            float deadline = Time.time + timeout;
-            while (!condition())
-            {
-                if (Time.time > deadline) Assert.Fail(failure);
-                yield return null;
-            }
         }
 
         /// <summary>Stands the bot facing north, well away from everything, and lets it settle.</summary>

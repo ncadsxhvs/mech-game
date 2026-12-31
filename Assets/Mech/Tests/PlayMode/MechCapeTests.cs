@@ -2,15 +2,15 @@ using System.Collections;
 using System.Linq;
 using NUnit.Framework;
 using UnityEngine;
-using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
-#if UNITY_EDITOR
-using UnityEditor.SceneManagement;
-#endif
+
+using static Mech.Tests.MechTestKit;
 
 namespace Mech.Tests
 {
     /// <summary>Reaper's cape: it hangs, trails behind a mech that moves, and stays out of the body.</summary>
+    [Category("Menus")]
+    [Category("Graphics")]
     public sealed class MechCapeTests
     {
         const string LobbyPath = "Assets/Scenes/MechLobby.unity";
@@ -26,11 +26,7 @@ namespace Mech.Tests
             MechSession.DeleteSaved();
             MechSession.Choice = null;
             MechSession.Teams = null;
-#if UNITY_EDITOR
-            yield return EditorSceneManager.LoadSceneAsyncInPlayMode(LobbyPath, new LoadSceneParameters(LoadSceneMode.Single));
-#else
-            yield return SceneManager.LoadSceneAsync("MechLobby", LoadSceneMode.Single);
-#endif
+            yield return LoadScene(LobbyPath);
             _lobby = Object.FindAnyObjectByType<MechLobby>();
             yield return null;
             _cape = _lobby.turntable.GetComponentInParent<MechCape>() ?? _lobby.turntable.GetComponentInChildren<MechCape>();

@@ -4,11 +4,9 @@ using System.Linq;
 using NUnit.Framework;
 using TMPro;
 using UnityEngine;
-using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
-#if UNITY_EDITOR
-using UnityEditor.SceneManagement;
-#endif
+
+using static Mech.Tests.MechTestKit;
 
 namespace Mech.Tests
 {
@@ -16,6 +14,7 @@ namespace Mech.Tests
     /// Drives the player's mech in the real prototype scene through <see cref="MechInput"/>, the same way a
     /// player's devices would, and checks what the player would experience.
     /// </summary>
+    [Category("Combat")]
     public sealed class MechPrototypeTests
     {
         const string ScenePath = "Assets/Scenes/MechPrototype.unity";
@@ -29,12 +28,7 @@ namespace Mech.Tests
         [UnitySetUp]
         public IEnumerator SetUp()
         {
-#if UNITY_EDITOR
-            yield return EditorSceneManager.LoadSceneAsyncInPlayMode(ScenePath,
-                new LoadSceneParameters(LoadSceneMode.Single));
-#else
-            yield return SceneManager.LoadSceneAsync("MechPrototype", LoadSceneMode.Single);
-#endif
+            yield return LoadScene(ScenePath);
             GameObject player = GameObject.Find("PlayerMech");
             Assert.IsNotNull(player, "The prototype scene has no PlayerMech");
             _player = player.transform;
@@ -57,7 +51,6 @@ namespace Mech.Tests
         [TearDown]
         public void TearDown()
         {
-            Time.captureFramerate = 0;
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
         }
@@ -92,16 +85,6 @@ namespace Mech.Tests
         /// <summary>Generous allowance for the one second lock-on.</summary>
         const float LockTimeout = 2.5f;
 
-        static IEnumerator Until(Func<bool> condition, float timeout, string failure)
-        {
-            float deadline = Time.time + timeout;
-            while (!condition())
-            {
-                if (Time.time > deadline) Assert.Fail(failure);
-                yield return null;
-            }
-        }
-
         static Damageable Dummy(string name)
         {
             GameObject dummy = GameObject.Find(name);
@@ -110,6 +93,7 @@ namespace Mech.Tests
         }
 
         [UnityTest]
+        [Category("Smoke")]
         public IEnumerator Walking_MovesAtWalkSpeedAndKeepsFacingTheAim()
         {
             Vector3 start = _player.position;
@@ -690,9 +674,6 @@ namespace Mech.Tests
             float arm = Vector3.Distance(rig.armR.position, rig.elbowR.position) +
                         Vector3.Distance(rig.elbowR.position, rig.handR.position);
 
-            // The blade is looked at every sixtieth of a second, however slowly this machine draws: a slow
-            // frame in the middle of the stroke would otherwise skip the moment the tip is straight ahead.
-            Time.captureFramerate = 60;
             _input.QueueMelee();
             yield return Until(() => _weapons.IsSwinging, 1f, "The swing never started");
             bool drawnBack = false, ahead = false, streak = false;
@@ -717,8 +698,6 @@ namespace Mech.Tests
                 lastSide = tip.x;
                 yield return null;
             }
-
-            Time.captureFramerate = 0;
 
             Assert.IsTrue(drawnBack, "The blade should be drawn back over the right shoulder first");
             Assert.IsTrue(ahead, "The blade should pass straight ahead of the mech");
@@ -842,6 +821,7 @@ namespace Mech.Tests
         }
 
         [UnityTest]
+        [Category("Smoke")]
         public IEnumerator SwordSwing_WithoutALockCutsOnTheSpotEvenWithATargetUnderTheAim()
         {
             Damageable centre = Dummy("TargetDummy_Center");
@@ -1461,24 +1441,6 @@ namespace Mech.Tests
                 Assert.IsNotNull(kit.FindProfile(MechCharacters.TypeOf(character.id)), $"{character.name} has no type");
         }
 
-        [Test]
-        public void TypeTriangle_EveryTypeBeatsOneTypeAndLosesToAnother()
-        {
-            Assert.AreEqual(MechType.Shooter, MechTypes.Beats(MechType.Melee));
-            Assert.AreEqual(MechType.Support, MechTypes.Beats(MechType.Shooter));
-            Assert.AreEqual(MechType.Melee, MechTypes.Beats(MechType.Support));
-
-            foreach (MechType attacker in MechTypes.Playable)
-            {
-                MechType beaten = MechTypes.Beats(attacker);
-                Assert.AreEqual(1.25f, MechTypes.DamageMultiplier(attacker, beaten));
-                Assert.AreEqual(0.8f, MechTypes.DamageMultiplier(beaten, attacker));
-                Assert.AreEqual(1f, MechTypes.DamageMultiplier(attacker, attacker));
-                Assert.AreEqual(1f, MechTypes.DamageMultiplier(attacker, MechType.None), "Untyped targets stay out of it");
-                Assert.AreEqual(1f, MechTypes.DamageMultiplier(MechType.None, attacker));
-            }
-        }
-
         [UnityTest]
         public IEnumerator Shooter_HitsTheSupportDummyHarderAndTheMeleeDummySofter()
         {
@@ -1625,7 +1587,6 @@ namespace Mech.Tests
             yield return new WaitForSeconds(0.2f);
             Assert.That(Vector3.Distance(_player.position, b.transform.position), Is.GreaterThan(5.5f));
 
-            Time.captureFramerate = 60;
             Vector3 start = _player.position;
             float furthest = 0f, lowest = float.MaxValue;
             bool dockedWhileOut = false;
@@ -1645,8 +1606,6 @@ namespace Mech.Tests
 
                 yield return null;
             }
-
-            Time.captureFramerate = 0;
 
             Assert.That(furthest, Is.GreaterThan(6.5f), "The blade should fly out to the end of its chain");
             Assert.That(furthest, Is.LessThan(_weapons.Selected.reach + 0.6f), "The blade cannot go further than its chain");

@@ -2,11 +2,9 @@ using System;
 using System.Collections;
 using NUnit.Framework;
 using UnityEngine;
-using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
-#if UNITY_EDITOR
-using UnityEditor.SceneManagement;
-#endif
+
+using static Mech.Tests.MechTestKit;
 
 namespace Mech.Tests
 {
@@ -14,6 +12,7 @@ namespace Mech.Tests
     /// Two enemy mechs destroyed without being destroyed, and a mech evolves: in one second, in which nothing
     /// hurts it, it grows to twice its size and becomes half again as strong. Destroyed, it loses all of it.
     /// </summary>
+    [Category("Combat")]
     public sealed class MechEvolutionTests
     {
         const string ScenePath = "Assets/Scenes/MechPrototype.unity";
@@ -27,11 +26,7 @@ namespace Mech.Tests
         [UnitySetUp]
         public IEnumerator SetUp()
         {
-#if UNITY_EDITOR
-            yield return EditorSceneManager.LoadSceneAsyncInPlayMode(ScenePath, new LoadSceneParameters(LoadSceneMode.Single));
-#else
-            yield return SceneManager.LoadSceneAsync("MechPrototype", LoadSceneMode.Single);
-#endif
+            yield return LoadScene(ScenePath);
             _player = GameObject.Find("PlayerMech");
             _player.GetComponent<MechInput>().readFromDevices = false;
             _health = _player.GetComponent<Damageable>();
@@ -42,18 +37,8 @@ namespace Mech.Tests
             _enemy = match.redBots[0];
             _enemy2 = match.redBots[1];
             _enemy2.gameObject.SetActive(true);
-            foreach (MechBotBrain brain in UnityEngine.Object.FindObjectsByType<MechBotBrain>()) brain.enabled = false;
+            StillTheBots();
             yield return null;
-        }
-
-        static IEnumerator Until(Func<bool> condition, float timeout, string failure)
-        {
-            float deadline = Time.time + timeout;
-            while (!condition())
-            {
-                if (Time.time > deadline) Assert.Fail(failure);
-                yield return null;
-            }
         }
 
         void Destroy(Damageable victim, GameObject by) =>
