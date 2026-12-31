@@ -279,7 +279,7 @@ namespace Mech.Tests
         {
             SetLanguage(MechText.Chinese);
             // The name goes into the seat. A pilot who picked a Latin name sees it as they typed it.
-            string oldName = PlayerPrefs.GetString(MechNet.NameKey, string.Empty);
+            MechNet.NameKey = MechNet.DefaultNameKey + ".tests";
             MechNet.PilotName = "飞鹰";
             MechSession.StartAtTeams = true;
             yield return Open(LobbyPath);
@@ -311,7 +311,8 @@ namespace Mech.Tests
             finally
             {
                 MechNet.Leave(null, false);
-                PlayerPrefs.SetString(MechNet.NameKey, oldName);
+                PlayerPrefs.DeleteKey(MechNet.NameKey);
+                MechNet.NameKey = MechNet.DefaultNameKey;
             }
 
             yield return null;

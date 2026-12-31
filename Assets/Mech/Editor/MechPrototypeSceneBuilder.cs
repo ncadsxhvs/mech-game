@@ -2428,6 +2428,13 @@ namespace Mech.EditorTools
             return fill;
         }
 
+        /// <summary>Sets a title in the heavy serif every screen's titles share.</summary>
+        internal static TMP_Text Titled(TMP_Text text)
+        {
+            text.gameObject.AddComponent<MechDisplayFace>();
+            return text;
+        }
+
         internal static TMP_Text Label(string name, Transform parent, Vector2 anchor, Vector2 position, Vector2 size,
             string text, float fontSize, TextAlignmentOptions alignment)
         {

@@ -131,11 +131,6 @@ namespace Mech
         [Tooltip("Heard on every button.")]
         public AudioClip clickSound;
 
-        public Color idleColor = new Color(1f, 1f, 1f, 0.12f);
-        public Color selectedColor = new Color(1f, 1f, 1f, 0.92f);
-        public Color idleTextColor = Color.white;
-        public Color selectedTextColor = Color.black;
-
         /// <summary>What is picked right now.</summary>
         public MechLoadoutChoice Choice { get; private set; }
 
@@ -941,13 +936,7 @@ namespace Mech
             if (label != null) label.text = MechText.T(english);
         }
 
-        void Mark(Button button, bool selected)
-        {
-            if (button == null) return;
-            if (button.image != null) button.image.color = selected ? selectedColor : idleColor;
-            var label = button.GetComponentInChildren<TMP_Text>();
-            if (label != null) label.color = selected ? selectedTextColor : idleTextColor;
-        }
+        static void Mark(Button button, bool selected) => MechButton.Mark(button, selected);
 
         // ---- Details ----
 

@@ -25,7 +25,9 @@ namespace Mech
         /// <summary>Games of another version are turned away, since they would not agree on anything.</summary>
         public static string Protocol => "aimless-mech-net-3/" + Application.version;
 
-        public const string NameKey = "mech.pilotName";
+        public const string DefaultNameKey = "mech.pilotName";
+        /// <summary>Where the name is kept. Tests keep theirs elsewhere, so they never touch the pilot's own.</summary>
+        public static string NameKey = DefaultNameKey;
         public const int MaxNameLength = 16;
 
         public static MechNet Instance { get; private set; }

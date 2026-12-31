@@ -424,13 +424,13 @@ namespace Mech.Tests
             StringAssert.Contains("Carried  2", _lobby.detailBody.text);
             StringAssert.Contains("Cooldown  20 s", _lobby.detailBody.text);
             StringAssert.Contains("Repairs 50%", _lobby.detailBody.text);
-            Assert.AreEqual(_lobby.selectedColor, _lobby.itemButtons[2].image.color);
-            Assert.AreEqual(_lobby.idleColor, _lobby.itemButtons[0].image.color, "Only one item is carried");
+            Assert.IsTrue(MechButton.IsOn(_lobby.itemButtons[2]));
+            Assert.IsFalse(MechButton.IsOn(_lobby.itemButtons[0]), "Only one item is carried");
 
             Click(_lobby.itemButtons[1]);          // flashbang
             yield return null;
             Assert.AreEqual("item.flashbang", _lobby.Choice.item);
-            Assert.AreEqual(_lobby.idleColor, _lobby.itemButtons[2].image.color);
+            Assert.IsFalse(MechButton.IsOn(_lobby.itemButtons[2]));
             StringAssert.Contains("Carried  3", _lobby.detailBody.text);
             Assert.AreEqual("item.flashbang", MechSession.LoadSaved().item, "The pick should be remembered");
         }
@@ -583,9 +583,9 @@ namespace Mech.Tests
             Assert.IsFalse(_lobby.seats[0].interactable, "The pilot's own seat cannot be clicked");
             // One bot to fight, unless the pilot asks for more.
             Assert.AreEqual("1 VS 1", _lobby.detailTitle.text);
-            Assert.AreEqual(_lobby.selectedColor, _lobby.seats[5].image.color);
-            Assert.AreEqual(_lobby.idleColor, _lobby.seats[6].image.color);
-            Assert.AreEqual(_lobby.idleColor, _lobby.seats[1].image.color);
+            Assert.IsTrue(MechButton.IsOn(_lobby.seats[5]));
+            Assert.IsFalse(MechButton.IsOn(_lobby.seats[6]));
+            Assert.IsFalse(MechButton.IsOn(_lobby.seats[1]));
             AssertEverythingFits();
 
             foreach (int seat in new[] { 1, 2, 3, 4, 6, 7, 8, 9 }) Click(_lobby.seats[seat]);
@@ -593,7 +593,7 @@ namespace Mech.Tests
             Assert.AreEqual("5 VS 5", _lobby.detailTitle.text);
             StringAssert.Contains("you and 4 bots", _lobby.detailBody.text);
             StringAssert.Contains("Red: 5 bots", _lobby.detailBody.text);
-            Assert.AreEqual(_lobby.selectedColor, _lobby.seats[2].image.color);
+            Assert.IsTrue(MechButton.IsOn(_lobby.seats[2]));
             StringAssert.StartsWith("BOT", _lobby.seats[2].GetComponentInChildren<TMP_Text>().text);
             AssertEverythingFits();
 
@@ -602,7 +602,7 @@ namespace Mech.Tests
             yield return null;
             Assert.AreEqual("2 VS 0", _lobby.detailTitle.text);
             StringAssert.StartsWith("EMPTY", _lobby.seats[1].GetComponentInChildren<TMP_Text>().text);
-            Assert.AreEqual(_lobby.idleColor, _lobby.seats[5].image.color);
+            Assert.IsFalse(MechButton.IsOn(_lobby.seats[5]));
             AssertEverythingFits();
             CollectionAssert.AreEqual(new[] { false, true, false, false }, _lobby.Teams.blueBots);
             CollectionAssert.AreEqual(new[] { false, false, false, false, false }, _lobby.Teams.redBots);
@@ -650,7 +650,7 @@ namespace Mech.Tests
             yield return null;
             Assert.AreEqual(MechMaps.All.Length, _lobby.mapButtons.Length);
             Assert.AreEqual("map.city", _lobby.Teams.map);
-            Assert.AreEqual(_lobby.selectedColor, _lobby.mapButtons[0].image.color);
+            Assert.IsTrue(MechButton.IsOn(_lobby.mapButtons[0]));
             StringAssert.Contains("Neon City", _lobby.detailBody.text);
             Sprite cityPicture = _lobby.mapPreview.sprite;
             Assert.IsNotNull(cityPicture, "The picked map has no picture");
@@ -659,8 +659,8 @@ namespace Mech.Tests
             Click(_lobby.mapButtons[1]);
             yield return null;
             Assert.AreEqual("map.desert", _lobby.Teams.map);
-            Assert.AreEqual(_lobby.selectedColor, _lobby.mapButtons[1].image.color);
-            Assert.AreEqual(_lobby.idleColor, _lobby.mapButtons[0].image.color, "Only one map is picked");
+            Assert.IsTrue(MechButton.IsOn(_lobby.mapButtons[1]));
+            Assert.IsFalse(MechButton.IsOn(_lobby.mapButtons[0]), "Only one map is picked");
             StringAssert.Contains("Dune Sea", _lobby.detailBody.text);
             Assert.IsNotNull(_lobby.mapPreview.sprite);
             Assert.AreNotSame(cityPicture, _lobby.mapPreview.sprite, "The picture should follow the picked map");
@@ -693,7 +693,7 @@ namespace Mech.Tests
             Click(_lobby.mapButtons[2]);
             yield return null;
             Assert.AreEqual("map.rift", _lobby.Teams.map);
-            Assert.AreEqual(_lobby.selectedColor, _lobby.mapButtons[2].image.color);
+            Assert.IsTrue(MechButton.IsOn(_lobby.mapButtons[2]));
             StringAssert.Contains("Frost Rift", _lobby.detailBody.text);
             Assert.IsNotNull(_lobby.mapPreview.sprite, "The canyon has no picture");
             AssertEverythingFits();
@@ -716,15 +716,15 @@ namespace Mech.Tests
             yield return null;
             Assert.AreEqual(MechMatchLengths.All.Length, _lobby.lengthButtons.Length);
             Assert.AreEqual("match.standard", _lobby.Teams.length);
-            Assert.AreEqual(_lobby.selectedColor, _lobby.lengthButtons[1].image.color);
+            Assert.IsTrue(MechButton.IsOn(_lobby.lengthButtons[1]));
             StringAssert.Contains("First to 10 wins, or whoever leads after 5:00", _lobby.detailBody.text);
             AssertEverythingFits();
 
             Click(_lobby.lengthButtons[0]);
             yield return null;
             Assert.AreEqual("match.quick", _lobby.Teams.length);
-            Assert.AreEqual(_lobby.selectedColor, _lobby.lengthButtons[0].image.color);
-            Assert.AreEqual(_lobby.idleColor, _lobby.lengthButtons[1].image.color, "Only one length is picked");
+            Assert.IsTrue(MechButton.IsOn(_lobby.lengthButtons[0]));
+            Assert.IsFalse(MechButton.IsOn(_lobby.lengthButtons[1]), "Only one length is picked");
             StringAssert.Contains("First to 5 wins, or whoever leads after 3:00", _lobby.detailBody.text);
             Assert.AreEqual("match.quick", MechSession.LoadSavedTeams().length, "The pick should be remembered");
             AssertEverythingFits();
@@ -817,7 +817,7 @@ namespace Mech.Tests
             Assert.AreEqual("skin.dark", _lobby.skinner.Current);
             Assert.AreEqual(SpecialMove.BladeRush, _lobby.special.move, "Reaper's own move");
             Assert.AreEqual("gun.jammer", SlotIds()[4]);
-            Assert.AreEqual(_lobby.selectedColor, _lobby.skinButtons[1].image.color);
+            Assert.IsTrue(MechButton.IsOn(_lobby.skinButtons[1]));
         }
 
         [UnityTest]
