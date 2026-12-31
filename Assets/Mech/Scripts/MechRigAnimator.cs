@@ -57,8 +57,6 @@ namespace Mech
         public Vector3 swapReach = new Vector3(-0.15f, 0.45f, -0.55f);
         [Tooltip("Degrees the chest turns into the reach.")]
         public float swapChestTwist = 14f;
-        [Tooltip("Seconds the rifle stays raised after a shot.")]
-        public float aimHold = 0.6f;
 
         [Header("Sword")]
         [Tooltip("The streak the blade leaves in the air. Optional.")]
@@ -97,9 +95,9 @@ namespace Mech
 
         float _phase;
         float _walk;
-        float _aimUntil;
         float _recoil;
         bool _raiseArmNow;
+        bool _armUp;
 
         /// <summary>The body has been posed for this frame. What is drawn from it, such as a gun's ray, follows.</summary>
         public event System.Action Posed;
@@ -276,10 +274,10 @@ namespace Mech
 
         void OnShotFired()
         {
-            // A gun is aimed when it fires: an arm still at low ready goes straight up to aim on this frame
-            // rather than easing up after the shot has left.
-            if (Time.time >= _aimUntil) _raiseArmNow = true;
-            _aimUntil = Time.time + aimHold;
+            // A gun is aimed when it fires: an arm still hanging, as a light gun's is when it fires from the hip,
+            // goes straight up to aim on this frame rather than easing up after the shot has left. A heavy gun
+            // has already been raised to it.
+            if (!_armUp) _raiseArmNow = true;
             _recoil = 1f;
         }
 
@@ -375,19 +373,30 @@ namespace Mech
                 }
             }
 
-            // Right arm carries the weapon: low ready, raised to fire. A sword cut takes the arm over further down.
-            float armRPitch = -22f;
-            float elbowRBend = -38f;
+            // Right arm carries the weapon: hanging at the side with the gun pointing down, raised to fire. A heavy
+            // gun is brought up over a moment before it fires. A sword cut takes the arm over further down.
+            float armRPitch = -6f;
+            float elbowRBend = -16f;
             float elbowLBend = -12f;
             float chestTwist = 0f;
             float chestLean = 0f;
             float hipsTwist = 0f;
             float crouch = 0f;
-            if (!swinging && !whirling && Time.time < _aimUntil)
+            bool raising = !swinging && !whirling && weapons != null && weapons.IsRaising;
+            bool aimed = !swinging && !whirling && weapons != null && weapons.IsAimed;
+            if (raising)
+            {
+                // Fast off the hang and settling onto the aim, so the barrel arrives steady.
+                float t = 1f - (1f - weapons.RaiseProgress) * (1f - weapons.RaiseProgress);
+                armRPitch = Mathf.Lerp(armRPitch, -88f, t);
+                elbowRBend = Mathf.Lerp(elbowRBend, -2f, t);
+            }
+            else if (aimed)
             {
                 armRPitch = -88f + _recoil * 10f;
                 elbowRBend = -2f;
             }
+            _armUp = aimed || raising && weapons.RaiseProgress >= 1f;
 
             // ---- Weapon swap ----
             // The right hand goes over the shoulder to the back, where the weapons hang, takes the next one at the
@@ -548,7 +557,8 @@ namespace Mech
             Turn(kneeL, new Vector3(kneeLBend, 0f, 0f), quick);
             Turn(kneeR, new Vector3(kneeRBend, 0f, 0f), quick);
             Turn(armL, new Vector3(armLPitch, 0f, armLRoll), quick);
-            float armBlend = _raiseArmNow && !swinging && !whirling ? 1f : blend;
+            // A raise is timed, so the arm follows it exactly rather than easing after it.
+            float armBlend = (_raiseArmNow || raising) && !swinging && !whirling ? 1f : blend;
             _raiseArmNow = false;
             Turn(armR, new Vector3(armRPitch, 0f, armRRoll), armBlend);
             Turn(elbowL, new Vector3(elbowLBend, 0f, 0f), quick);
