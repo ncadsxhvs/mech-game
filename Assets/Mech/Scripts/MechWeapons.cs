@@ -298,6 +298,21 @@ namespace Mech
         public float LandingStop { get; private set; }
         float _interruptedUntil;
         bool _fireWasHeld;
+
+        // ---- Raising the gun ----
+        float _aimedUntil = float.NegativeInfinity;
+        float _raiseStartedAt = float.NegativeInfinity;
+        WeaponSlot _raising;
+
+        /// <summary>The arm is up from a shot, so the next shot leaves at once.</summary>
+        public bool IsAimed => Time.time < _aimedUntil;
+        /// <summary>A heavy gun is being raised from the hang; it fires when the arm arrives.</summary>
+        public bool IsRaising => _raising != null;
+        /// <summary>How far up the arm is in a raise, from 0 at the hang to 1 at aim; 0 when not raising.</summary>
+        public float RaiseProgress => _raising == null ? 0f
+            : Mathf.Clamp01((Time.time - _raiseStartedAt) / Mathf.Max(0.0001f, MechCombatRules.Current.raiseSeconds));
+
+        void CancelRaise() => _raising = null;
         bool _swingHitDone;
         bool _nextSwingQueued;
         float _comboExpiresAt;
@@ -441,6 +456,7 @@ namespace Mech
             if (_self != null) _self.DamageDealt -= OnDamageDealt;
             if (_rig != null) _rig.Posed -= OnPosed;
             CancelSwing();
+            CancelRaise();
             StopBeam();
             HideRay();
         }
@@ -449,6 +465,7 @@ namespace Mech
         public void Interrupt(float duration)
         {
             CancelSwing();
+            CancelRaise();
             _attackQueued = _meleeQueued = false;
             _interruptedUntil = Mathf.Max(_interruptedUntil, Time.time + duration);
         }
@@ -497,6 +514,7 @@ namespace Mech
             bool meleePressed = input.MeleePressed;
             if (IsSwapping)
             {
+                CancelRaise();
                 // A trigger held through the swap fires as soon as the new weapon is in the hand, and a press
                 // made during it is kept for then.
                 _fireWasHeld = false;
@@ -510,6 +528,7 @@ namespace Mech
             _attackQueued = _meleeQueued = false;
 
             WeaponSlot weapon = Selected;
+            if (_raising != null && _raising != weapon) CancelRaise();
             if (weapon == null) return;
             if (weapon.kind == WeaponKind.Sword) UpdateMelee(attackPressed || meleePressed);
             else if (weapon.IsGun)
@@ -725,9 +744,27 @@ namespace Mech
                 return;
             }
 
+            if (IsSwinging || gun.IsReloading) CancelRaise();
+            if (_raising == gun)
+            {
+                // The shot leaves as the arm arrives, whether or not the trigger is still down.
+                if (RaiseProgress < 1f) return;
+                _raising = null;
+                Fire(gun);
+                return;
+            }
+
             bool trigger = gun.automatic ? input.FireHeld : attackPressed;
             if (!trigger || IsSwinging || gun.IsReloading) return;
             if (Time.time < gun.nextShotAt || (!gun.hitscan && gun.projectilePrefab == null)) return;
+            // A heavy gun hanging at the side is brought up first; one already aimed fires at once.
+            if (!IsAimed && MechCombatRules.Current.Raises(gun.id))
+            {
+                _raising = gun;
+                _raiseStartedAt = Time.time;
+                return;
+            }
+
             Fire(gun);
         }
 
@@ -803,6 +840,7 @@ namespace Mech
                 if (gun.nextRoundAt <= 0f) gun.nextRoundAt = Time.time + gun.ammoRegenSeconds;
             }
             else if (gun.Ammo <= 0) gun.reloadEndsAt = Time.time + gun.reloadTime;
+            _aimedUntil = Time.time + MechCombatRules.Current.aimHoldSeconds;
             ShotFired?.Invoke();
         }
 
@@ -895,6 +933,7 @@ namespace Mech
         void Beam(WeaponSlot gun, Damageable mate)
         {
             _beamedThisFrame = true;
+            _aimedUntil = Time.time + MechCombatRules.Current.aimHoldSeconds;
             if (BeamTarget != mate || _beamGun != gun)
             {
                 StopBeam();

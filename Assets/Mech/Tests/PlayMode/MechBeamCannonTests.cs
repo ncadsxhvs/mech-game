@@ -11,8 +11,9 @@ using UnityEditor.SceneManagement;
 namespace Mech.Tests
 {
     /// <summary>
-    /// The beam cannon fires on the click and has no flight: what it is aimed at is hit at once. Its shots come
-    /// back one at a time, one every three seconds, whatever is in the hand.
+    /// The beam cannon has no flight: what it is aimed at is hit the moment it fires. From the hang the arm is
+    /// raised first, in 0.2 s; with the arm still up from a shot it fires on the click. Its shots come back one
+    /// at a time, one every three seconds, whatever is in the hand.
     /// </summary>
     public sealed class MechBeamCannonTests
     {
@@ -94,20 +95,41 @@ namespace Mech.Tests
             _input.FireHeld = false;
         }
 
-        [UnityTest]
-        public IEnumerator AClick_FiresAtOnce_AndTheBeamHitsWithinATenthOfASecond()
+        static float Raise => MechCombatRules.Current.raiseSeconds;
+
+        /// <summary>How far below the shoulder the hand is, in lengths of the arm: 1 hanging straight down.</summary>
+        float HandDrop()
         {
+            MechRigAnimator rig = _player.GetComponentInChildren<MechRigAnimator>();
+            float arm = Vector3.Distance(rig.armR.position, rig.elbowR.position) +
+                        Vector3.Distance(rig.elbowR.position, rig.handR.position);
+            return (rig.armR.position.y - rig.handR.position.y) / arm;
+        }
+
+        [UnityTest]
+        public IEnumerator FromTheHang_TheArmIsRaisedFirst_ThenTheBeamHitsAsItArrives()
+        {
+            Assert.That(Raise, Is.EqualTo(0.2f).Within(0.001f));
+            Assert.IsTrue(MechCombatRules.Current.Raises("gun.beam"));
             Damageable target = Dummy("TargetDummy_Center");
             // Far enough that a flying shot would take several frames to arrive.
             yield return LockFrom(target, 40f);
+            Assert.Greater(HandDrop(), 0.8f, "At rest the gun should hang at the side");
 
             float pressed = Time.time;
             _input.FireHeld = true;
-            yield return Until(() => target.Health < target.maxHealth, 0.1f,
-                "The beam should hit within a tenth of a second of the click");
+            yield return null;
+            yield return null;
+            Assert.IsTrue(_weapons.IsRaising, "The click should start raising the arm");
+            yield return new WaitForSeconds(Raise * 0.5f);
+            Assert.AreEqual(target.maxHealth, target.Health, "Nothing should fire while the arm is on its way up");
+            Assert.AreEqual(_beam.magazineSize, _beam.Ammo);
+            yield return Until(() => target.Health < target.maxHealth, Raise + 0.1f, "The beam never fired");
             _input.FireHeld = false;
-            Assert.That(Time.time - pressed, Is.LessThanOrEqualTo(0.1f));
+            Assert.That(Time.time - pressed, Is.InRange(Raise - 0.02f, Raise + 0.06f),
+                "The beam should leave as the arm arrives, 0.2 s after the click");
             Assert.AreEqual(_beam.magazineSize - 1, _beam.Ammo, "One click should fire one beam");
+            Assert.Less(HandDrop(), 0.2f, "The arm should be up at aim when the beam leaves");
 
             // The ray runs from the mouth of the barrel to the target, and fades out soon after.
             Assert.IsTrue(_beam.ray.gameObject.activeInHierarchy, "The ray should be lit");
@@ -115,8 +137,67 @@ namespace Mech.Tests
             Vector3 end = _beam.ray.GetPosition(_beam.ray.positionCount - 1);
             Assert.Less(Vector3.Distance(start, _beam.muzzleTip.position), 0.05f, "The ray should leave from the barrel");
             Assert.Less(Vector3.Distance(end, target.ClosestPointTo(end)), 0.6f, "The ray should end on the target");
+        }
+
+        [UnityTest]
+        public IEnumerator WithTheArmStillUp_AClickFiresAtOnce_AndTheGunHangsAgainLater()
+        {
+            Damageable target = Dummy("TargetDummy_Center");
+            yield return LockFrom(target, 40f);
+            yield return Click();
+            yield return Until(() => _beam.Ammo == _beam.magazineSize - 1, 1f, "The first beam never fired");
+            yield return new WaitForSeconds(_beam.fireInterval + 0.02f);
+            Assert.IsTrue(_weapons.IsAimed, "The arm should still be up from the first shot");
+
+            float health = target.Health;
+            float pressed = Time.time;
+            _input.FireHeld = true;
+            yield return Until(() => target.Health < health, 0.1f, "With the arm up the beam should hit within 0.1 s");
+            _input.FireHeld = false;
+            Assert.That(Time.time - pressed, Is.LessThanOrEqualTo(0.1f));
+            Assert.IsFalse(_weapons.IsRaising);
+
+            // Left alone, the arm comes down and the gun hangs at the side again.
+            yield return new WaitForSeconds(MechCombatRules.Current.aimHoldSeconds + 0.8f);
+            Assert.IsFalse(_weapons.IsAimed);
+            Assert.Greater(HandDrop(), 0.8f, "The gun should hang at the side again");
             yield return new WaitForSeconds(MechWeapons.RaySeconds + 0.05f);
             Assert.IsFalse(_beam.ray.gameObject.activeInHierarchy, "The ray should go out");
+        }
+
+        [UnityTest]
+        public IEnumerator AStaggerOrASwapDuringTheRaise_CallsTheShotOff()
+        {
+            yield return Click();
+            Assert.IsTrue(_weapons.IsRaising);
+            _weapons.Interrupt(MechCombatRules.Current.staggerSeconds);
+            Assert.IsFalse(_weapons.IsRaising, "A stagger should call the raise off");
+            yield return new WaitForSeconds(MechCombatRules.Current.staggerSeconds + Raise + 0.1f);
+            Assert.AreEqual(_beam.magazineSize, _beam.Ammo, "A staggered raise should not fire");
+
+            yield return Click();
+            Assert.IsTrue(_weapons.IsRaising);
+            _input.QueueWeapon(Rifle);
+            yield return Until(() => _weapons.HeldIndex == Rifle && !_weapons.IsSwapping, 1f, "The rifle was never taken");
+            Assert.IsFalse(_weapons.IsRaising, "A swap should call the raise off");
+            Assert.AreEqual(_beam.magazineSize, _beam.Ammo, "A swapped raise should not fire");
+        }
+
+        [UnityTest]
+        public IEnumerator ALightGun_FiresFromTheHipWithoutARaise()
+        {
+            Assert.IsFalse(MechCombatRules.Current.Raises(_weapons.slots[Rifle].id), "The rifle should not need a raise");
+            _input.QueueWeapon(Rifle);
+            yield return Until(() => _weapons.HeldIndex == Rifle && !_weapons.IsSwapping, 1f, "The rifle was never taken");
+            yield return new WaitForSeconds(MechCombatRules.Current.aimHoldSeconds + 0.5f);
+            WeaponSlot rifle = _weapons.Held;
+            int before = rifle.Ammo;
+            _input.FireHeld = true;
+            yield return null;
+            yield return null;
+            _input.FireHeld = false;
+            Assert.Less(rifle.Ammo, before, "The rifle should fire on the click");
+            Assert.IsFalse(_weapons.IsRaising);
         }
 
         [UnityTest]

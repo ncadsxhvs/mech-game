@@ -362,11 +362,15 @@ namespace Mech.Tests
             Assert.IsTrue(bazooka.carried.activeInHierarchy, "The bazooka should be in the hand");
             float aStartedAt = a.transform.position.x;
 
+            // A heavy gun hanging at the side is raised first: the rocket leaves as the arm arrives.
+            float pressed = Time.time;
             _input.FireHeld = true;
             yield return null;
             yield return null;
             _input.FireHeld = false;
-            Assert.AreEqual(bazooka.magazineSize - 1, bazooka.Ammo);
+            Assert.AreEqual(bazooka.magazineSize, bazooka.Ammo, "The rocket should wait for the arm to come up");
+            yield return Until(() => bazooka.Ammo == bazooka.magazineSize - 1, 1f, "The rocket never left");
+            Assert.That(Time.time - pressed, Is.GreaterThanOrEqualTo(MechCombatRules.Current.raiseSeconds - 0.02f));
             Assert.That(b.Health, Is.EqualTo(b.maxHealth), "The rocket should take a moment to arrive");
 
             yield return Until(() => b.Health < b.maxHealth, 2f, "The rocket never hit the locked target");

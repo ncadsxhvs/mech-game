@@ -69,6 +69,25 @@ namespace Mech
                  "brings it round. Nothing can be fired or swung meanwhile.")]
         public float swapSeconds = 0.4f;
 
+        [Header("抬枪 Gun raise")]
+        [Tooltip("这些武器开火前要先抬手,填武器 ID。枪平时垂在身侧;手臂已经举着(刚开过枪)时不用再抬。" +
+                 "Weapons that raise the arm before the shot leaves, by weapon ID. Guns hang at the side; an arm " +
+                 "still up from the last shot fires at once.")]
+        public string[] raiseWeapons = { "gun.sniper", "gun.bazooka", "gun.beam" };
+        [Tooltip("抬手要多少秒,抬到位的那一刻射出。期间被硬直或换武器会取消这一枪。" +
+                 "How long the raise takes; the shot leaves as the arm arrives. A stagger or a swap during it " +
+                 "calls the shot off.")]
+        public float raiseSeconds = 0.2f;
+        [Tooltip("开枪后手臂保持举起多少秒,之后慢慢垂下。How long the arm stays up after a shot before it hangs again.")]
+        public float aimHoldSeconds = 0.6f;
+
+        /// <summary>Whether this weapon raises the arm before it fires from the hang.</summary>
+        public bool Raises(string weaponId)
+        {
+            if (string.IsNullOrEmpty(weaponId) || raiseWeapons == null || raiseSeconds <= 0f) return false;
+            return System.Array.IndexOf(raiseWeapons, weaponId) >= 0;
+        }
+
         [Header("重击震屏 Hit jolt")]
         [Tooltip("被这些武器打中时,被打中的玩家屏幕震动一下。填武器 ID。" +
                  "Weapons whose hits jolt the screen of the player who is hit, by weapon ID.")]
