@@ -389,7 +389,7 @@ namespace Mech.EditorTools
             lobby.teamsButton = Forward("ToTeams", hangar, "TEAMS  >");
             lobby.launchButton = Forward("Launch", teams, "LAUNCH");
 
-            // The teams page: three seats a side. The pilot's own seat is taken, the others take a bot each.
+            // The teams page: five seats a side. The pilot's own seat is taken, the others take a bot each.
             var teamBlue = new Color(0.45f, 0.75f, 1f);
             var teamRed = new Color(1f, 0.4f, 0.35f);
             Panel("TeamsBacking", teams, topLeft, new Vector2(400f, -510f), new Vector2(720f, 720f), backing);
@@ -406,8 +406,8 @@ namespace Mech.EditorTools
             Button Seat(string name, float y, Color strip) => Choice(name, teams, topLeft, new Vector2(404f, y),
                 new Vector2(648f, 56f), "EMPTY  -  CLICK TO ADD A BOT", 22f, strip, lobby.idleColor);
 
-            // Five seats a side, as a raid has. The lobby shows the ones the map uses and lays them out; the
-            // pilot sits in the first blue one when alone, and it cannot be clicked.
+            // Five seats a side, on every map. The lobby lays them out; the pilot sits in the first blue one when
+            // alone, and it cannot be clicked.
             lobby.blueHeading = TeamHeading("BlueLabel", "BLUE TEAM  -  YOUR SIDE", -178f);
             lobby.redHeading = TeamHeading("RedLabel", "RED TEAM  -  THE ENEMY", -424f);
             lobby.seats = new Button[MechRoom.SeatCount];

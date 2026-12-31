@@ -109,17 +109,15 @@ namespace Mech.Tests
             Assert.AreEqual(1, room.SeatOf(2));
             Assert.AreEqual(6, room.SeatOf(3));
 
-            room = RoomWith(0, 1, 2, 3, 4, 5);
-            Assert.AreEqual(-1, room.FreeSeat(), "Six pilots fill a room on a battle map");
+            // Ten pilots fill a room, on every map.
+            room = RoomWith(0, 1, 2, 3, 4, 5, 6, 7, 8, 9);
+            Assert.AreEqual(-1, room.FreeSeat(), "Ten pilots fill a room on a battle map");
             room.Remove(4);
             Assert.AreEqual(room.SeatOf(4), -1);
             Assert.AreEqual(2, room.FreeSeat(), "The seat that was left is free again");
-
-            // A raid has five seats a side.
-            Assert.IsTrue(room.SetMap("map.basin"));
-            Assert.AreEqual(2, room.FreeSeat());
             room.seats[2] = new MechRoomSeat { taken = true, client = 4, name = "P4" };
-            Assert.AreEqual(3, room.FreeSeat());
+            Assert.IsTrue(room.SetMap("map.basin"));
+            Assert.AreEqual(-1, room.FreeSeat(), "A raid has the same five seats a side");
         }
 
         [Test]
@@ -131,7 +129,7 @@ namespace Mech.Tests
             Assert.IsTrue(room.ToggleBot(1));
             Assert.AreEqual(MechSeatKind.Bot, room.Kind(1));
             Assert.IsFalse(room.ToggleBot(0), "A pilot's seat takes no bot");
-            Assert.IsFalse(room.ToggleBot(3), "A seat the map does not use takes no bot");
+            Assert.IsFalse(room.ToggleBot(MechRoom.SeatCount), "There is no eleventh seat");
             Assert.AreEqual(2, room.Strength(0));
             Assert.AreEqual(1, room.Strength(1));
 
@@ -139,11 +137,10 @@ namespace Mech.Tests
             // when they leave.
             room = RoomWith(0);
             room.ToggleBot(5);
-            room.ToggleBot(1);
-            room.ToggleBot(2);
+            for (int bot = 1; bot < MechRoom.SeatsPerTeam; bot++) room.ToggleBot(bot);
             room.seats[room.FreeSeat()] = new MechRoomSeat { taken = true, client = 1, name = "P1" };
             Assert.AreEqual(6, room.SeatOf(1), "The newcomer should take the team's seat without a bot");
-            // Team A's other seats both have bots: one of them steps aside.
+            // Team A's other seats all have bots: one of them steps aside.
             int seat = room.FreeSeat();
             Assert.AreEqual(1, seat);
             room.seats[seat] = new MechRoomSeat { taken = true, client = 2, name = "P2", bot = room.seats[seat].bot };
@@ -159,25 +156,26 @@ namespace Mech.Tests
             Assert.IsTrue(room.Move(2, 7), "A pilot can move to an open, free seat");
             Assert.AreEqual(7, room.SeatOf(2));
             Assert.IsFalse(room.Move(2, 5), "Not onto another pilot");
-            Assert.IsFalse(room.Move(2, 8), "Not into a seat the map does not use");
             Assert.IsTrue(room.SwitchSides(2));
             Assert.AreEqual(0, MechRoom.TeamOf(room.SeatOf(2)), "SWITCH SIDE goes to the other team");
 
-            // On a raid the fourth and fifth seats open; off it, pilots there move up.
-            Assert.IsTrue(room.SetMap("map.basin"));
-            Assert.IsTrue(room.Move(1, 9));
-            Assert.IsTrue(room.SetMap("map.desert"));
-            Assert.AreEqual(3, room.PilotCount, "Nobody is dropped when the map changes");
-            foreach (long client in new long[] { 0, 1, 2 })
-                Assert.IsTrue(room.IsOpen(room.SeatOf(client)), $"Pilot {client} sits in a seat the map does not use");
+            // Every map has five seats a side: the fourth and fifth are open on a battle map too, and a map
+            // change leaves every pilot where they sit.
+            Assert.IsTrue(room.Move(1, 9), "The fifth seat is open in the city");
+            int[] before = { room.SeatOf(0), room.SeatOf(1), room.SeatOf(2) };
+            foreach (string map in new[] { "map.basin", "map.desert", "map.rift", "map.city" })
+            {
+                Assert.IsTrue(room.SetMap(map));
+                CollectionAssert.AreEqual(before, new[] { room.SeatOf(0), room.SeatOf(1), room.SeatOf(2) },
+                    $"A pilot moved when the map changed to {map}");
+            }
 
             room = RoomWith(0, 1, 2, 3, 4, 5);
-            Assert.IsTrue(room.SetMap("map.basin"));
             room.seats[room.FreeSeatOn(0)] = new MechRoomSeat { taken = true, client = 6, name = "P6" };
             room.seats[room.FreeSeatOn(0)] = new MechRoomSeat { taken = true, client = 7, name = "P7" };
             Assert.AreEqual(5, room.Pilots(0));
-            Assert.IsFalse(room.SetMap("map.city"), "Five pilots on a team do not fit in three seats");
-            Assert.AreEqual("map.basin", room.map);
+            Assert.IsTrue(room.SetMap("map.desert"), "Five pilots on a team fit on every map");
+            Assert.AreEqual(8, room.PilotCount);
         }
 
         [Test]
@@ -185,8 +183,8 @@ namespace Mech.Tests
         {
             var teams = new MechTeams
             {
-                blueBots = new[] { true, false },
-                redBots = new[] { false, true, true },
+                blueBots = new[] { true, false, false, true },
+                redBots = new[] { false, true, true, false, true },
                 map = "map.rift",
                 length = "match.long",
             };
@@ -194,8 +192,16 @@ namespace Mech.Tests
             Assert.AreEqual(MechSeatKind.Pilot, room.Kind(0));
             Assert.AreEqual("body.reaper", room.seats[0].loadout.body);
             CollectionAssert.AreEqual(
-                new[] { MechSeatKind.Bot, MechSeatKind.Empty, MechSeatKind.Empty, MechSeatKind.Bot, MechSeatKind.Bot },
-                new[] { room.Kind(1), room.Kind(2), room.Kind(5), room.Kind(6), room.Kind(7) });
+                new[]
+                {
+                    MechSeatKind.Bot, MechSeatKind.Empty, MechSeatKind.Empty, MechSeatKind.Bot,
+                    MechSeatKind.Empty, MechSeatKind.Bot, MechSeatKind.Bot, MechSeatKind.Empty, MechSeatKind.Bot,
+                },
+                new[]
+                {
+                    room.Kind(1), room.Kind(2), room.Kind(3), room.Kind(4),
+                    room.Kind(5), room.Kind(6), room.Kind(7), room.Kind(8), room.Kind(9),
+                });
             Assert.AreEqual("map.rift", room.map);
             Assert.AreEqual("match.long", room.length);
         }

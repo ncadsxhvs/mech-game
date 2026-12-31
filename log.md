@@ -73,10 +73,11 @@ Details, numbers and known gaps are in `plan.md`.
 | 2026-12-30 | Character page | The hangar now opens on a character page laid out like the "Ironclad in five styles" sheet: the name in a heavy serif with type, story and three notes at the top left, the mech in the middle on a pedestal in front of a painted backdrop of its own, front, side and back views, its colours and the buttons down the right, and every character as a picture along the bottom. Each of the nine characters has its own backdrop, colours, pedestal and light. Dragging turns the mech, the wheel brings it closer, Strike swings a sword in place and Plain shows the bare model. Skin, weapons and item moved to a Loadout page. The move-back key no longer shows the word for the BACK button in Chinese. | `13cf1f0`, PR #25 |
 | 2026-12-30 | Clearer navigation | A game goes one step at a time: START GAME on the main screen (was PLAY, which jumped straight to the teams), the character page, an optional Loadout, TEAMS >, then LAUNCH. Every back button goes one step back: from the teams to the page they were reached from (`< CHARACTERS` or `< LOADOUT`; it used to jump to the main menu when the pilot came from PLAY), from the loadout to the characters, from the characters to the main menu. The teams page's back button moved from bottom left to top right, where the loadout's is. Esc and Enter do the same. In a room the character page has no way to the main menu; TEAMS > leads back to the room. | `87ba37f` |
 | 2026-12-30 | Gun raise | Guns hang at the side, barrel down, until they fire. The sniper, bazooka and beam cannon raise the arm for 0.2 s before the shot leaves when fired from the hang; with the arm still up from a shot (0.6 s) they fire on the click. Light guns fire from the hip with no raise. A stagger, swap, swing or reload during the raise calls the shot off. Bots and online players raise the same way. Which weapons, the raise time and how long the arm stays up are in the combat config (`raiseWeapons`, `raiseSeconds`, `aimHoldSeconds`). | `ebb5fe1` |
+| 2026-12-30 | Five against five on every map | Neon City, Dune Sea and Frost Rift have five seats a side, like the Ore Basin raid: the teams page shows ten seats on every map, and each of those maps has four allies and five enemies ready. In the city and the desert a team stands in one row 5 m apart; in the canyon all five stand on their base. Online rooms keep every pilot in their seat when the map changes. A teams save from three a side keeps its bots, with the new seats empty. Online builds from before this change cannot join the new ones. | not committed yet |
 
 ## Verification
 
-- 245 PlayMode tests pass, run from the command line on a copy of the project.
+- 246 PlayMode tests pass, run from the command line on a copy of the project.
 - Two macOS players on one machine played an online match against each other, once over Unity Relay and once directly, driven by a script: seats, positions, hits, kills, respawns, score and the trip back to the room agreed in both games.
 - Nobody has played online by hand, and not between two machines or from the Web build. The online raid and the slips before an online fight are tested with the host alone; two games in a raid have not been run.
 - Nobody has play-tested the game or listened to the audio; all gameplay numbers are first estimates.
@@ -156,10 +157,11 @@ Details, numbers and known gaps are in `plan.md`.
 | 2026-12-30 | 角色页 | 机库改为先打开角色页,版式照"铁甲五种画风":左上是宋体粗体的角色名、类型、介绍和三条说明,正中是站在底座上的机体和这个角色自己的背景画,右边是正面、侧面、背面三视图、配色和按钮,底部是一排角色头像。九个角色各有自己的背景、配色、底座和灯光。拖动可以转机体,滚轮拉近,"出一招"原地挥剑,"素模"显示白模。皮肤、武器和道具移到装备页。顺手修了中文下"后退"键显示成"返回"的问题。 | `13cf1f0`,PR #25 |
 | 2026-12-30 | 导航更直观 | 一局游戏一步一步走:主界面的"开始游戏"(英文从 PLAY 改成 START GAME;以前直接跳到队伍页),到角色页,需要时点"装备",再点"队伍 >",最后出击。每个返回按钮都只退一步:队伍页回到进来之前的那一页("< 角色"或"< 装备";以前从主界面进来时会直接跳回主菜单),装备页回到角色页,角色页回到主菜单。队伍页的返回按钮从左下移到右上,和装备页一样。Esc 和 Enter 一样。在房间里角色页没有回主菜单的按钮,"队伍 >"回到房间。 | `87ba37f` |
 | 2026-12-30 | 抬枪 | 枪平时垂在身侧,枪口朝下。狙击枪、火箭筒和光束炮从垂手状态开火时先抬手 0.2 秒,抬到位才射出;手臂还举着(开枪后 0.6 秒内)时按下立刻射出。轻武器不抬手,从腰间直接开火。抬手期间被硬直、换武器、挥剑或开始装填,这一枪取消。电脑和联网的其他玩家一样要抬手。哪些武器、抬多久、手臂举多久都在战斗配置里(`raiseWeapons`、`raiseSeconds`、`aimHoldSeconds`)。 | `ebb5fe1` |
+| 2026-12-30 | 所有地图五对五 | Neon City、Dune Sea 和 Frost Rift 也和 Ore Basin 的资源抢夺一样每队 5 个座位:每张地图的队伍页都显示 10 个座位,这三张地图各备好 4 个友军和 5 个敌方电脑。都市和沙漠里一队排成一横排,间隔 5 米;冰峡谷里 5 台都站在自己的基地上。联网房间换地图时每个人留在原来的座位上。之前存下的 3 对 3 队伍安排保留原来的电脑,新座位是空的。这次改动之前的联网版本不能加入新版本的房间。 | 尚未提交 |
 
 ### 验证
 
-- 245 个 PlayMode 测试全部通过,是在项目的副本里用命令行跑的。
+- 246 个 PlayMode 测试全部通过,是在项目的副本里用命令行跑的。
 - 在一台电脑上开两个 macOS 包,由脚本操作打了一场联网对战,一次走 Unity Relay,一次直连:座位、位置、命中、击毁、重生、比分和回到房间,两边都一致。
 - 还没有人亲手联网玩过,也没有在两台电脑之间或者用网页版测过。联网资源抢夺和联网前的算卦只测过房主一个人的情况,还没有两个游戏一起打过资源抢夺。
 - 没有人实际试玩过,也没有人听过音效;所有玩法数值都是初始估计。

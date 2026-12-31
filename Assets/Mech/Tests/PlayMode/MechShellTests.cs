@@ -397,7 +397,7 @@ namespace Mech.Tests
             try
             {
                 MechMissions.DeleteSaved();
-                yield return LoadBattle(new MechTeams { blueBots = new[] { false, false }, redBots = new[] { true, false, false } });
+                yield return LoadBattle(new MechTeams { blueBots = new[] { false, false, false, false }, redBots = new[] { true, false, false, false, false } });
 
                 // Only the pilot's own kills count.
                 MechMission kills = MechMissions.All[1], battles = MechMissions.All[0], wins = MechMissions.All[2];
@@ -839,7 +839,7 @@ namespace Mech.Tests
         public IEnumerator PracticeNeverEnds_AndAMatchClockStopsWhilePaused()
         {
             // With nobody on the red side there is no clock, no score to reach and no end.
-            yield return LoadBattle(new MechTeams { redBots = new[] { false, false, false }, length = "match.quick" });
+            yield return LoadBattle(new MechTeams { redBots = new[] { false, false, false, false, false }, length = "match.quick" });
             Assert.IsFalse(_match.IsContest);
             Assert.AreEqual("PRACTICE", _teamHud.goal.text);
             Assert.AreEqual(string.Empty, _teamHud.clock.text);
