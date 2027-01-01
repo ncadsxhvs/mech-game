@@ -22,6 +22,7 @@ namespace Mech.EditorTools
         public const string DesertScenePath = "Assets/Scenes/MechDesert.unity";
         public const string RiftScenePath = "Assets/Scenes/MechRift.unity";
         public const string BasinScenePath = "Assets/Scenes/MechBasin.unity";
+        public const string ColosseumScenePath = "Assets/Scenes/MechColosseum.unity";
 
         /// <summary>The battle maps, in the order of <see cref="MechMaps.All"/>.</summary>
         internal enum Arena
@@ -29,6 +30,7 @@ namespace Mech.EditorTools
             City,
             Desert,
             Rift,
+            Colosseum,
             Basin,
         }
 
@@ -172,6 +174,8 @@ namespace Mech.EditorTools
                 Arena.Desert, playerPrefab, botPrefab, allyPrefab, materials);
             BuildBattle(EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single), RiftScenePath,
                 Arena.Rift, playerPrefab, botPrefab, allyPrefab, materials);
+            BuildBattle(EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single), ColosseumScenePath,
+                Arena.Colosseum, playerPrefab, botPrefab, allyPrefab, materials);
             BuildBattle(EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single), BasinScenePath,
                 Arena.Basin, playerPrefab, botPrefab, allyPrefab, materials);
 
@@ -179,15 +183,16 @@ namespace Mech.EditorTools
             MechShellBuilder.BuildMenuScene(playerPrefab);
             AddToBuildSettings();
             AssetDatabase.SaveAssets();
-            Debug.Log($"Mech prototype scenes built at {ScenePath}, {DesertScenePath}, {RiftScenePath} and {BasinScenePath}");
+            Debug.Log($"Mech prototype scenes built at {ScenePath}, {DesertScenePath}, {RiftScenePath}, {ColosseumScenePath} " +
+                      $"and {BasinScenePath}");
         }
 
         static MechMiningCrew s_crewPrefab;
 
         /// <summary>
         /// Builds one battle into an empty scene and saves it: the map, the mechs of both teams, the practice
-        /// targets and the HUD. The city and the desert have a flat strip down the middle, so the mechs and most
-        /// targets stand on the same spots in each. The canyon is lanes with a base at each end, and has its own.
+        /// targets and the HUD. The city, the desert and the colosseum have a flat strip down the middle, so the mechs
+        /// and most targets stand on the same spots in each. The canyon is lanes with a base at each end, and has its own.
         /// </summary>
         static void BuildBattle(Scene scene, string path, Arena arena, GameObject playerPrefab, GameObject botPrefab,
             GameObject allyPrefab, Materials materials)
@@ -196,6 +201,7 @@ namespace Mech.EditorTools
             {
                 case Arena.Desert: MechDesertBuilder.Build(); break;
                 case Arena.Rift: MechRiftBuilder.Build(); break;
+                case Arena.Colosseum: MechColosseumBuilder.Build(); break;
                 case Arena.Basin: MechBasinBuilder.Build(); break;
                 default: MechCityBuilder.Build(); break;
             }
@@ -205,12 +211,14 @@ namespace Mech.EditorTools
             float mapHalfSize = arena == Arena.Rift ? MechRiftBuilder.HalfSize
                 // The basin's picture takes in the cliffs past its edge, so the radar is not black by the bases.
                 : arena == Arena.Basin ? MechBasinBuilder.HalfSize + 26f
+                : arena == Arena.Colosseum ? MechColosseumBuilder.HalfSize
                 : MechCityBuilder.HalfSize;
             Sprite mapPicture = arena switch
             {
                 Arena.Desert => MechIconBuilder.MapPicture(map.picture, mapHalfSize, 0.9f, 1f),
                 Arena.Rift => MechIconBuilder.MapPicture(map.picture, mapHalfSize, 1.1f, 0.95f),
                 Arena.Basin => MechIconBuilder.MapPicture(map.picture, mapHalfSize, 0.7f, 1.4f),
+                Arena.Colosseum => MechIconBuilder.MapPicture(map.picture, mapHalfSize, 0.85f, 1.05f),
                 _ => MechIconBuilder.MapPicture(map.picture, mapHalfSize, 0.5f, 1.5f),
             };
             UnityEngine.Rendering.VolumeProfile look = arena switch
@@ -218,11 +226,13 @@ namespace Mech.EditorTools
                 Arena.Desert => MechAtmosphere.Profile("Look_DuneSea", MechAtmosphere.DesertDay),
                 Arena.Rift => MechAtmosphere.Profile("Look_FrostRift", MechAtmosphere.FrostDay),
                 Arena.Basin => MechAtmosphere.Profile("Look_OreBasin", MechAtmosphere.DuskBasin),
+                Arena.Colosseum => MechAtmosphere.Profile("Look_Colosseum", MechAtmosphere.RomanAfternoon),
                 _ => MechAtmosphere.Profile("Look_NeonCity", MechAtmosphere.NeonNight),
             };
             BuildMusic("Music_Exciting", 0.22f);
 
-            // Where everyone starts. In the city and the desert the teams face each other down the middle. In
+            // Where everyone starts. In the city, the desert and the colosseum the teams face each other down the
+            // middle. In
             // the canyon each team starts at its base, looking down its route A, with its bots beside it.
             bool rift = arena == Arena.Rift;
             if (arena == Arena.Basin)
@@ -268,7 +278,7 @@ namespace Mech.EditorTools
                 PlaceBot(allyPrefab, "AllyMech_4", blueBesides[3], blueYaw, "skin.navy", "body.oracle", 9999, false),
             };
             if (rift) BuildRiftDummies(materials);
-            else BuildDummies(materials, arena == Arena.Desert);
+            else BuildDummies(materials, arena);
             BuildHud(player, cameraRig, match, mapPicture, mapHalfSize);
             MechShellBuilder.BuildBattleMenu(match, player.GetComponent<MechInput>());
 
@@ -1482,22 +1492,30 @@ namespace Mech.EditorTools
             player.GetComponent<MechItems>().view = view;
         }
 
-        static void BuildDummies(Materials materials, bool desert)
+        static void BuildDummies(Materials materials, Arena arena)
         {
+            bool desert = arena == Arena.Desert;
             Transform parent = new GameObject("Targets").transform;
             // On the scramble crossing, along the avenue, on the railway deck and down a side street.
             Dummy("TargetDummy_Center", parent, new Vector3(0f, 0f, 0f), Vector3.zero, materials);
             Dummy("TargetDummy_Right", parent, new Vector3(5f, 0f, 14f), Vector3.zero, materials);
             Dummy("TargetDummy_Patrol", parent, new Vector3(-6f, 0f, 22f), new Vector3(12f, 0f, 0f), materials);
-            // One up high: on the railway deck in the city, on top of a mesa in the desert.
+            // One up high: on the railway deck in the city, on top of a mesa in the desert, on the roof of the
+            // emperor's box in the colosseum.
             if (desert)
                 Dummy("TargetDummy_Mesa", parent, MechDesertBuilder.HighTarget, Vector3.zero, materials);
+            else if (arena == Arena.Colosseum)
+                Dummy("TargetDummy_EmperorsBox", parent, MechColosseumBuilder.HighTarget, Vector3.zero, materials);
             else
                 Dummy("TargetDummy_Railway", parent, new Vector3(18f, 6.3f, 38f), Vector3.zero, materials);
             Dummy("TargetDummy_Flying", parent, new Vector3(-4f, 9f, 28f), new Vector3(10f, 4f, 0f), materials);
-            // One off to the side: down a side street, or out on the dunes where the ground is not level.
-            Dummy("TargetDummy_SideStreet", parent,
-                new Vector3(-38f, desert ? MechDesertBuilder.Height(-38f, 16f) : 0f, 16f), Vector3.zero, materials);
+            // One off to the side: down a side street, out on the dunes where the ground is not level, or down
+            // in a corridor of the hypogeum.
+            if (arena == Arena.Colosseum)
+                Dummy("TargetDummy_Hypogeum", parent, MechColosseumBuilder.LowTarget, Vector3.zero, materials);
+            else
+                Dummy("TargetDummy_SideStreet", parent,
+                    new Vector3(-38f, desert ? MechDesertBuilder.Height(-38f, 16f) : 0f, 16f), Vector3.zero, materials);
             // A group for the heavy guns. A and B stand half a metre apart, so a hit on one also strikes the
             // other. C stands more than a metre from B and is only caught by a hit on itself. They are far enough
             // off to the side that the dummy straight ahead of the spawn point is still the first one locked.
@@ -2481,7 +2499,7 @@ namespace Mech.EditorTools
         static void AddToBuildSettings()
         {
             string[] ours = { MechShellBuilder.MenuScenePath, MechLobbySceneBuilder.ScenePath, ScenePath, DesertScenePath,
-                RiftScenePath, BasinScenePath };
+                RiftScenePath, ColosseumScenePath, BasinScenePath };
             List<EditorBuildSettingsScene> scenes = EditorBuildSettings.scenes
                 .Where(scene => !ours.Contains(scene.path))
                 .ToList();

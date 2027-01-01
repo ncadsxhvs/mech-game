@@ -89,6 +89,15 @@ namespace Mech
             },
             new MechMap
             {
+                id = "map.colosseum",
+                name = "Colosseum",
+                description = "An ancient arena: fight on the sand, drop into the hypogeum below it, climb the stands " +
+                              "or take cover in the ruined quarter.",
+                scene = "MechColosseum",
+                picture = "Map_Colosseum",
+            },
+            new MechMap
+            {
                 id = "map.basin",
                 name = "Ore Basin",
                 description = "Resource raid, 5 vs 5: mark ore deposits to learn their worth, call mining crews, " +
