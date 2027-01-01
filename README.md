@@ -22,7 +22,7 @@ Unity Play only hosts Web builds, so the game has to be built for the Web platfo
    The first build takes several minutes, because Unity re-imports the assets for the Web platform and compiles the game to WebAssembly.
 4. Finder opens on the result, the folder `Builds/Web`.
 
-The menu item builds the main menu, the lobby and all four battle maps, with Gzip compression and the decompression fallback switched on.
+The menu item builds the main menu, the lobby and all five battle maps, with Gzip compression and the decompression fallback switched on.
 It empties `Builds/Web` first, so files from an earlier build never end up in the zip.
 Those two settings make the build load on any host, whatever HTTP headers it sends.
 The build script is `Assets/Mech/Editor/MechWebBuild.cs`.

@@ -121,7 +121,7 @@ namespace Mech.Tests
             // change leaves every pilot where they sit.
             Assert.IsTrue(room.Move(1, 9), "The fifth seat is open in the city");
             int[] before = { room.SeatOf(0), room.SeatOf(1), room.SeatOf(2) };
-            foreach (string map in new[] { "map.basin", "map.desert", "map.rift", "map.city" })
+            foreach (string map in new[] { "map.basin", "map.colosseum", "map.desert", "map.rift", "map.city" })
             {
                 Assert.IsTrue(room.SetMap(map));
                 CollectionAssert.AreEqual(before, new[] { room.SeatOf(0), room.SeatOf(1), room.SeatOf(2) },

@@ -467,6 +467,9 @@ namespace Mech
                 "冰峡谷里的通道：两条路线在中央交汇，两侧的侧翼经过 X 点和 Y 点。解锁敌方宝箱即可获胜。",
             ["Night streets between lit towers."] = "灯火通明的高楼之间的夜色街道。",
             ["Open sand, mesas and old ruins under the sun."] = "烈日下开阔的沙地、岩山和古老的遗迹。",
+            ["Colosseum"] = "斗兽场",
+            ["An ancient arena: fight on the sand, drop into the hypogeum below it, climb the stands or take cover in the ruined quarter."] =
+                "古老的竞技场：在沙地上交战，跳进下方的地下通道，攀上看台，或躲进坍塌的废墟一角。",
             ["Ore Basin"] = "矿脉盆地",
             ["Resource raid, 5 vs 5: mark ore deposits to learn their worth, call mining crews, and nobody comes back. The bigger haul wins."] =
                 "资源抢夺，5 对 5：标记矿点以得知其价值，呼叫开采队，被击毁后不能再出击。收获更多的一方获胜。",

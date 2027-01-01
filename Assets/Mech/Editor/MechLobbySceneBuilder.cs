@@ -1,4 +1,5 @@
 using System.IO;
+using System.Linq;
 using TMPro;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -437,6 +438,20 @@ namespace Mech.EditorTools
                     new Vector2(80f + mapWidth * 0.5f + i * (mapWidth + 12f), -722f), new Vector2(mapWidth, 52f),
                     MechMaps.All[i].name.ToUpperInvariant(), 22f, Color.clear);
             }
+
+            // The map names share one size, the largest at which the longest still fits, so the row reads evenly
+            // instead of each name shrinking to its own size.
+            TMP_Text[] mapLabels = lobby.mapButtons.Select(button => button.GetComponentInChildren<TMP_Text>()).ToArray();
+            float mapLabelSize = 22f;
+            bool Overflows(TMP_Text label)
+            {
+                label.enableAutoSizing = false;
+                label.fontSize = mapLabelSize;
+                return label.GetPreferredValues(label.text).x > label.rectTransform.rect.width;
+            }
+
+            while (mapLabelSize > 12f && mapLabels.Any(Overflows)) mapLabelSize -= 0.5f;
+            foreach (TMP_Text label in mapLabels) label.fontSize = mapLabelSize;
 
             // The picked map from above, in a frame on the right, where the hangar page has its triangle.
             Panel("MapPreviewFrame", teams, topRight, new Vector2(-260f, -724f), new Vector2(308f, 308f),

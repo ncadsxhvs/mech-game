@@ -47,6 +47,13 @@ namespace Mech.EditorTools
             tint = new Color(0.95f, 0.98f, 1.03f), vignette = 0.22f,
         };
 
+        /// <summary>Warm late afternoon on old stone.</summary>
+        public static readonly Grade RomanAfternoon = new Grade
+        {
+            bloom = 0.4f, bloomThreshold = 1.15f, exposure = 0.05f, contrast = 10f, saturation = 4f,
+            tint = new Color(1f, 0.96f, 0.9f), vignette = 0.22f,
+        };
+
         public static readonly Grade DuskBasin = new Grade
         {
             bloom = 0.55f, bloomThreshold = 1.1f, exposure = 0.35f, contrast = 8f, saturation = 0f,
@@ -243,6 +250,57 @@ namespace Mech.EditorTools
             var renderer = snow.GetComponent<ParticleSystemRenderer>();
             renderer.renderMode = ParticleSystemRenderMode.Billboard;
             renderer.sharedMaterial = Particles("Snow", Color.white, dot);
+            renderer.shadowCastingMode = ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+        }
+
+        /// <summary>
+        /// Dust hanging in warm sunlight around the camera, in a box that follows whoever is watching like the
+        /// snow does. Specks are few and barely move, so they catch the light without reading as weather.
+        /// </summary>
+        public static void Dust(Transform parent, Texture2D dot)
+        {
+            var dust = new GameObject("Dust", typeof(ParticleSystem));
+            dust.transform.SetParent(parent, false);
+            dust.AddComponent<MechFollowView>().offset = new Vector3(0f, 2f, 0f);
+
+            var system = dust.GetComponent<ParticleSystem>();
+            ParticleSystem.MainModule main = system.main;
+            main.loop = true;
+            main.prewarm = true;
+            main.startLifetime = 9f;
+            main.startSpeed = 0.15f;
+            main.startSize = new ParticleSystem.MinMaxCurve(0.03f, 0.08f);
+            main.startColor = new Color(1f, 0.88f, 0.66f, 0.55f);
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.maxParticles = 900;
+            main.gravityModifier = 0f;
+
+            ParticleSystem.EmissionModule emission = system.emission;
+            emission.rateOverTime = 90f;
+
+            ParticleSystem.ShapeModule shape = system.shape;
+            shape.shapeType = ParticleSystemShapeType.Box;
+            shape.scale = new Vector3(36f, 10f, 36f);
+
+            ParticleSystem.NoiseModule noise = system.noise;
+            noise.enabled = true;
+            noise.strength = 0.35f;
+            noise.frequency = 0.2f;
+            noise.scrollSpeed = 0.1f;
+
+            // Each speck fades in and out, so none pops into being.
+            ParticleSystem.ColorOverLifetimeModule fade = system.colorOverLifetime;
+            fade.enabled = true;
+            var gradient = new Gradient();
+            gradient.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+                new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(1f, 0.3f), new GradientAlphaKey(1f, 0.7f),
+                    new GradientAlphaKey(0f, 1f) });
+            fade.color = gradient;
+
+            var renderer = dust.GetComponent<ParticleSystemRenderer>();
+            renderer.renderMode = ParticleSystemRenderMode.Billboard;
+            renderer.sharedMaterial = Particles("Dust", Color.white, dot);
             renderer.shadowCastingMode = ShadowCastingMode.Off;
             renderer.receiveShadows = false;
         }
