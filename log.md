@@ -79,10 +79,11 @@ Details, numbers and known gaps are in `plan.md`.
 | 2026-12-31 | One look for every screen | The menu, settings, hangar pages, fortune, pause and result screens share one style: every button is a thin frame round a dark pane that fills in under the pointer or when picked, the one way forward on each screen is gold, panels are the same dark glass, and titles are set in the character page's heavy serif. The character page keeps its backdrops and colours. Also fixed: the tests wrote "TYPED" over the pilot's saved name. | `b698fa6`, PR #32 |
 | 2026-12-31 | Three weapon slots | The weapon bar has three slots instead of five: keys 1 to 3, three rows on the loadout page and three wider boxes on the HUD. The lobby's default is the character's own weapon, the long sword and the sniper. Without the lobby, melee carries rifle, long sword, short sword; shooter rifle, long sword, sniper; support rifle, short sword, jammer. A loadout saved with five slots keeps its first three weapons and everything else; saved keys lose weapons 4 and 5 and keep the rest. Online builds from before this change cannot join the new ones. | `a32a4ff` |
 | 2026-12-31 | Colosseum map | A fifth battle map after the Colosseum in Rome. The teams start on a strip of sand down the middle, with the hypogeum's brick corridors open 3.5 m below on both sides. Three bands of seats can be walked up, and an invisible wall at the top keeps mechs in. The emperor's box and the magistrates' box stand over the pit; one practice target waits on a box roof and one in the hypogeum. The south-west quarter has fallen in, and the south gate leads into its cells and arches. An awning shades the north stands, in late-afternoon light with dust in the air. The map is fifth in the lobby, before the Ore Basin, and all map names share one size. | `d1473a9` |
+| 2027-01-01 | Ammo bars in the weapon slots | Each weapon slot is its own ammo bar: translucent blue across the whole box when full, its right edge moving left by one magazine share per round, clear where the rounds have gone. A blade stays full. When a gun is down to 30% of its magazine or less (always at its last round) the whole box turns yellow; with no rounds left it turns red and stays red while the bar fills back during the reload. The backing of the whole weapon corner follows the weapon in use the same way: dark, yellow when low, red when out. The slots are 30% bigger (117 by 57), the one in use has a white frame, and the separate ammo bar under the weapon name is gone. | `5dcee8b` |
 
 ## Verification
 
-- 258 tests pass (15 EditMode, 243 PlayMode), run with `Tools/run-tests.sh`.
+- 259 tests pass (15 EditMode, 244 PlayMode), run with `Tools/run-tests.sh`.
 - Two macOS players on one machine played an online match against each other, once over Unity Relay and once directly, driven by a script: seats, positions, hits, kills, respawns, score and the trip back to the room agreed in both games.
 - Nobody has played online by hand, and not between two machines or from the Web build. The online raid and the slips before an online fight are tested with the host alone; two games in a raid have not been run.
 - Nobody has play-tested the game or listened to the audio; all gameplay numbers are first estimates.
@@ -168,10 +169,11 @@ Details, numbers and known gaps are in `plan.md`.
 | 2026-12-31 | 统一界面风格 | 主界面、设置、大厅各页、算卦、暂停和结算用同一套风格:按钮都是深色底加细框,鼠标移上去或选中时填满;每个界面往下一步的主按钮是金色;面板是同一种深色玻璃;标题都用角色页那种粗衬线字体。角色页的背景和配色不变。顺手修了测试把玩家保存的驾驶员名字改成 "TYPED" 的问题。 | `b698fa6`,PR #32 |
 | 2026-12-31 | 三格武器栏 | 武器栏从 5 格改成 3 格:数字键 1 到 3,装备页三行,HUD 上三个更宽的格子。大厅的默认搭配是角色的专属武器、长剑和狙击枪。不经过大厅时,近战型带步枪、长剑、短剑;射击型带步枪、长剑、狙击枪;支援型带步枪、短剑、干扰枪。5 格时代的存档保留前 3 把武器和其他所有选择;改过的按键去掉武器 4 和 5,其他照旧。这次改动之前的联网版本不能加入新版本的房间。 | `a32a4ff` |
 | 2026-12-31 | 斗兽场地图 | 仿照罗马斗兽场的第五张对战地图。两队在中间的沙地上出生,两侧是敞开的地下通道,下沉 3.5 米。三层看台可以走上去,顶部有一道看不见的墙挡住机体。皇帝包厢和官员包厢伸在地下通道上方;一个练习靶在包厢顶上,一个在地下通道里。西南一角已经坍塌,从南门进去就是砖砌的隔间和拱门。北面看台上方有遮阳篷,午后的暖光里飘着尘土。大厅里它排第五,在矿石盆地之前,所有地图名字统一字号。 | `d1473a9` |
+| 2027-01-01 | 武器格弹药条 | 每个武器格本身就是弹药条:满弹时整格半透明蓝色,每打一发从右向左退去一份弹匣比例,退掉的部分透明;近战武器一直是满的。剩下弹匣的 30% 或更少(至少最后 1 发)时整格变黄;没有弹药时整格变红,换弹时红色的弹药条涨回来。整个武器区的背景跟着当前武器变色:平时深色,低弹量黄色,没有弹药红色。武器格大了 30%(117×57),当前武器加白框,武器名下面那条单独的弹药条去掉了。 | `5dcee8b` |
 
 ### 验证
 
-- 258 个测试全部通过(15 个 EditMode,243 个 PlayMode),用 `Tools/run-tests.sh` 跑的。
+- 259 个测试全部通过(15 个 EditMode,244 个 PlayMode),用 `Tools/run-tests.sh` 跑的。
 - 在一台电脑上开两个 macOS 包,由脚本操作打了一场联网对战,一次走 Unity Relay,一次直连:座位、位置、命中、击毁、重生、比分和回到房间,两边都一致。
 - 还没有人亲手联网玩过,也没有在两台电脑之间或者用网页版测过。联网资源抢夺和联网前的算卦只测过房主一个人的情况,还没有两个游戏一起打过资源抢夺。
 - 没有人实际试玩过,也没有人听过音效;所有玩法数值都是初始估计。

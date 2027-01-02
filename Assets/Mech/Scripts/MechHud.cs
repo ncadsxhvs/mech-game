@@ -50,14 +50,38 @@ namespace Mech
         public TMP_Text summonText;
         public Color summonReadyColor = new Color(0.75f, 0.6f, 1f);
         public Color summonWaitColor = new Color(0.6f, 0.6f, 0.65f);
-        public RectTransform reloadFill;
-        [Tooltip("One box per weapon slot, in slot order.")]
+        [Tooltip("One box per weapon slot, in slot order. Clear behind its ammo bar, red when its ammo runs low.")]
         public Image[] weaponSlotBoxes;
+        [Tooltip("The ammo bar in each slot: it fills the box when the weapon is full and its right edge moves left " +
+                 "as the rounds go. A blade has no rounds, so its bar stays full.")]
+        public RectTransform[] weaponSlotAmmoFills;
+        public Image[] weaponSlotAmmoImages;
+        [Tooltip("The frame round the selected slot.")]
+        public GameObject[] weaponSlotFrames;
         public TMP_Text[] weaponSlotNumbers;
         [Tooltip("Strip in each box that takes the colour of the weapon in that slot.")]
         public Image[] weaponSlotColours;
         [Tooltip("The picture of the weapon in each slot.")]
         public Image[] weaponSlotIcons;
+        [Tooltip("The ammo bar in a slot.")]
+        public Color ammoColor = new Color(0.25f, 0.6f, 1f, 0.45f);
+        [Tooltip("The whole box of a slot whose ammo runs low, behind its bar.")]
+        public Color lowAmmoColor = new Color(1f, 0.8f, 0.1f, 0.4f);
+        [Tooltip("The ammo bar of a slot whose ammo runs low.")]
+        public Color lowAmmoBarColor = new Color(1f, 0.85f, 0.2f, 0.55f);
+        [Tooltip("The whole box of a slot with no rounds left, behind its bar, while it reloads.")]
+        public Color outOfAmmoColor = new Color(1f, 0.2f, 0.15f, 0.4f);
+        [Tooltip("The ammo bar of a slot with no rounds left: it fills back in this colour as the gun reloads.")]
+        public Color outOfAmmoBarColor = new Color(1f, 0.3f, 0.2f, 0.55f);
+        [Tooltip("A gun is low once this share of its magazine or less is left, and always at its last round.")]
+        [Range(0f, 1f)] public float lowAmmoFraction = 0.3f;
+        [Tooltip("The backing of the whole weapon corner. Its colour follows the ammo of the weapon in use.")]
+        public Image weaponBacking;
+        public Color weaponBackingColor = new Color(0f, 0f, 0f, 0.6f);
+        [Tooltip("The weapon corner's backing while the weapon in use is low on ammo.")]
+        public Color weaponBackingLowColor = new Color(0.55f, 0.42f, 0f, 0.6f);
+        [Tooltip("The weapon corner's backing while the weapon in use has no rounds left.")]
+        public Color weaponBackingOutColor = new Color(0.55f, 0.06f, 0.04f, 0.6f);
         public Color slotColor = new Color(0f, 0f, 0f, 0.55f);
         public Color selectedSlotColor = new Color(1f, 1f, 1f, 0.92f);
         public Color emptySlotColor = new Color(0f, 0f, 0f, 0.25f);
@@ -343,13 +367,7 @@ namespace Mech
             if (weapons == null) return;
             WeaponSlot weapon = weapons.Selected;
             bool gun = weapon != null && weapon.IsGun;
-            // A gun that gives shots back one at a time fills steadily toward the next one.
-            float fill = !gun ? 1f
-                : weapon.RegensAmmo ? Mathf.Min(1f, (weapon.Ammo + (weapon.Ammo < weapon.magazineSize
-                    ? weapon.NextRoundProgress01 : 0f)) / weapon.magazineSize)
-                : weapon.IsReloading ? weapon.ReloadProgress01
-                : (float)weapon.Ammo / weapon.magazineSize;
-            SetFill(reloadFill, fill);
+            ShowSlotAmmo();
 
             bool weaponChanged = _shownWeapon != weapons.SelectedIndex || _loadoutChanged;
             if (weaponChanged)
@@ -378,6 +396,68 @@ namespace Mech
             ammoText.text = _shownReloading ? MechText.T("RELOAD") : $"{_shownAmmo} / {weapon.magazineSize}";
         }
 
+        /// <summary>
+        /// How much of a slot's ammo bar is filled: a gun by the share of its magazine left, a reload by how far
+        /// it has come, and a gun that gives shots back one at a time steadily toward the next one.
+        /// A blade has nothing to count, so its bar is full; an empty slot has none.
+        /// </summary>
+        public static float AmmoFill01(WeaponSlot weapon)
+        {
+            if (weapon == null || weapon.IsEmpty) return 0f;
+            if (!weapon.IsGun || weapon.magazineSize <= 0) return 1f;
+            if (weapon.RegensAmmo)
+                return Mathf.Min(1f, (weapon.Ammo + (weapon.Ammo < weapon.magazineSize
+                    ? weapon.NextRoundProgress01 : 0f)) / weapon.magazineSize);
+            if (weapon.IsReloading) return weapon.ReloadProgress01;
+            return (float)weapon.Ammo / weapon.magazineSize;
+        }
+
+        public enum AmmoLevel { Fine, Low, Out }
+
+        /// <summary>
+        /// How a gun stands for rounds: out when none are left (so all through a reload), low at its last share of
+        /// the magazine. A blade and an empty slot are always fine.
+        /// </summary>
+        public AmmoLevel LevelOf(WeaponSlot weapon)
+        {
+            if (weapon == null || !weapon.IsGun || weapon.magazineSize <= 0) return AmmoLevel.Fine;
+            if (weapon.Ammo <= 0 || weapon.IsReloading) return AmmoLevel.Out;
+            return weapon.Ammo <= Mathf.Max(1, Mathf.FloorToInt(weapon.magazineSize * lowAmmoFraction))
+                ? AmmoLevel.Low : AmmoLevel.Fine;
+        }
+
+        /// <summary>
+        /// Every slot's ammo bar, its box yellow when its ammo runs low and red when it is out; each slot shows its
+        /// own weapon. The backing of the whole corner takes the same turn for the weapon in use.
+        /// </summary>
+        void ShowSlotAmmo()
+        {
+            AmmoLevel inUse = LevelOf(weapons.Selected);
+            if (weaponBacking != null)
+                weaponBacking.color = inUse == AmmoLevel.Out ? weaponBackingOutColor
+                    : inUse == AmmoLevel.Low ? weaponBackingLowColor
+                    : weaponBackingColor;
+
+            if (weaponSlotBoxes == null) return;
+            for (int i = 0; i < weaponSlotBoxes.Length; i++)
+            {
+                WeaponSlot slot = i < weapons.slots.Length ? weapons.slots[i] : null;
+                bool empty = slot == null || slot.IsEmpty;
+                AmmoLevel level = LevelOf(slot);
+                if (weaponSlotBoxes[i] != null)
+                    weaponSlotBoxes[i].color = empty ? emptySlotColor
+                        : level == AmmoLevel.Out ? outOfAmmoColor
+                        : level == AmmoLevel.Low ? lowAmmoColor
+                        : Color.clear;
+                if (weaponSlotAmmoFills != null && i < weaponSlotAmmoFills.Length)
+                    SetFill(weaponSlotAmmoFills[i], AmmoFill01(slot));
+                if (weaponSlotAmmoImages != null && i < weaponSlotAmmoImages.Length && weaponSlotAmmoImages[i] != null)
+                    weaponSlotAmmoImages[i].color = level == AmmoLevel.Out ? outOfAmmoBarColor
+                        : level == AmmoLevel.Low ? lowAmmoBarColor
+                        : ammoColor;
+            }
+        }
+
         int _shownSummon = int.MinValue;
 
         /// <summary>Under a staff, says when it can call again, or which key calls when it can. Empty otherwise.</summary>
@@ -400,7 +480,7 @@ namespace Mech
             }
         }
 
-        /// <summary>Highlights the box of the selected weapon and dims the empty slots.</summary>
+        /// <summary>Frames the box of the selected weapon and dims the empty slots.</summary>
         void ShowWeaponSlots()
         {
             if (weaponSlotBoxes == null) return;
@@ -408,12 +488,12 @@ namespace Mech
             {
                 bool selected = i == weapons.SelectedIndex;
                 bool empty = i >= weapons.slots.Length || weapons.slots[i] == null || weapons.slots[i].IsEmpty;
-                if (weaponSlotBoxes[i] != null)
-                    weaponSlotBoxes[i].color = selected ? selectedSlotColor : empty ? emptySlotColor : slotColor;
+                if (weaponSlotFrames != null && i < weaponSlotFrames.Length && weaponSlotFrames[i] != null)
+                    weaponSlotFrames[i].SetActive(selected);
                 if (weaponSlotNumbers != null && i < weaponSlotNumbers.Length && weaponSlotNumbers[i] != null)
-                    weaponSlotNumbers[i].color = selected ? Color.black
+                    weaponSlotNumbers[i].color = selected ? Color.white
                         : empty ? new Color(1f, 1f, 1f, 0.3f)
-                        : Color.white;
+                        : new Color(1f, 1f, 1f, 0.65f);
                 if (weaponSlotColours != null && i < weaponSlotColours.Length && weaponSlotColours[i] != null)
                 {
                     weaponSlotColours[i].enabled = !empty;
