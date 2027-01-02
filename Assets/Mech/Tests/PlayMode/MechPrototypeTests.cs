@@ -287,6 +287,80 @@ namespace Mech.Tests
             Assert.AreEqual(rifle.magazineSize, rifle.Ammo);
         }
 
+        [UnityTest]
+        public IEnumerator Hud_EachSlotShowsItsOwnAmmoAsABarAndTheCornerTurnsYellowWhenLowAndRedWhenOut()
+        {
+            var hud = GameObject.Find("HUD").GetComponent<MechHud>();
+            WeaponSlot rifle = _weapons.slots[Rifle];
+            yield return null;
+
+            // A third bigger than before, and full: the blue bar fills every box, the selected one framed.
+            var box = (RectTransform)hud.weaponSlotBoxes[Rifle].transform;
+            Assert.AreEqual(new Vector2(117f, 57f), box.sizeDelta);
+            for (int i = 0; i < hud.weaponSlotBoxes.Length; i++)
+            {
+                Assert.AreEqual(1f, hud.weaponSlotAmmoFills[i].anchorMax.x, 0.001f, $"Slot {i + 1} should start full");
+                Assert.AreEqual(hud.ammoColor, hud.weaponSlotAmmoImages[i].color);
+                Assert.AreEqual(Color.clear, hud.weaponSlotBoxes[i].color, "Behind a full bar the box is clear");
+                Assert.AreEqual(i == Rifle, hud.weaponSlotFrames[i].activeSelf, "Only the slot in use is framed");
+            }
+            Assert.AreEqual(hud.weaponBackingColor, hud.weaponBacking.color);
+
+            // One round gone takes one magazine's share off the right of the rifle's bar, and only the rifle's.
+            yield return FireDownTo(rifle, rifle.magazineSize - 1);
+            Assert.AreEqual(rifle.magazineSize - 1, rifle.Ammo);
+            Assert.AreEqual((rifle.magazineSize - 1f) / rifle.magazineSize, hud.weaponSlotAmmoFills[Rifle].anchorMax.x, 0.001f);
+            Assert.AreEqual(0f, hud.weaponSlotAmmoFills[Rifle].anchorMin.x, "The bar keeps its left edge");
+            Assert.AreEqual(1f, hud.weaponSlotAmmoFills[Sniper].anchorMax.x, 0.001f, "Other slots keep their own ammo");
+            Assert.AreEqual(1f, hud.weaponSlotAmmoFills[LongSword].anchorMax.x, 0.001f, "A blade has no rounds to lose");
+
+            // Down to its last share the whole box goes yellow, the bar too, and the corner's backing with them.
+            int low = Mathf.Max(1, Mathf.FloorToInt(rifle.magazineSize * hud.lowAmmoFraction));
+            yield return FireDownTo(rifle, low + 1);
+            Assert.AreEqual(Color.clear, hud.weaponSlotBoxes[Rifle].color, "One round above low is not yellow yet");
+            Assert.AreEqual(hud.weaponBackingColor, hud.weaponBacking.color);
+            yield return FireDownTo(rifle, low);
+            Assert.AreEqual(low, rifle.Ammo);
+            Assert.AreEqual(hud.lowAmmoColor, hud.weaponSlotBoxes[Rifle].color, "Low ammo turns the whole box yellow");
+            Assert.AreEqual(hud.lowAmmoBarColor, hud.weaponSlotAmmoImages[Rifle].color);
+            Assert.AreEqual(hud.weaponBackingLowColor, hud.weaponBacking.color, "The corner turns yellow with it");
+            Assert.AreEqual(Color.clear, hud.weaponSlotBoxes[Sniper].color);
+
+            // With nothing left the box and the corner go red, and stay red while the bar fills back.
+            yield return FireDownTo(rifle, 0);
+            Assert.AreEqual(hud.outOfAmmoColor, hud.weaponSlotBoxes[Rifle].color, "No ammo turns the box red");
+            Assert.AreEqual(hud.weaponBackingOutColor, hud.weaponBacking.color, "No ammo turns the corner red");
+            yield return Until(() => rifle.IsReloading, 2f, "The rifle never started reloading");
+            yield return new WaitForSeconds(rifle.reloadTime * 0.5f);
+            Assert.AreEqual(hud.outOfAmmoColor, hud.weaponSlotBoxes[Rifle].color);
+            Assert.AreEqual(hud.outOfAmmoBarColor, hud.weaponSlotAmmoImages[Rifle].color);
+            Assert.AreEqual(hud.weaponBackingOutColor, hud.weaponBacking.color);
+            Assert.That(hud.weaponSlotAmmoFills[Rifle].anchorMax.x, Is.InRange(0.2f, 0.8f), "The bar fills with the reload");
+            yield return Until(() => !rifle.IsReloading, rifle.reloadTime + 1f, "Reload never finished");
+            yield return null;
+            Assert.AreEqual(1f, hud.weaponSlotAmmoFills[Rifle].anchorMax.x, 0.001f);
+            Assert.AreEqual(Color.clear, hud.weaponSlotBoxes[Rifle].color);
+            Assert.AreEqual(hud.ammoColor, hud.weaponSlotAmmoImages[Rifle].color);
+            Assert.AreEqual(hud.weaponBackingColor, hud.weaponBacking.color);
+
+            // The frame follows the weapon in use, and so does the corner: a low rifle put away leaves it dark.
+            yield return FireDownTo(rifle, low);
+            yield return SelectWeapon(Sniper);
+            Assert.IsTrue(hud.weaponSlotFrames[Sniper].activeSelf);
+            Assert.IsFalse(hud.weaponSlotFrames[Rifle].activeSelf);
+            Assert.AreEqual(hud.lowAmmoColor, hud.weaponSlotBoxes[Rifle].color, "The rifle's own box stays yellow");
+            Assert.AreEqual(hud.weaponBackingColor, hud.weaponBacking.color, "The corner follows the sniper, which is full");
+        }
+
+        /// <summary>Holds the trigger until the gun is down to a number of rounds, then lets go and lets the HUD catch up.</summary>
+        IEnumerator FireDownTo(WeaponSlot gun, int rounds)
+        {
+            _input.FireHeld = true;
+            yield return Until(() => gun.Ammo <= rounds, 5f, $"{gun.name} never got down to {rounds} rounds");
+            _input.FireHeld = false;
+            yield return null;
+        }
+
         /// <summary>Puts the player in front of the group of three dummies with the middle one, B, locked.</summary>
         IEnumerator LockTheMiddleOfTheGroup(Damageable b) => LockFrom(b, 12f);
 

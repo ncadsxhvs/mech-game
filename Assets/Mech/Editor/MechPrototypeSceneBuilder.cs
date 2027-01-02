@@ -1916,7 +1916,18 @@ namespace Mech.EditorTools
             // Faint backings keep both bottom corners readable in front of lit windows.
             var cornerBacking = new Color(0f, 0f, 0f, 0.6f);
             Panel("ArmourBacking", root, bottomLeft, new Vector2(240f, 106f), new Vector2(392f, 112f), cornerBacking);
-            Panel("WeaponBacking", root, bottomRight, new Vector2(-180f, 148.5f), new Vector2(312f, 197f), cornerBacking);
+            // The weapon corner: its slot row ends 40 px from the right edge, and everything in it lines up with the row.
+            const float SlotBoxWidth = 117f;
+            const float SlotBoxHeight = 57f;
+            const float BoxGap = 5f;
+            int slotCount = hud.weapons.slots.Length;
+            float RowWidth = slotCount * SlotBoxWidth + (slotCount - 1) * BoxGap;
+            const float RowRight = -40f;
+            float rowLeft = RowRight - RowWidth;
+            float rowMiddle = RowRight - RowWidth * 0.5f;
+            // Its backing changes colour with the ammo of the weapon in use, so it starts in the HUD's own colour.
+            hud.weaponBacking = Panel("WeaponBacking", root, bottomRight, new Vector2(rowMiddle, 157f),
+                new Vector2(RowWidth + 32f, 214f), hud.weaponBackingColor);
             hud.healthFill = Bar("ArmourGauge", root, bottomLeft, new Vector2(240f, 68f), new Vector2(360f, 14f),
                 backing, armourColor, out _);
             Label("ArmourLabel", root, bottomLeft, new Vector2(240f, 96f), new Vector2(360f, 28f),
@@ -1966,7 +1977,7 @@ namespace Mech.EditorTools
                 "BOOST", 20f, TextAlignmentOptions.Center);
 
             // The name of the weapon in use on the left, and for a gun its ammo counter on the right.
-            hud.weaponName = Label("WeaponName", root, bottomRight, new Vector2(-250f, 100f), new Vector2(140f, 44f),
+            hud.weaponName = Label("WeaponName", root, bottomRight, new Vector2(rowLeft + 85f, 92f), new Vector2(170f, 44f),
                 "RIFLE", 24f, TextAlignmentOptions.BottomLeft);
             hud.weaponName.fontStyle = FontStyles.Bold;
             hud.weaponName.textWrappingMode = TextWrappingModes.NoWrap;
@@ -1974,49 +1985,74 @@ namespace Mech.EditorTools
             hud.weaponName.fontSizeMin = 12f;
             hud.weaponName.fontSizeMax = 24f;
             // Under a staff: when it can call its minions again.
-            hud.summonText = Label("Summon", root, bottomRight, new Vector2(-178f, 140f), new Vector2(285f, 20f),
+            hud.summonText = Label("Summon", root, bottomRight, new Vector2(rowMiddle, 132f), new Vector2(RowWidth, 20f),
                 "", 17f, TextAlignmentOptions.Center);
             hud.summonText.fontStyle = FontStyles.Bold;
             hud.summonText.textWrappingMode = TextWrappingModes.NoWrap;
-            hud.ammoText = Label("Ammo", root, bottomRight, new Vector2(-108f, 104f), new Vector2(136f, 52f),
+            hud.ammoText = Label("Ammo", root, bottomRight, new Vector2(RowRight - 80f, 96f), new Vector2(160f, 52f),
                 "12 / 12", 40f, TextAlignmentOptions.Right);
             hud.ammoText.textWrappingMode = TextWrappingModes.NoWrap;
             hud.ammoText.enableAutoSizing = true;
             hud.ammoText.fontSizeMin = 20f;
             hud.ammoText.fontSizeMax = 40f;
 
-            // Weapon slots 1 to 3 in a row along the ammo bar, each with its key and the weapon's colour.
+            // Weapon slots 1 to 3 in a row, each with its key, the weapon's picture and colour, and its ammo bar.
             WeaponSlot[] slots = hud.weapons.slots;
             hud.weaponSlotBoxes = new Image[slots.Length];
+            hud.weaponSlotAmmoFills = new RectTransform[slots.Length];
+            hud.weaponSlotAmmoImages = new Image[slots.Length];
+            hud.weaponSlotFrames = new GameObject[slots.Length];
             hud.weaponSlotNumbers = new TMP_Text[slots.Length];
             hud.weaponSlotColours = new Image[slots.Length];
             hud.weaponSlotIcons = new Image[slots.Length];
-            // The row is as wide as the ammo bar whatever the number of slots.
-            const float RowWidth = 280f;
-            const float BoxGap = 5f;
-            float BoxWidth = (RowWidth - BoxGap * (slots.Length - 1)) / slots.Length;
+            float BoxWidth = SlotBoxWidth;
             for (int i = 0; i < slots.Length; i++)
             {
-                float x = -320f + BoxWidth * 0.5f + i * (BoxWidth + BoxGap);
-                Image box = Panel($"WeaponSlot{i + 1}", root, bottomRight, new Vector2(x, 172f),
-                    new Vector2(BoxWidth, 44f), hud.slotColor);
+                float x = rowLeft + BoxWidth * 0.5f + i * (BoxWidth + BoxGap);
+                Image box = Panel($"WeaponSlot{i + 1}", root, bottomRight, new Vector2(x, 174f),
+                    new Vector2(BoxWidth, SlotBoxHeight), Color.clear);
                 hud.weaponSlotBoxes[i] = box;
+
+                // The ammo bar is the box's own fill: full when the weapon is, its right edge moving left as the
+                // rounds go, clear where they have gone. The HUD turns it and the box red when ammo runs low.
+                var fill = (RectTransform)new GameObject("Ammo", typeof(RectTransform)).transform;
+                fill.SetParent(box.transform, false);
+                fill.anchorMin = Vector2.zero;
+                fill.anchorMax = Vector2.one;
+                fill.offsetMin = fill.offsetMax = Vector2.zero;
+                var fillImage = fill.gameObject.AddComponent<Image>();
+                fillImage.color = hud.ammoColor;
+                fillImage.raycastTarget = false;
+                hud.weaponSlotAmmoFills[i] = fill;
+                hud.weaponSlotAmmoImages[i] = fillImage;
+
                 // The picture of the weapon fills the box, and its key sits in the corner.
-                // On a dark plate of its own, so a pale weapon shows in the bright box of the selected slot.
-                Panel("IconPlate", box.transform, centre, new Vector2(0f, 3f), new Vector2(BoxWidth - 6f, 26f),
-                    new Color(0.04f, 0.06f, 0.1f, 0.85f));
-                hud.weaponSlotIcons[i] = Panel("Icon", box.transform, centre, new Vector2(2f, 2f),
-                    new Vector2(BoxWidth - 12f, 20f), Color.white);
+                hud.weaponSlotIcons[i] = Panel("Icon", box.transform, centre, new Vector2(4f, 4f),
+                    new Vector2(BoxWidth - 24f, 40f), Color.white);
                 hud.weaponSlotIcons[i].sprite = slots[i].icon;
                 hud.weaponSlotIcons[i].preserveAspect = true;
                 hud.weaponSlotIcons[i].enabled = slots[i].icon != null;
-                hud.weaponSlotNumbers[i] = Label("Key", box.transform, new Vector2(0f, 1f), new Vector2(9f, -9f),
-                    new Vector2(16f, 16f), (i + 1).ToString(), 14f, TextAlignmentOptions.Center);
+                hud.weaponSlotNumbers[i] = Label("Key", box.transform, new Vector2(0f, 1f), new Vector2(13f, -13f),
+                    new Vector2(24f, 24f), (i + 1).ToString(), 17f, TextAlignmentOptions.Center);
                 hud.weaponSlotNumbers[i].fontStyle = FontStyles.Bold;
                 // Follows the loadout at runtime, which changes with the mech's type.
-                hud.weaponSlotColours[i] = Panel("Colour", box.transform, bottom, new Vector2(0f, 5f),
-                    new Vector2(BoxWidth - 12f, 4f), slots[i].color);
+                hud.weaponSlotColours[i] = Panel("Colour", box.transform, bottom, new Vector2(0f, 6f),
+                    new Vector2(BoxWidth - 14f, 4f), slots[i].color);
                 hud.weaponSlotColours[i].enabled = !slots[i].IsEmpty;
+
+                // A white frame round the selected slot, drawn inside the box's edge.
+                var slotFrame = (RectTransform)new GameObject("Frame", typeof(RectTransform)).transform;
+                slotFrame.SetParent(box.transform, false);
+                slotFrame.anchorMin = Vector2.zero;
+                slotFrame.anchorMax = Vector2.one;
+                slotFrame.offsetMin = slotFrame.offsetMax = Vector2.zero;
+                Color edge = new Color(1f, 1f, 1f, 0.95f);
+                Panel("Top", slotFrame, new Vector2(0.5f, 1f), new Vector2(0f, -1f), new Vector2(BoxWidth, 2f), edge);
+                Panel("Bottom", slotFrame, new Vector2(0.5f, 0f), new Vector2(0f, 1f), new Vector2(BoxWidth, 2f), edge);
+                Panel("Left", slotFrame, new Vector2(0f, 0.5f), new Vector2(1f, 0f), new Vector2(2f, SlotBoxHeight), edge);
+                Panel("Right", slotFrame, new Vector2(1f, 0.5f), new Vector2(-1f, 0f), new Vector2(2f, SlotBoxHeight), edge);
+                hud.weaponSlotFrames[i] = slotFrame.gameObject;
+                slotFrame.gameObject.SetActive(i == hud.weapons.startingSlot);
             }
 
             // The one special item, in a box as wide as the weapon row above it: key, name, how many are left,
@@ -2026,7 +2062,7 @@ namespace Mech.EditorTools
             ItemSlot item = hud.items.Find(hud.items.startingItem);
             var left = new Vector2(0f, 0.5f);
             var right = new Vector2(1f, 0.5f);
-            hud.itemBox = Panel("ItemSlot", root, bottomRight, new Vector2(-320f + RowWidth * 0.5f, 221f),
+            hud.itemBox = Panel("ItemSlot", root, bottomRight, new Vector2(rowMiddle, 230f),
                 new Vector2(RowWidth, 44f), hud.slotColor);
             Transform itemBox = hud.itemBox.transform;
 
@@ -2053,9 +2089,6 @@ namespace Mech.EditorTools
                 new Vector2(BoxWidth, 32f), $"x{item.carryLimit}", 24f, TextAlignmentOptions.Center);
             hud.itemColour = Panel("Colour", itemBox, bottom, new Vector2(0f, 5f),
                 new Vector2(RowWidth - 12f, 4f), item.color);
-
-            hud.reloadFill = Bar("AmmoBar", root, bottomRight, new Vector2(-180f, 68f), new Vector2(280f, 8f),
-                backing, white, out _);
 
             BuildRoster(root, match, out GameObject roster);
             BuildLegend(root, hud, roster);
